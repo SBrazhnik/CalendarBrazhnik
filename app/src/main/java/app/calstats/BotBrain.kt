@@ -106,7 +106,9 @@ object BotBrain {
         if (!Notify.hasCalendar(ctx)) return emptyList()
         val z = ZoneId.systemDefault()
         val from = d.atStartOfDay(z).toInstant().toEpochMilli(); val to = d.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli()
-        return runCatching { CalendarRepository(ctx).instances(from, to) }.getOrDefault(emptyList()).sortedWith(compareBy({ !it.allDay }, { it.begin }))
+        return runCatching { CalendarRepository(ctx).instances(from, to) }.getOrDefault(emptyList())
+            .filter { !Stats.firstDay(it, z).isAfter(d) && !Stats.lastDay(it, z).isBefore(d) } // события «на весь день» — по их дате, а не со сдвигом часового пояса
+            .sortedWith(compareBy({ !it.allDay }, { it.begin }))
     }
 
     private fun hm(ms: Long) = Fmt.time(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalTime())

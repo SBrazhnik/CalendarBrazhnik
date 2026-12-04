@@ -243,7 +243,10 @@ object Notify {
         if (hasCalendar(ctx)) {
             val from = today.atStartOfDay(zone).toInstant().toEpochMilli()
             val to = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            // События на весь день (дни рождения, праздники) хранятся по UTC — без этой проверки
+            // вчерашний день рождения попадал в сегодняшнюю сводку (у нас UTC+3)
             val evs = runCatching { CalendarRepository(ctx).instances(from, to) }.getOrDefault(emptyList())
+                .filter { !Stats.firstDay(it, zone).isAfter(today) && !Stats.lastDay(it, zone).isBefore(today) }
                 .sortedWith(compareBy({ !it.allDay }, { it.begin }))
             if (evs.isEmpty()) out += "📅 Событий нет"
             evs.take(8).forEach { e -> out += "📅 " + (if (e.allDay) "" else time(e.begin) + " ") + e.title }
