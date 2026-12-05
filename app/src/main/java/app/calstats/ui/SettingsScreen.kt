@@ -199,8 +199,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                 val writable = vm.calendars.filter { it.writable }
                 val target = remember(ver, vm.calendars) { app.calstats.CalendarExport.target(ctx, es) }
                 Text(
-                    "Сроки долгов, документов, платежи, прививки, ТО появятся событиями на весь день с напоминанием. " +
-                        "Изменили или закрыли в приложении — событие обновится или исчезнет.",
+                    "Даты модулей — событиями с напоминанием. Общий календарь ниже; у модуля можно выбрать свой. Дубли и события в лишних календарях убираются сами.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -213,16 +212,11 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         writable.forEach { c ->
                             androidx.compose.material3.DropdownMenuItem(text = { Text(c.name + " · " + c.accountName) }, onClick = {
                                 es.calendarKey = c.key; calMenu = false; ver++; vm.exportDates(now = true)
-                            })
+                            }, leadingIcon = { androidx.compose.material3.RadioButton(selected = target?.id == c.id, onClick = null) })
                         }
                     }
                 }
-                Text(
-                    "Выше — общий календарь. Для каждого модуля можно выбрать свой календарь и направление (цвет): нажмите на строку модуля. " +
-                        "То же самое есть внутри самих модулей (Долги, Документы, Подписки, Поездки, Авто, Питомцы, Цели, Желания).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                androidx.compose.runtime.key(ver) { CalendarExportWhere(vm) }
                 app.calstats.CalendarExport.Source.entries.forEach { src ->
                     androidx.compose.runtime.key(src.name, ver) { CalendarExportCard(vm, src) }
                 }

@@ -244,6 +244,21 @@ class CalendarRepository(context: Context) {
         return ((g(2) * 7 + g(3)) * 86_400L + g(4) * 3600L + g(5) * 60L + g(6)) * 1000L
     }
 
+    /** Событие, созданное приложением (по метке в описании). */
+    data class Marked(val id: Long, val calendarId: Long, val title: String)
+
+    /** Все неудалённые события, в описании которых есть метка. */
+    fun marked(marker: String): List<Marked> {
+        val out = ArrayList<Marked>()
+        val sel = "${CalendarContract.Events.DESCRIPTION} LIKE ? AND (${CalendarContract.Events.DELETED} IS NULL OR ${CalendarContract.Events.DELETED} = 0)"
+        cr.query(
+            CalendarContract.Events.CONTENT_URI,
+            arrayOf(CalendarContract.Events._ID, CalendarContract.Events.CALENDAR_ID, CalendarContract.Events.TITLE),
+            sel, arrayOf("%$marker%"), null,
+        )?.use { c -> while (c.moveToNext()) out += Marked(c.getLong(0), c.getLong(1), c.getString(2) ?: "") }
+        return out
+    }
+
     fun delete(id: Long): Boolean {
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id)
         return cr.delete(uri, null, null) > 0

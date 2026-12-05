@@ -8,5 +8,6 @@
     <!-- Токен Telegram-бота и копии файла данных в облако не уходят -->
     <exclude domain="sharedpref" path="telegram.xml" />
         <exclude domain="sharedpref" path="devreq.xml" />
+        <exclude domain="sharedpref" path="cal_export_map.xml" />
     <exclude domain="file" path="work.json.tmp" />
 </full-backup-content>

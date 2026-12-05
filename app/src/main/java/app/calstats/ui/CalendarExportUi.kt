@@ -1,22 +1,18 @@
 package app.calstats.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,11 +35,10 @@ import app.calstats.MainViewModel
  * включить, выбрать календарь (свой или общий) и направление (цвет).
  */
 @Composable
-fun CalendarExportCard(vm: MainViewModel, src: CalendarExport.Source, modifier: Modifier = Modifier, startOpen: Boolean = false) {
+fun CalendarExportCard(vm: MainViewModel, src: CalendarExport.Source, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val es = remember { CalendarExport.Settings(ctx) }
     var ver by remember { mutableIntStateOf(0) }
-    var open by remember { mutableStateOf(startOpen) }
     val on = remember(ver) { es.on(src) }
     val target = remember(ver, vm.calendars) { CalendarExport.target(ctx, es, src) }
     val own = remember(ver) { es.ownCalendarKey(src) }
@@ -52,63 +47,92 @@ fun CalendarExportCard(vm: MainViewModel, src: CalendarExport.Source, modifier: 
         target?.let { runCatching { CalendarRepository(ctx).eventColors(it.accountName, it.accountType) }.getOrNull() }.orEmpty()
     }
     val count = remember(ver, vm.work) { CalendarExport.count(vm.work, vm.today, es, src) }
-    val colorName = colors.firstOrNull { it.key == colorKey }?.let { vm.directionName(it.color) ?: "свой цвет" }
+    val color = colors.firstOrNull { it.key == colorKey }
     fun changed(now: Boolean = false) { ver++; vm.exportDates(now = now) }
 
     Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { open = !open }) {
-                Column(Modifier.weight(1f)) {
-                    Text("📅 В календарь: ${src.hint}", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        if (!on) "выключено"
-                        else (target?.let { "${it.name} · ${it.accountName}" } ?: "нет календаря для записи") +
-                            (colorName?.let { " · $it" } ?: "") + " · событий: $count" + if (open) "" else "  ▾",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "📅 ${src.title} в календаре" + if (on) " · $count" else "",
+                    style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 Switch(checked = on, onCheckedChange = { es.setOn(src, it); changed(now = it) })
             }
-            if (open && on) {
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                var menu by remember { mutableStateOf(false) }
-                val writable = vm.calendars.filter { it.writable }
-                Text("Календарь", style = MaterialTheme.typography.labelMedium)
-                Box {
-                    OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            (target?.let { it.name + " · " + it.accountName } ?: "нет доступного") + if (own == null) " (общий)" else "",
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Как у всех модулей (общий)") }, onClick = { es.setCalendarKey(src, null); menu = false; changed(true) })
-                        writable.forEach { c ->
-                            DropdownMenuItem(text = { Text(c.name + " · " + c.accountName) }, onClick = { es.setCalendarKey(src, c.key); menu = false; changed(true) })
-                        }
-                    }
-                }
-                if (colors.isNotEmpty()) {
-                    Text("Направление", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = colorName == null, onClick = { es.setColorKey(src, null); changed() }, label = { Text("цвет календаря") })
-                        colors.forEach { o ->
-                            FilterChip(
-                                selected = colorKey == o.key,
-                                onClick = { es.setColorKey(src, o.key); changed() },
-                                leadingIcon = { ColorDot(vm.directionDisplay(o.color), 14.dp) },
-                                label = { Text(vm.directionName(o.color) ?: "без названия", maxLines = 1) },
+            if (on) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Календарь — ровно один на модуль
+                var calMenu by remember { mutableStateOf(false) }
+                Box(Modifier.weight(1f)) {
+                    AssistChip(
+                        onClick = { calMenu = true },
+                        label = { Text((target?.name ?: "нет календаря") + if (own == null) " · общий" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = { Text("▾") },
+                    )
+                    DropdownMenu(calMenu, { calMenu = false }) {
+                        DropdownMenuItem(text = { Text("Общий (из Настроек)") }, onClick = { es.setCalendarKey(src, null); calMenu = false; changed(true) },
+                            leadingIcon = { RadioButton(selected = own == null, onClick = null) })
+                        vm.calendars.filter { it.writable }.forEach { c ->
+                            DropdownMenuItem(
+                                text = { Column { Text(c.name); Text(c.accountName, style = MaterialTheme.typography.bodySmall) } },
+                                onClick = { es.setCalendarKey(src, c.key); calMenu = false; changed(true) },
+                                leadingIcon = { RadioButton(selected = own == c.key, onClick = null) },
                             )
                         }
                     }
                 }
-                CalendarExport.lastError?.takeIf { CalendarExport.lastFailed > 0 }?.let {
-                    Text("⚠️ Не записалось событий: ${CalendarExport.lastFailed} ($it)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                // Направление (цвет)
+                if (colors.isNotEmpty()) Box {
+                    var colMenu by remember { mutableStateOf(false) }
+                    AssistChip(
+                        onClick = { colMenu = true },
+                        leadingIcon = if (color != null) { { ColorDot(vm.directionDisplay(color.color), 12.dp) } } else null,
+                        label = { Text(color?.let { vm.directionName(it.color) ?: "цвет" } ?: "направление", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = { Text("▾") },
+                    )
+                    DropdownMenu(colMenu, { colMenu = false }) {
+                        DropdownMenuItem(text = { Text("Цвет календаря") }, onClick = { es.setColorKey(src, null); colMenu = false; changed() })
+                        colors.forEach { o ->
+                            DropdownMenuItem(
+                                text = { Text(vm.directionName(o.color) ?: "без названия") },
+                                leadingIcon = { ColorDot(vm.directionDisplay(o.color), 14.dp, selected = o.key == colorKey) },
+                                onClick = { es.setColorKey(src, o.key); colMenu = false; changed() },
+                            )
+                        }
+                    }
                 }
-                OutlinedButton(onClick = { changed(true) }, modifier = Modifier.padding(top = 4.dp)) { Text("Обновить сейчас") }
             }
+            if (on && CalendarExport.lastFailed > 0) CalendarExport.lastError?.let {
+                Text("⚠️ Не записалось: ${CalendarExport.lastFailed} ($it)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/** Где сейчас лежат события приложения — чтобы сразу видеть лишний календарь и убрать его. */
+@Composable
+fun CalendarExportWhere(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    var ver by remember { mutableIntStateOf(0) }
+    var list by remember { mutableStateOf<List<Pair<app.calstats.CalendarInfo, Int>>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(ver, vm.work) {
+        kotlinx.coroutines.delay(if (ver == 0) 0 else 3500)
+        list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CalendarExport.where(ctx) }
+    }
+    if (list.isEmpty()) return
+    val es = remember { CalendarExport.Settings(ctx) }
+    Text("Сейчас события лежат в:", style = MaterialTheme.typography.labelMedium)
+    list.forEach { (c, n) ->
+        val used = CalendarExport.Source.entries.any { es.on(it) && CalendarExport.target(ctx, es, it)?.id == c.id }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${c.name} — $n", style = MaterialTheme.typography.bodyMedium)
+                Text(c.accountName + if (used) "" else " · не используется", style = MaterialTheme.typography.bodySmall,
+                    color = if (used) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+            }
+            if (!used) androidx.compose.material3.TextButton(onClick = {
+                vm.exportDates(now = true); ver++
+            }) { Text("Убрать") }
         }
     }
 }

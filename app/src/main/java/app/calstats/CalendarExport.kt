@@ -39,6 +39,9 @@ object CalendarExport {
         val remindDays: List<Int> = listOf(1), val at: Long? = null, val endDate: LocalDate? = null,
     )
 
+    /** Метка в описании событий, созданных приложением. */
+    const val MARK = "Из «Зелёного ритма»"
+
     /** Сколько событий не удалось записать при последней синхронизации (и почему). */
     @Volatile var lastFailed: Int = 0
     @Volatile var lastError: String? = null
@@ -56,8 +59,17 @@ object CalendarExport {
         fun setOn(s: Source, v: Boolean) = p.edit().putBoolean("on_" + s.name, v).apply()
         fun colorKey(s: Source): String? = p.getString("color_" + s.name, null)
         fun setColorKey(s: Source, k: String?) = p.edit().putString("color_" + s.name, k).apply()
-        internal fun mapping(): Map<String, String> = p.all.filterKeys { it.startsWith("m_") }.mapKeys { it.key.removePrefix("m_") }.mapValues { it.value.toString() }
-        internal fun put(key: String, v: String?) = p.edit().apply { if (v == null) remove("m_$key") else putString("m_$key", v) }.apply()
+        /** Номера событий в календаре — свои на каждом телефоне, поэтому в отдельном файле, который не попадает в копии. */
+        private val m = ctx.getSharedPreferences("cal_export_map", Context.MODE_PRIVATE)
+        init {
+            val old = p.all.filterKeys { it.startsWith("m_") }
+            if (old.isNotEmpty()) {
+                m.edit().apply { old.forEach { (k, v) -> putString(k, v.toString()) } }.commit()
+                p.edit().apply { old.keys.forEach { remove(it) } }.apply()
+            }
+        }
+        internal fun mapping(): Map<String, String> = m.all.filterKeys { it.startsWith("m_") }.mapKeys { it.key.removePrefix("m_") }.mapValues { it.value.toString() }
+        internal fun put(key: String, v: String?) = m.edit().apply { if (v == null) remove("m_$key") else putString("m_$key", v) }.commit()
     }
 
     fun items(w: Workspace, today: LocalDate, s: Settings): List<Item> {
@@ -162,20 +174,32 @@ object CalendarExport {
             return k.takeIf { it in ok }
         }
         val want = items(w, today, s).associateBy { it.key }
-        val have = s.mapping()
         var changes = 0
         var failed = 0
         var err: String? = null
         // Удалить события, которых больше нет (долг закрыт, источник выключен, календарь сменили).
-        for ((key, v) in have) {
+        for ((key, v) in s.mapping()) {
             val parts = v.split("|")
             val id = parts.getOrNull(0)?.toLongOrNull()
             val calId = parts.getOrNull(2)?.toLongOrNull()
             val item = want[key]
             if (item == null || calId != calOf.getValue(item.source).id) {
-                if (id != null) runCatching { repo.delete(id) }
+                // удаляем только своё событие — с меткой приложения
+                if (id != null) runCatching { if (repo.event(id)?.description?.contains(MARK) == true) repo.delete(id) }
                 s.put(key, null)
                 changes++
+            }
+        }
+        // Дубли и «потерянные» события (после переустановки, смены календаря, сбоя удаления):
+        // всё с меткой приложения, чего нет в нашем списке, либо берём под учёт, либо удаляем.
+        runCatching {
+            val known = s.mapping().values.mapNotNull { it.substringBefore('|').toLongOrNull() }.toMutableSet()
+            val free = want.values.filter { s.mapping()[it.key] == null }.groupBy { calOf.getValue(it.source).id to it.title }.mapValues { it.value.toMutableList() }
+            for (m in repo.marked(MARK)) {
+                if (m.id in known) continue
+                val adopt = free[m.calendarId to m.title]?.removeFirstOrNull()
+                if (adopt != null) { s.put(adopt.key, "${m.id}|-|${m.calendarId}"); known += m.id }
+                else { runCatching { repo.delete(m.id) }; changes++ }
             }
         }
         val mapping = s.mapping()
@@ -189,11 +213,11 @@ object CalendarExport {
                 // Напоминание за N дней в 9:00 (для событий на весь день минуты считаются от полуночи); для заметок — в момент события.
                 val rem = if (timed) listOf(0) else it.remindDays.map { d -> d * 1440 - 540 }
                 val color = colorFor(it.source, cal)
-                val desc = (it.desc.takeIf { d -> d.isNotBlank() }?.let { d -> "$d\n\n" } ?: "") + "Из «Зелёного ритма»: ${it.source.title}"
+                val desc = (it.desc.takeIf { d -> d.isNotBlank() }?.let { d -> "$d\n\n" } ?: "") + "$MARK: ${it.source.title}"
                 val hash = listOf(it.title, it.date, it.endDate, it.at, desc, color, rem).hashCode().toString()
                 val cur = mapping[it.key]?.split("|")
                 val id = cur?.getOrNull(0)?.toLongOrNull()
-                val exists = id != null && repo.event(id) != null
+                val exists = id != null && repo.event(id)?.description?.contains(MARK) == true
                 if (exists && cur?.getOrNull(1) == hash) continue
                 val ok = exists && repo.update(id!!, it.title, desc, begin, end, !timed, color, null, rem)
                 val newId = if (ok) id else repo.insert(cal.id, it.title, desc, begin, end, !timed, color, null, rem)
@@ -222,6 +246,14 @@ object CalendarExport {
         if (!canWrite(ctx)) return
         val s = Settings(ctx)
         val repo = CalendarRepository(ctx)
-        s.mapping().forEach { (k, v) -> v.substringBefore('|').toLongOrNull()?.let { runCatching { repo.delete(it) } }; s.put(k, null) }
+        s.mapping().keys.forEach { s.put(it, null) }
+        runCatching { repo.marked(MARK).forEach { runCatching { repo.delete(it.id) } } }
     }
+
+    /** В каких календарях сейчас лежат события приложения: календарь → сколько. */
+    fun where(ctx: Context): List<Pair<CalendarInfo, Int>> = runCatching {
+        val repo = CalendarRepository(ctx)
+        val cals = repo.calendars().associateBy { it.id }
+        repo.marked(MARK).groupingBy { it.calendarId }.eachCount().mapNotNull { (id, n) -> cals[id]?.let { it to n } }.sortedByDescending { it.second }
+    }.getOrDefault(emptyList())
 }
