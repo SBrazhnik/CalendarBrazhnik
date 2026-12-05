@@ -340,6 +340,7 @@ fun GoalsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 IconButton(onClick = { year++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
             }
         }
+        item(key = "goals_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.GOALS) }
         if (goals.isNotEmpty()) {
             item {
                 val avg = goals.map { it.progressIn(vm.work, vm.today) }.average().toFloat()
@@ -650,6 +651,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 FilterChip(selected = false, onClick = { carDialog = Car(newId(), "") }, label = { Text("+ машина") })
             }
         }
+        item(key = "car_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.CAR) }
         if (car == null) {
             item { Hint("Добавьте машину: приложение будет считать расход топлива, траты в месяц и напомнит о ТО по пробегу или дате.") }
             return@ModuleScaffold
@@ -952,6 +954,7 @@ fun PetsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var foodFor by remember { mutableStateOf<Pet?>(null) }
     val upcoming = Pets.upcoming(w.petEvents, vm.today, 30)
     ModuleScaffold("Питомцы", snackbar, fab = "Питомец" to { petDialog = Pet(newId(), "") }) {
+        item(key = "pets_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.PETS) }
         if (w.pets.isEmpty()) item { Hint("Добавьте питомца — напомню о прививках, обработке от паразитов и визитах к ветеринару.") }
         if (upcoming.isNotEmpty()) {
             item {

@@ -198,9 +198,6 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                 var ver by remember { mutableStateOf(0) }
                 val writable = vm.calendars.filter { it.writable }
                 val target = remember(ver, vm.calendars) { app.calstats.CalendarExport.target(ctx, es) }
-                val colors = remember(target) {
-                    target?.let { runCatching { app.calstats.CalendarRepository(ctx).eventColors(it.accountName, it.accountType) }.getOrNull() }.orEmpty()
-                }
                 Text(
                     "Сроки долгов, документов, платежи, прививки, ТО появятся событиями на весь день с напоминанием. " +
                         "Изменили или закрыли в приложении — событие обновится или исчезнет.",
@@ -210,7 +207,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                 var calMenu by remember { mutableStateOf(false) }
                 Box {
                     OutlinedButton(onClick = { calMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Календарь: " + (target?.let { it.name + " · " + it.accountName } ?: "нет доступного"))
+                        Text("Общий календарь: " + (target?.let { it.name + " · " + it.accountName } ?: "нет доступного"))
                     }
                     androidx.compose.material3.DropdownMenu(calMenu, { calMenu = false }) {
                         writable.forEach { c ->
@@ -220,31 +217,14 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         }
                     }
                 }
+                Text(
+                    "Выше — общий календарь. Для каждого модуля можно выбрать свой календарь и направление (цвет): нажмите на строку модуля. " +
+                        "То же самое есть внутри самих модулей (Долги, Документы, Подписки, Поездки, Авто, Питомцы, Цели, Желания).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 app.calstats.CalendarExport.Source.entries.forEach { src ->
-                    var on by remember(ver) { mutableStateOf(es.on(src)) }
-                    var key by remember(ver) { mutableStateOf(es.colorKey(src)) }
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(src.title)
-                                Text(src.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = on, onCheckedChange = { on = it; es.setOn(src, it); vm.exportDates() })
-                        }
-                        if (on && colors.isNotEmpty()) {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FilterChip(selected = key == null, onClick = { key = null; es.setColorKey(src, null); vm.exportDates() }, label = { Text("цвет календаря") })
-                                colors.forEach { o ->
-                                    FilterChip(
-                                        selected = key == o.key,
-                                        onClick = { key = o.key; es.setColorKey(src, o.key); vm.exportDates() },
-                                        leadingIcon = { ColorDot(vm.directionDisplay(o.color), 14.dp) },
-                                        label = { Text(vm.directionName(o.color) ?: "без названия", maxLines = 1) },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    androidx.compose.runtime.key(src.name, ver) { CalendarExportCard(vm, src) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { vm.exportDates(now = true) }) { Text("Обновить сейчас") }

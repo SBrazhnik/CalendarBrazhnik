@@ -28,15 +28,30 @@ object CalendarExport {
         GOALS("Цели", "срок цели", false),
         TASKS("Задачи", "срок задачи", false),
         NOTES("Заметки-напоминания", "время напоминания (если в заметке включено «В календарь»)", true),
+        TRIPS("Поездки", "даты поездки", true),
+        FIN_GOALS("Финансовые цели", "срок накопления", false),
+        WISHES("Поводы для подарков", "дата повода в списке желаний", true),
+        METERS("Счётчики", "окончание поверки", true),
     }
 
-    data class Item(val source: Source, val key: String, val date: LocalDate, val title: String, val desc: String, val remindDays: List<Int> = listOf(1), val at: Long? = null)
+    data class Item(
+        val source: Source, val key: String, val date: LocalDate, val title: String, val desc: String,
+        val remindDays: List<Int> = listOf(1), val at: Long? = null, val endDate: LocalDate? = null,
+    )
+
+    /** Сколько событий не удалось записать при последней синхронизации (и почему). */
+    @Volatile var lastFailed: Int = 0
+    @Volatile var lastError: String? = null
 
     class Settings(ctx: Context) {
         private val p = ctx.getSharedPreferences("cal_export", Context.MODE_PRIVATE)
+        /** Общий календарь для всех модулей. */
         var calendarKey: String?
             get() = p.getString("calendar", null)
             set(v) = p.edit().putString("calendar", v).apply()
+        /** Свой календарь для модуля; null — общий. */
+        fun ownCalendarKey(s: Source): String? = p.getString("cal_" + s.name, null)
+        fun setCalendarKey(s: Source, k: String?) = p.edit().apply { if (k == null) remove("cal_" + s.name) else putString("cal_" + s.name, k) }.apply()
         fun on(s: Source) = p.getBoolean("on_" + s.name, s.defaultOn)
         fun setOn(s: Source, v: Boolean) = p.edit().putBoolean("on_" + s.name, v).apply()
         fun colorKey(s: Source): String? = p.getString("color_" + s.name, null)
@@ -85,19 +100,48 @@ object CalendarExport {
             out += Item(Source.NOTES, "note:" + n.id, java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
                 "📝 " + n.title.ifBlank { n.body.lineSequence().firstOrNull().orEmpty() }.take(80), n.body.take(800), listOf(0), at = at)
         }
-        return out.filter { !it.date.isBefore(today.minusDays(30)) }
+        if (s.on(Source.TRIPS)) w.trips.forEach { t ->
+            val a = runCatching { LocalDate.parse(t.start) }.getOrNull() ?: return@forEach
+            val b = runCatching { LocalDate.parse(t.end) }.getOrNull()?.takeIf { !it.isBefore(a) } ?: a
+            out += Item(Source.TRIPS, "trip:" + t.id, a, "✈️ ${t.title}" + t.place.takeIf { it.isNotBlank() && it != t.title }?.let { " — $it" }.orEmpty(),
+                t.note, listOf(3), endDate = b)
+        }
+        if (s.on(Source.FIN_GOALS)) w.goals.filter { !it.done && it.deadline != null }.forEach { g ->
+            val d = runCatching { LocalDate.parse(g.deadline) }.getOrNull() ?: return@forEach
+            out += Item(Source.FIN_GOALS, "fgoal:" + g.id, d, "${g.emoji} Накопить: ${g.name} — ${SplitMath.money(g.target)}",
+                "Накоплено ${SplitMath.money(g.saved)}", listOf(7))
+        }
+        if (s.on(Source.WISHES)) w.wishLists.filter { !it.archived && it.localDate != null }.forEach { l ->
+            var d = l.localDate!!
+            if (l.yearly) { d = d.withYear(today.year); if (d.isBefore(today)) d = d.plusYears(1) }
+            val who = w.person(l.ownerId)?.name?.takeIf { l.ownerId != ME }
+            out += Item(Source.WISHES, "wish:" + l.id, d, "${l.emoji} " + (l.occasion.ifBlank { l.title }) + who?.let { " — $it" }.orEmpty(),
+                l.note, listOf(7, 1))
+        }
+        if (s.on(Source.METERS)) w.meters.filter { it.verifyUntil != null }.forEach { m ->
+            val d = runCatching { LocalDate.parse(m.verifyUntil) }.getOrNull() ?: return@forEach
+            out += Item(Source.METERS, "meter:" + m.id, d, "${m.emoji} Поверка счётчика: ${m.name}", m.serial.takeIf { it.isNotBlank() }?.let { "№ $it" }.orEmpty(), listOf(30, 7))
+        }
+        return out.filter { !(it.endDate ?: it.date).isBefore(today.minusDays(30)) }
     }
 
     private fun canWrite(ctx: Context) = ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
     /** Календарь для дат: выбранный, иначе основной Google, иначе первый доступный для записи. */
-    fun target(ctx: Context, s: Settings = Settings(ctx)): CalendarInfo? {
+    fun target(ctx: Context, s: Settings = Settings(ctx)): CalendarInfo? =
+        pick(runCatching { CalendarRepository(ctx).calendars() }.getOrDefault(emptyList()).filter { it.writable }, s.calendarKey)
+
+    /** Календарь конкретного модуля: свой, иначе общий. */
+    fun target(ctx: Context, s: Settings, src: Source): CalendarInfo? {
         val cals = runCatching { CalendarRepository(ctx).calendars() }.getOrDefault(emptyList()).filter { it.writable }
-        return cals.firstOrNull { it.key == s.calendarKey }
+        return cals.firstOrNull { it.key == s.ownCalendarKey(src) } ?: pick(cals, s.calendarKey)
+    }
+
+    private fun pick(cals: List<CalendarInfo>, key: String?): CalendarInfo? =
+        cals.firstOrNull { it.key == key }
             ?: cals.firstOrNull { it.accountType == "com.google" && it.primary }
             ?: cals.firstOrNull { it.accountType == "com.google" }
             ?: cals.firstOrNull()
-    }
 
     /** Привести события в календаре к текущим данным. Возвращает число изменений. */
     @Synchronized
@@ -105,42 +149,73 @@ object CalendarExport {
         if (!canWrite(ctx)) return 0
         val s = Settings(ctx)
         val repo = CalendarRepository(ctx)
-        val cal = target(ctx, s) ?: return 0
+        val cals = runCatching { repo.calendars() }.getOrDefault(emptyList()).filter { it.writable }
+        val common = pick(cals, s.calendarKey) ?: return 0
+        val calOf = Source.entries.associateWith { src -> cals.firstOrNull { it.key == s.ownCalendarKey(src) } ?: common }
+        // Цвета (направления) свои у каждого аккаунта: чужой ключ цвета ломает запись события.
+        val keysOf = HashMap<String, Set<String>>()
+        fun colorFor(src: Source, cal: CalendarInfo): String? {
+            val k = s.colorKey(src) ?: return null
+            val ok = keysOf.getOrPut(cal.accountName + "|" + cal.accountType) {
+                runCatching { repo.eventColors(cal.accountName, cal.accountType).map { it.key }.toSet() }.getOrDefault(emptySet())
+            }
+            return k.takeIf { it in ok }
+        }
         val want = items(w, today, s).associateBy { it.key }
         val have = s.mapping()
         var changes = 0
+        var failed = 0
+        var err: String? = null
         // Удалить события, которых больше нет (долг закрыт, источник выключен, календарь сменили).
         for ((key, v) in have) {
-            val (id, _, calId) = v.split("|").let { Triple(it.getOrNull(0)?.toLongOrNull(), it.getOrNull(1), it.getOrNull(2)?.toLongOrNull()) }
-            if (key !in want || calId != cal.id) {
+            val parts = v.split("|")
+            val id = parts.getOrNull(0)?.toLongOrNull()
+            val calId = parts.getOrNull(2)?.toLongOrNull()
+            val item = want[key]
+            if (item == null || calId != calOf.getValue(item.source).id) {
                 if (id != null) runCatching { repo.delete(id) }
                 s.put(key, null)
                 changes++
             }
         }
         val mapping = s.mapping()
+        val touched = HashSet<CalendarInfo>()
         for (it in want.values) {
-            val timed = it.at != null
-            val begin = it.at ?: it.date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-            val end = it.at?.plus(30 * 60_000L) ?: it.date.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-            // Напоминание за N дней в 9:00 (для событий на весь день минуты считаются от полуночи); для заметок — в момент события.
-            val rem = if (timed) listOf(0) else it.remindDays.map { d -> d * 1440 - 540 }
-            val color = s.colorKey(it.source)
-            val desc = (it.desc.takeIf { d -> d.isNotBlank() }?.let { d -> "$d\n\n" } ?: "") + "Из «Зелёного ритма»: ${it.source.title}"
-            val hash = listOf(it.title, it.date, it.at, desc, color, rem).hashCode().toString()
-            val cur = mapping[it.key]?.split("|")
-            val id = cur?.getOrNull(0)?.toLongOrNull()
-            if (id != null && cur.getOrNull(1) == hash && repo.event(id) != null) continue
-            val ok = id != null && repo.event(id) != null && repo.update(id, it.title, desc, begin, end, !timed, color, null, rem)
-            val newId = if (ok) id else repo.insert(cal.id, it.title, desc, begin, end, !timed, color, null, rem)
-            if (newId != null) {
-                s.put(it.key, "$newId|$hash|${cal.id}")
-                changes++
+            val cal = calOf.getValue(it.source)
+            try {
+                val timed = it.at != null
+                val begin = it.at ?: it.date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                val end = it.at?.plus(30 * 60_000L) ?: (it.endDate ?: it.date).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                // Напоминание за N дней в 9:00 (для событий на весь день минуты считаются от полуночи); для заметок — в момент события.
+                val rem = if (timed) listOf(0) else it.remindDays.map { d -> d * 1440 - 540 }
+                val color = colorFor(it.source, cal)
+                val desc = (it.desc.takeIf { d -> d.isNotBlank() }?.let { d -> "$d\n\n" } ?: "") + "Из «Зелёного ритма»: ${it.source.title}"
+                val hash = listOf(it.title, it.date, it.endDate, it.at, desc, color, rem).hashCode().toString()
+                val cur = mapping[it.key]?.split("|")
+                val id = cur?.getOrNull(0)?.toLongOrNull()
+                val exists = id != null && repo.event(id) != null
+                if (exists && cur?.getOrNull(1) == hash) continue
+                val ok = exists && repo.update(id!!, it.title, desc, begin, end, !timed, color, null, rem)
+                val newId = if (ok) id else repo.insert(cal.id, it.title, desc, begin, end, !timed, color, null, rem)
+                if (newId != null) {
+                    s.put(it.key, "$newId|$hash|${cal.id}")
+                    touched += cal
+                    changes++
+                } else { failed++; err = err ?: "календарь «${cal.name}» не принял событие" }
+            } catch (e: Exception) {
+                // Одна неудачная запись не должна останавливать остальные.
+                failed++
+                err = err ?: (e.message ?: e.javaClass.simpleName)
             }
         }
-        if (changes > 0) runCatching { repo.requestSync(listOf(cal)) }
+        lastFailed = failed
+        lastError = err
+        if (touched.isNotEmpty() || changes > 0) runCatching { repo.requestSync((touched + common).toList()) }
         return changes
     }
+
+    /** Сколько дат модуля сейчас должно быть в календаре. */
+    fun count(w: Workspace, today: LocalDate, s: Settings, src: Source): Int = items(w, today, s).count { it.source == src }
 
     /** Удалить из календаря всё, что туда добавило приложение. */
     fun removeAll(ctx: Context) {

@@ -235,6 +235,7 @@ private fun DocsList(vm: MainViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item(key = "cal_DOCS") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.DOCS) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
@@ -372,6 +373,7 @@ private fun SubsView(vm: MainViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item(key = "cal_PAYMENTS") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.PAYMENTS) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {

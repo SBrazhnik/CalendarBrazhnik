@@ -151,6 +151,7 @@ fun WishesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
+            if (lists.isNotEmpty()) item(key = "wish_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.WISHES) }
             if (mine.isNotEmpty()) item { SectionLabel("Мои желания") }
             items(mine, key = { it.id }) { l -> WishListCard(vm, l) }
             if (others.isNotEmpty()) item { SectionLabel("Подарки близким") }

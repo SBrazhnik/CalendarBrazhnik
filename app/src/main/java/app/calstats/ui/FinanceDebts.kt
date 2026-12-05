@@ -197,6 +197,7 @@ fun LazyListScope.debtsSection(vm: MainViewModel, onDebt: (Debt) -> Unit, onPart
             }
         }
     }
+    item(key = "debts_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.DEBTS) }
     if (w.debts.isEmpty()) {
         item(key = "debts_empty") {
             Text(
@@ -354,7 +355,7 @@ fun DebtDialog(vm: MainViewModel, d0: Debt, onDismiss: () -> Unit) {
                     val on = remember { app.calstats.CalendarExport.Settings(ctx2).on(app.calstats.CalendarExport.Source.DEBTS) }
                     Text(
                         if (on) "📅 Дата возврата попадёт в календарь с напоминанием накануне и за 3 дня"
-                        else "📅 Добавлять сроки долгов в календарь можно в Настройках → «Даты из модулей в календаре»",
+                        else "📅 Добавлять сроки долгов в календарь можно в «Долгах» → карточка «В календарь»",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

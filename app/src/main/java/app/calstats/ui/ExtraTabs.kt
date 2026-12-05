@@ -479,6 +479,7 @@ fun TripsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     ModuleScaffold("Поездки", snackbar, fab = "Поездка" to { edit = Trip(newId(), "", start = vm.today.plusDays(14).toString(), end = vm.today.plusDays(21).toString()) }) {
         val upcoming = w.trips.filter { !it.endDate.isBefore(vm.today) }.sortedBy { it.start }
         val past = w.trips.filter { it.endDate.isBefore(vm.today) }.sortedByDescending { it.start }
+        item(key = "trips_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.TRIPS) }
         if (w.trips.isEmpty()) item { Tip("Добавьте поездку: приложение соберёт чек-лист вещей, проверит сроки паспортов, посчитает бюджет и напомнит собраться.") }
         if (upcoming.isNotEmpty()) item { Head("Впереди") }
         items(upcoming, key = { it.id }) { t -> TripCard(vm, t) { openId = t.id } }
