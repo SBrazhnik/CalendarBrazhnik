@@ -431,17 +431,19 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
             val month = app.calstats.work.FinanceMath.expense(app.calstats.work.FinanceMath.inMonth(w.transactions, java.time.YearMonth.from(today)))
             val debts = app.calstats.work.DebtMath.summary(w, today)
             val debtLine = if (debts.owedToMe != 0L || debts.iOwe != 0L) "долги ${SplitMath.money(debts.net, sign = true)}" else "за месяц ${SplitMath.money(month)}"
+            // Крупная сумма на плитке — в рублях без копеек: так она читается и помещается целиком
+            fun big(k: Long) = SplitMath.money(if (kotlin.math.abs(k) >= 100_000) kotlin.math.round(k / 100.0).toLong() * 100 else k)
             when (vm.tileVariant(t)) {
-                "month" -> TileInfo(SplitMath.money(month), "за месяц", "сегодня ${SplitMath.money(spent)}")
-                "balance" -> TileInfo(SplitMath.money(app.calstats.work.FinanceMath.total(w)), "на счетах", debtLine)
-                "savings" -> TileInfo(SplitMath.money(app.calstats.work.DebtMath.savings(w)), "накоплено", debtLine)
+                "month" -> TileInfo(big(month), "за месяц", "сегодня ${SplitMath.money(spent)}")
+                "balance" -> TileInfo(big(app.calstats.work.FinanceMath.total(w)), "на счетах", debtLine)
+                "savings" -> TileInfo(big(app.calstats.work.DebtMath.savings(w)), "накоплено", debtLine)
                 "debts" -> TileInfo(
-                    SplitMath.money(kotlin.math.abs(debts.net)), if (debts.net >= 0) "вам должны (итог)" else "вы должны (итог)",
+                    big(kotlin.math.abs(debts.net)), if (debts.net >= 0) "вам должны (итог)" else "вы должны (итог)",
                     "мне ${SplitMath.money(debts.owedToMe)} · я ${SplitMath.money(debts.iOwe)}", alert = debts.overdue > 0,
                 )
-                "owed" -> TileInfo(SplitMath.money(debts.owedToMe), "мне должны", if (debts.overdue > 0) "просрочено: ${debts.overdue}" else "я должен ${SplitMath.money(debts.iOwe)}", alert = debts.overdue > 0)
-                "iowe" -> TileInfo(SplitMath.money(debts.iOwe), "я должен", "мне должны ${SplitMath.money(debts.owedToMe)}", alert = debts.overdue > 0)
-                else -> TileInfo(SplitMath.money(spent), "сегодня", debtLine)
+                "owed" -> TileInfo(big(debts.owedToMe), "мне должны", if (debts.overdue > 0) "просрочено: ${debts.overdue}" else "я должен ${SplitMath.money(debts.iOwe)}", alert = debts.overdue > 0)
+                "iowe" -> TileInfo(big(debts.iOwe), "я должен", "мне должны ${SplitMath.money(debts.owedToMe)}", alert = debts.overdue > 0)
+                else -> TileInfo(big(spent), "сегодня", debtLine)
             }
         }
         Tab.HABITS -> {
@@ -976,19 +978,30 @@ private fun FinanceSummary(vm: MainViewModel) {
     }
 }
 
-/** Текст в одну строку, который уменьшается, пока не поместится по ширине (вместо «31…»). */
+/**
+ * Текст в одну строку, который уменьшается, пока не поместится по ширине (вместо «31…»).
+ * Размер считается заранее измерением текста — без обрезки символов (запятая, «₽»).
+ */
 @Composable
 private fun FitText(
     text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier,
     color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified, fontWeight: FontWeight? = null, minSp: Float = 12f,
 ) {
-    var size by remember(text, style) { mutableStateOf(style.fontSize) }
-    var ready by remember(text, style) { mutableStateOf(false) }
-    Text(
-        text, modifier.drawWithContent { if (ready) drawContent() }, color = color, fontWeight = fontWeight,
-        style = style.copy(fontSize = size, lineHeight = if (style.lineHeight.isSp && style.fontSize.isSp) (style.lineHeight.value * size.value / style.fontSize.value).sp else style.lineHeight),
-        // Clip, а не Ellipsis: иначе текст сразу обрезается «…» и переполнение не видно
-        maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
-        onTextLayout = { r -> if ((r.didOverflowWidth || r.hasVisualOverflow) && size.isSp && size.value > minSp) size = maxOf(minSp, size.value * 0.92f).sp else ready = true },
-    )
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val st = if (fontWeight != null) style.copy(fontWeight = fontWeight) else style
+        val maxW = constraints.maxWidth
+        val size = remember(text, st, maxW) {
+            if (maxW == androidx.compose.ui.unit.Constraints.Infinity || !st.fontSize.isSp) st.fontSize
+            else {
+                val w = measurer.measure(text, st, softWrap = false, maxLines = 1).size.width
+                if (w <= maxW) st.fontSize else maxOf(minSp, st.fontSize.value * maxW / w * 0.97f).sp
+            }
+        }
+        Text(
+            text, color = color,
+            style = st.copy(fontSize = size, lineHeight = if (st.lineHeight.isSp && st.fontSize.isSp) (st.lineHeight.value * size.value / st.fontSize.value).sp else st.lineHeight),
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+        )
+    }
 }
