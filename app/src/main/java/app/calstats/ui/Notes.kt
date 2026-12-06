@@ -151,10 +151,10 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Метка кнопки диктовки: вместо эмодзи рисуется значок голоса. */
 private const val VOICE = "\u0000voice"
-import java.util.Locale
 
 /** Фон карточки заметки: в тёмной теме цвет приглушаем. */
 @Composable
