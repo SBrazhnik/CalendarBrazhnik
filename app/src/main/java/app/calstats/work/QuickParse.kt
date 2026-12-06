@@ -11,7 +11,7 @@ import java.time.LocalTime
  * «сегодня в 9 вечера тренировка», «послезавтра стрижка» (весь день).
  */
 object QuickParse {
-    data class Result(val title: String, val date: LocalDate, val time: LocalTime?) {
+    data class Result(val title: String, val date: LocalDate, val time: LocalTime?, val end: LocalTime? = null) {
         val start: LocalDateTime? get() = time?.let { date.atTime(it) }
     }
 
@@ -28,6 +28,7 @@ object QuickParse {
         if (s.isBlank()) return null
         var date: LocalDate? = null
         var time: LocalTime? = null
+        var end: LocalTime? = null
         val today = now.toLocalDate()
 
         fun cut(r: Regex, f: (MatchResult) -> Unit): Boolean {
@@ -76,8 +77,19 @@ object QuickParse {
             }
             if (ok) break
         }
+        // интервал: с 10 до 12, с 9:30 до 11, с 7 до 9 вечера
+        cut(Regex("(?iu)\\sс[о]?\\s(\\d{1,2})(?:[:.](\\d{2}))?\\s?(?:ч(?:ас(?:а|ов)?)?\\s)?(утра|дня|вечера)?\\s?(?:до|по)\\s(\\d{1,2})(?:[:.](\\d{2}))?\\s?(утра|дня|вечера|ночи|ч(?:ас(?:а|ов)?)?)?\\s")) { m ->
+            val pm1 = m.groupValues[3].lowercase().let { it == "вечера" || it == "дня" }
+            val pm2 = m.groupValues[6].lowercase().let { it == "вечера" || it == "дня" }
+            var h1 = m.groupValues[1].toInt()
+            var h2 = m.groupValues[4].toInt()
+            if ((pm1 || pm2) && h2 < 12) h2 += 12
+            if ((pm1 || (pm2 && h1 + 12 <= h2)) && h1 < 12) h1 += 12
+            time = runCatching { LocalTime.of(h1, m.groupValues[2].ifEmpty { "0" }.toInt()) }.getOrNull()
+            end = runCatching { LocalTime.of(h2 % 24, m.groupValues[5].ifEmpty { "0" }.toInt()) }.getOrNull()
+        }
         // время: в 15, в 15:30, в 9 вечера, 18:00
-        cut(Regex("(?iu)\\s(?:в|к)?\\s?(\\d{1,2})(?::|\\.)(\\d{2})\\s")) { m ->
+        if (time == null) cut(Regex("(?iu)\\s(?:в|к)?\\s?(\\d{1,2})(?::|\\.)(\\d{2})\\s")) { m ->
             time = runCatching { LocalTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt()) }.getOrNull()
         } || cut(Regex("(?iu)\\s(?:в|к)\\s(\\d{1,2})\\s?(утра|дня|вечера|ночи|ч(?:ас(?:а|ов)?)?)?\\s")) { m ->
             var h = m.groupValues[1].toInt()
@@ -92,6 +104,6 @@ object QuickParse {
         var d = date ?: today
         // время уже прошло сегодня, а дня не указали — значит завтра
         if (date == null && time != null && d.atTime(time).isBefore(now)) d = d.plusDays(1)
-        return Result(title.ifBlank { "Событие" }, d, time)
+        return Result(title.ifBlank { "Событие" }, d, time, end?.takeIf { time != null })
     }
 }

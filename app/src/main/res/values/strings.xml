@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Месяц с событиями и отметками</string>
+    <string name="quick_widget_description">Кнопка быстрого добавления: скажите или напишите — приложение само поймёт, куда записать</string>
     <string name="tasks_widget_description">Ваши открытые задачи с отметкой выполнения</string>
     <string name="today_widget_description">Привычки и вода на сегодня — отметить с рабочего стола</string>
     <string name="sc_voice_s">Сказать</string>

@@ -109,7 +109,7 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
         }
     }
     var start by remember { mutableStateOf(initial) }
-    var end by remember { mutableStateOf(initial.plusHours(1)) }
+    var end by remember { mutableStateOf(screen.presetEnd?.takeIf { it.isAfter(initial) } ?: initial.plusHours(1)) }
     var presetApplied by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var calendarMenu by remember { mutableStateOf(false) }

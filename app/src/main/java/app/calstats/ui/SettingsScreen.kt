@@ -196,26 +196,12 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             Section("Даты из модулей в календаре") {
                 val es = remember { app.calstats.CalendarExport.Settings(ctx) }
                 var ver by remember { mutableStateOf(0) }
-                val writable = vm.calendars.filter { it.writable }
-                val target = remember(ver, vm.calendars) { app.calstats.CalendarExport.target(ctx, es) }
                 Text(
-                    "Даты модулей — событиями с напоминанием. Общий календарь ниже; у модуля можно выбрать свой. Дубли и события в лишних календарях убираются сами.",
+                    "Даты модулей — событиями с напоминанием. Общих календарей может быть несколько (разные почты); у модуля можно выбрать свои. Дубли и события в лишних календарях убираются сами.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                var calMenu by remember { mutableStateOf(false) }
-                Box {
-                    OutlinedButton(onClick = { calMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Общий календарь: " + (target?.let { it.name + " · " + it.accountName } ?: "нет доступного"))
-                    }
-                    androidx.compose.material3.DropdownMenu(calMenu, { calMenu = false }) {
-                        writable.forEach { c ->
-                            androidx.compose.material3.DropdownMenuItem(text = { Text(c.name + " · " + c.accountName) }, onClick = {
-                                es.calendarKey = c.key; calMenu = false; ver++; vm.exportDates(now = true)
-                            }, leadingIcon = { androidx.compose.material3.RadioButton(selected = target?.id == c.id, onClick = null) })
-                        }
-                    }
-                }
+                CommonCalendars(vm) { ver++ }
                 androidx.compose.runtime.key(ver) { CalendarExportWhere(vm) }
                 app.calstats.CalendarExport.Source.entries.forEach { src ->
                     androidx.compose.runtime.key(src.name, ver) { CalendarExportCard(vm, src) }

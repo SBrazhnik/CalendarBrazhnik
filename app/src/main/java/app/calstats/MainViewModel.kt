@@ -104,6 +104,7 @@ sealed interface Screen {
         val presetStart: java.time.LocalDateTime? = null,
         val presetAllDay: Boolean = false,
         val presetTitle: String? = null,
+        val presetEnd: java.time.LocalDateTime? = null,
     ) : Screen
     data object Colors : Screen
     data object Profile : Screen
@@ -890,6 +891,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun directionName(color: Int): String? =
         data.custom.firstOrNull { it.eventColor == color }?.name?.trim()?.takeIf { it.isNotEmpty() }
             ?: data.directions[color]?.name?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Цвет события по названию направления, сказанному голосом («работа» → «Работа»). */
+    fun directionColorByName(name: String): Int? {
+        val n = name.trim().lowercase().trimEnd('а', 'у', 'е', 'ы', 'и', 'ю', 'я', 'о').ifBlank { name.trim().lowercase() }
+        val all = data.custom.mapNotNull { c -> val col = c.eventColor ?: return@mapNotNull null; c.name.trim().takeIf { it.isNotEmpty() }?.let { it to col } } +
+            data.directions.mapNotNull { (color, d) -> d.name.trim().takeIf { it.isNotEmpty() }?.let { it to color } }
+        return all.firstOrNull { it.first.equals(name.trim(), true) }?.second
+            ?: all.firstOrNull { it.first.lowercase().startsWith(n) }?.second
+            ?: all.firstOrNull { n.length >= 3 && it.first.lowercase().contains(n) }?.second
+    }
 
     /** Цвет для показа: свой цвет направления, если задан. */
     fun directionDisplay(color: Int): Int =

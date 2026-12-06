@@ -28,6 +28,10 @@ object SmartInput {
         val mood: Int = 0,
         val items: List<Pair<String, String>> = emptyList(),
         val habitId: String? = null,
+        /** Время окончания события («с 10 до 12»). */
+        val end: LocalTime? = null,
+        /** Направление, названное голосом («в направление Работа»). */
+        val direction: String? = null,
     )
 
     /** Ключевые слова → категория расходов (по названиям стандартных категорий). */
@@ -69,9 +73,29 @@ object SmartInput {
 
     private fun starts(t: String, vararg w: String) = w.firstOrNull { t.startsWith(it) }
 
+    /** «… в направление Работа …», «направление "Спорт"» → (текст без этой части, название направления). */
+    fun direction(text: String): Pair<String, String?> {
+        val m = Regex("""(?iu)(?:^|\s)(?:в|во|для)?\s*направлени[еияю]\s+(?:[«"„“]([^»"“”]+)[»"“”]|([^\s,.]+))""").find(text) ?: return text to null
+        val name = (m.groupValues[1].ifBlank { m.groupValues[2] }).trim()
+        return text.removeRange(m.range).replace(Regex("\\s+"), " ").trim() to name.takeIf { it.isNotBlank() }
+    }
+
     fun parse(raw: String, now: LocalDateTime, habits: List<Habit> = emptyList()): Result? {
-        val text = raw.trim().replace(Regex("\\s+"), " ")
+        var text = raw.trim().replace(Regex("\\s+"), " ")
         if (text.isBlank()) return null
+        // «добавь / создай / запиши …» — просто вежливое начало
+        text = text.replaceFirst(Regex("(?iu)^(добав(?:ь|ить)|созда(?:й|ть)|постав(?:ь|ить))\\s+"), "")
+        val (noDir, dir) = direction(text)
+        // Явное «событие …» / «встреча …» — в календарь
+        Regex("(?iu)^(событие|мероприятие)\\s+").find(noDir)?.let { m ->
+            val rest = noDir.removeRange(m.range)
+            val q = QuickParse.parse(rest, now)
+            return Result(Kind.EVENT, clean(q?.title ?: rest), date = q?.date ?: now.toLocalDate(), time = q?.time, end = q?.end, direction = dir)
+        }
+        if (dir != null) {
+            val q = QuickParse.parse(noDir, now)
+            return Result(Kind.EVENT, clean(q?.title ?: noDir), date = q?.date ?: now.toLocalDate(), time = q?.time, end = q?.end, direction = dir)
+        }
         val t = text.lowercase()
 
         // Явные префиксы
@@ -148,7 +172,7 @@ object SmartInput {
         val title = clean((q?.title ?: text).replace(Regex("(?iu)^(напомни(?:ть)?(?: мне)?|задача|надо|нужно|сделать)\\s+"), ""))
         val isMeeting = Regex("(?iu)встреч|созвон|при[её]м|врач|день рождени|концерт|кино|ужин с|обед с|собрани|тренировк").containsMatchIn(t)
         if (q?.time != null && (isMeeting || !Regex("(?iu)^(напомни|задача|надо|нужно|сделать)").containsMatchIn(t))) {
-            return Result(Kind.EVENT, title, date = q.date, time = q.time)
+            return Result(Kind.EVENT, title, date = q.date, time = q.time, end = q.end)
         }
         return Result(Kind.TASK, title, date = if (q != null && q.date != now.toLocalDate() || q?.time != null) q?.date else null, time = q?.time)
     }
@@ -164,7 +188,7 @@ object SmartInput {
         if (r != null && r.kind == kind) return r
         val q = QuickParse.parse(raw, now)
         return when (kind) {
-            Kind.EVENT -> Result(Kind.EVENT, clean(q?.title ?: raw), date = q?.date ?: now.toLocalDate(), time = q?.time)
+            Kind.EVENT -> direction(raw).let { (r2, d) -> val q2 = QuickParse.parse(r2, now); Result(Kind.EVENT, clean(q2?.title ?: r2), date = q2?.date ?: now.toLocalDate(), time = q2?.time, end = q2?.end, direction = d) }
             Kind.TASK -> Result(Kind.TASK, clean(q?.title ?: raw), date = q?.date?.takeIf { it != now.toLocalDate() || q.time != null }, time = q?.time)
             else -> Result(kind, clean(raw))
         }

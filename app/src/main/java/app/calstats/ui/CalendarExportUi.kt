@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -41,7 +43,8 @@ fun CalendarExportCard(vm: MainViewModel, src: CalendarExport.Source, modifier: 
     var ver by remember { mutableIntStateOf(0) }
     val on = remember(ver) { es.on(src) }
     val target = remember(ver, vm.calendars) { CalendarExport.target(ctx, es, src) }
-    val own = remember(ver) { es.ownCalendarKey(src) }
+    val own = remember(ver) { es.ownCalendarKeys(src) }
+    val targets = remember(ver, vm.calendars) { CalendarExport.targets(ctx, es, src) }
     val colorKey = remember(ver) { es.colorKey(src) }
     val colors = remember(target) {
         target?.let { runCatching { CalendarRepository(ctx).eventColors(it.accountName, it.accountType) }.getOrNull() }.orEmpty()
@@ -61,22 +64,32 @@ fun CalendarExportCard(vm: MainViewModel, src: CalendarExport.Source, modifier: 
                 Switch(checked = on, onCheckedChange = { es.setOn(src, it); changed(now = it) })
             }
             if (on) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Календарь — ровно один на модуль
+                // Календари модуля: общие или свои (можно несколько — например, разные почты)
                 var calMenu by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f)) {
                     AssistChip(
                         onClick = { calMenu = true },
-                        label = { Text((target?.name ?: "нет календаря") + if (own == null) " · общий" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = {
+                            Text(
+                                (if (targets.isEmpty()) "нет календаря" else targets.joinToString(", ") { it.name }) + if (own.isEmpty()) " · общие" else "",
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         trailingIcon = { Text("▾") },
                     )
                     DropdownMenu(calMenu, { calMenu = false }) {
-                        DropdownMenuItem(text = { Text("Общий (из Настроек)") }, onClick = { es.setCalendarKey(src, null); calMenu = false; changed(true) },
-                            leadingIcon = { RadioButton(selected = own == null, onClick = null) })
+                        DropdownMenuItem(text = { Text("Общие (из Настроек)") }, onClick = { es.setOwnCalendarKeys(src, emptyList()); calMenu = false; changed(true) },
+                            leadingIcon = { RadioButton(selected = own.isEmpty(), onClick = null) })
+                        HorizontalDivider()
                         vm.calendars.filter { it.writable }.forEach { c ->
                             DropdownMenuItem(
                                 text = { Column { Text(c.name); Text(c.accountName, style = MaterialTheme.typography.bodySmall) } },
-                                onClick = { es.setCalendarKey(src, c.key); calMenu = false; changed(true) },
-                                leadingIcon = { RadioButton(selected = own == c.key, onClick = null) },
+                                onClick = {
+                                    val cur = es.ownCalendarKeys(src)
+                                    es.setOwnCalendarKeys(src, if (c.key in cur) cur - c.key else cur + c.key)
+                                    changed(true)
+                                },
+                                leadingIcon = { Checkbox(checked = c.key in own, onCheckedChange = null) },
                             )
                         }
                     }
@@ -123,7 +136,7 @@ fun CalendarExportWhere(vm: MainViewModel) {
     val es = remember { CalendarExport.Settings(ctx) }
     Text("Сейчас события лежат в:", style = MaterialTheme.typography.labelMedium)
     list.forEach { (c, n) ->
-        val used = CalendarExport.Source.entries.any { es.on(it) && CalendarExport.target(ctx, es, it)?.id == c.id }
+        val used = CalendarExport.Source.entries.any { src -> es.on(src) && CalendarExport.targets(ctx, es, src).any { it.id == c.id } }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${c.name} — $n", style = MaterialTheme.typography.bodyMedium)
@@ -133,6 +146,38 @@ fun CalendarExportWhere(vm: MainViewModel) {
             if (!used) androidx.compose.material3.TextButton(onClick = {
                 vm.exportDates(now = true); ver++
             }) { Text("Убрать") }
+        }
+    }
+}
+
+/** Общие календари: список с удалением и кнопка «Добавить календарь». */
+@Composable
+fun CommonCalendars(vm: MainViewModel, onChange: () -> Unit) {
+    val ctx = LocalContext.current
+    val es = remember { CalendarExport.Settings(ctx) }
+    var ver by remember { mutableIntStateOf(0) }
+    val commons = remember(ver, vm.calendars) { CalendarExport.commons(ctx, es) }
+    val explicit = remember(ver) { es.calendarKeys }
+    fun save(keys: List<String>) { es.calendarKeys = keys; ver++; onChange(); vm.exportDates(now = true) }
+    Text("Общие календари", style = MaterialTheme.typography.labelMedium)
+    commons.forEach { c ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(c.name, style = MaterialTheme.typography.bodyMedium)
+                Text(c.accountName + if (explicit.isEmpty()) " · выбран автоматически" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (commons.size > 1) androidx.compose.material3.TextButton(onClick = { save(commons.map { it.key } - c.key) }) { Text("✕") }
+        }
+    }
+    val others = vm.calendars.filter { it.writable && commons.none { c -> c.id == it.id } }
+    if (others.isNotEmpty()) Box {
+        var menu by remember { mutableStateOf(false) }
+        androidx.compose.material3.OutlinedButton(onClick = { menu = true }) { Text("+ Добавить календарь") }
+        DropdownMenu(menu, { menu = false }) {
+            others.forEach { c ->
+                DropdownMenuItem(text = { Column { Text(c.name); Text(c.accountName, style = MaterialTheme.typography.bodySmall) } },
+                    onClick = { menu = false; save(commons.map { it.key } + c.key) })
+            }
         }
     }
 }

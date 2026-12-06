@@ -82,8 +82,12 @@ fun MainViewModel.applySmart(r: SmartInput.Result): String {
     val today = this.today
     if (!isEnabled(r.kind.tab())) setModuleEnabled(r.kind.tab(), true)
     if (r.kind == Kind.EVENT) {
-        push(Screen.Edit(presetDate = r.date ?: today, presetStart = r.time?.let { (r.date ?: today).atTime(it) }, presetAllDay = r.time == null, presetTitle = r.text))
-        return "Проверьте событие и сохраните"
+        val color = r.direction?.let { directionColorByName(it) }
+        push(Screen.Edit(
+            presetDate = r.date ?: today, presetStart = r.time?.let { (r.date ?: today).atTime(it) }, presetAllDay = r.time == null,
+            presetTitle = r.text, presetEnd = r.end?.let { (r.date ?: today).atTime(it) }, presetColor = color,
+        ))
+        return if (r.direction != null && color == null) "Направление «${r.direction}» не найдено — выберите вручную и сохраните" else "Проверьте событие и сохраните"
     }
     var msg = ""
     updateWork { w -> val res = SmartOps.apply(w, r, today); msg = res?.second.orEmpty(); res?.first ?: w }

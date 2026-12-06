@@ -18,6 +18,19 @@ class SmartInputTest {
         assertEquals(Kind.EXPENSE, r2.kind); assertEquals(25000L, r2.amount); assertEquals("Кафе и рестораны", r2.category)
         assertEquals(150000L, p("заплатил 1,5к за интернет").amount)
     }
+    @Test fun voiceEventWithDirectionAndInterval() {
+        val r = p("добавь в направление Работа событие Совещание завтра с 10 до 12")
+        assertEquals(Kind.EVENT, r.kind)
+        assertEquals("Работа", r.direction)
+        assertEquals("Совещание", r.text)
+        assertEquals(now.toLocalDate().plusDays(1), r.date)
+        assertEquals(java.time.LocalTime.of(10, 0), r.time)
+        assertEquals(java.time.LocalTime.of(12, 0), r.end)
+        val r2 = p("встреча с Иваном 5 декабря с 7 до 9 вечера")
+        assertEquals(Kind.EVENT, r2.kind)
+        assertEquals(java.time.LocalTime.of(19, 0), r2.time)
+        assertEquals(java.time.LocalTime.of(21, 0), r2.end)
+    }
     @Test fun income() {
         val r = p("получил зарплату 85000")
         assertEquals(Kind.INCOME, r.kind); assertEquals(8500000L, r.amount)

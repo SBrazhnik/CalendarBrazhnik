@@ -48,13 +48,20 @@ object CalendarExport {
 
     class Settings(ctx: Context) {
         private val p = ctx.getSharedPreferences("cal_export", Context.MODE_PRIVATE)
-        /** Общий календарь для всех модулей. */
+        /** Общий календарь для всех модулей (первый из списка). */
         var calendarKey: String?
-            get() = p.getString("calendar", null)
-            set(v) = p.edit().putString("calendar", v).apply()
-        /** Свой календарь для модуля; null — общий. */
-        fun ownCalendarKey(s: Source): String? = p.getString("cal_" + s.name, null)
-        fun setCalendarKey(s: Source, k: String?) = p.edit().apply { if (k == null) remove("cal_" + s.name) else putString("cal_" + s.name, k) }.apply()
+            get() = calendarKeys.firstOrNull()
+            set(v) { calendarKeys = listOfNotNull(v) }
+        /** Общие календари — можно несколько (например, разные почты). */
+        var calendarKeys: List<String>
+            get() = p.getString("calendars", null)?.split('\n')?.filter { it.isNotBlank() } ?: listOfNotNull(p.getString("calendar", null))
+            set(v) = p.edit().putString("calendars", v.distinct().joinToString("\n")).putString("calendar", v.firstOrNull()).apply()
+        /** Свои календари модуля; пусто — общие. */
+        fun ownCalendarKeys(s: Source): List<String> =
+            p.getString("cals_" + s.name, null)?.split('\n')?.filter { it.isNotBlank() } ?: listOfNotNull(p.getString("cal_" + s.name, null))
+        fun setOwnCalendarKeys(s: Source, v: List<String>) = p.edit().remove("cal_" + s.name)
+            .apply { if (v.isEmpty()) remove("cals_" + s.name) else putString("cals_" + s.name, v.distinct().joinToString("\n")) }.apply()
+        fun ownCalendarKey(s: Source): String? = ownCalendarKeys(s).firstOrNull()
         fun on(s: Source) = p.getBoolean("on_" + s.name, s.defaultOn)
         fun setOn(s: Source, v: Boolean) = p.edit().putBoolean("on_" + s.name, v).apply()
         fun colorKey(s: Source): String? = p.getString("color_" + s.name, null)
@@ -143,10 +150,24 @@ object CalendarExport {
     fun target(ctx: Context, s: Settings = Settings(ctx)): CalendarInfo? =
         pick(runCatching { CalendarRepository(ctx).calendars() }.getOrDefault(emptyList()).filter { it.writable }, s.calendarKey)
 
-    /** Календарь конкретного модуля: свой, иначе общий. */
-    fun target(ctx: Context, s: Settings, src: Source): CalendarInfo? {
+    /** Календарь конкретного модуля: первый из его календарей. */
+    fun target(ctx: Context, s: Settings, src: Source): CalendarInfo? = targets(ctx, s, src).firstOrNull()
+
+    /** Все календари модуля: свои, иначе общие, иначе основной Google. */
+    fun targets(ctx: Context, s: Settings, src: Source): List<CalendarInfo> =
+        targets(runCatching { CalendarRepository(ctx).calendars() }.getOrDefault(emptyList()).filter { it.writable }, s, src)
+
+    /** Общие календари. */
+    fun commons(ctx: Context, s: Settings = Settings(ctx)): List<CalendarInfo> {
         val cals = runCatching { CalendarRepository(ctx).calendars() }.getOrDefault(emptyList()).filter { it.writable }
-        return cals.firstOrNull { it.key == s.ownCalendarKey(src) } ?: pick(cals, s.calendarKey)
+        return s.calendarKeys.mapNotNull { k -> cals.firstOrNull { it.key == k } }.ifEmpty { listOfNotNull(pick(cals, null)) }
+    }
+
+    private fun targets(cals: List<CalendarInfo>, s: Settings, src: Source): List<CalendarInfo> {
+        val own = s.ownCalendarKeys(src).mapNotNull { k -> cals.firstOrNull { it.key == k } }
+        if (own.isNotEmpty()) return own
+        val common = s.calendarKeys.mapNotNull { k -> cals.firstOrNull { it.key == k } }
+        return common.ifEmpty { listOfNotNull(pick(cals, null)) }
     }
 
     private fun pick(cals: List<CalendarInfo>, key: String?): CalendarInfo? =
@@ -163,7 +184,7 @@ object CalendarExport {
         val repo = CalendarRepository(ctx)
         val cals = runCatching { repo.calendars() }.getOrDefault(emptyList()).filter { it.writable }
         val common = pick(cals, s.calendarKey) ?: return 0
-        val calOf = Source.entries.associateWith { src -> cals.firstOrNull { it.key == s.ownCalendarKey(src) } ?: common }
+        val calsOf = Source.entries.associateWith { src -> targets(cals, s, src) }
         // Цвета (направления) свои у каждого аккаунта: чужой ключ цвета ломает запись события.
         val keysOf = HashMap<String, Set<String>>()
         fun colorFor(src: Source, cal: CalendarInfo): String? {
@@ -173,17 +194,24 @@ object CalendarExport {
             }
             return k.takeIf { it in ok }
         }
-        val want = items(w, today, s).associateBy { it.key }
+        // Одна дата → событие в каждом выбранном календаре модуля. Ключ: «долг:id@календарь».
+        data class Pair2(val item: Item, val cal: CalendarInfo) { val key get() = item.key + "@" + cal.id }
+        val want = items(w, today, s).flatMap { i -> calsOf.getValue(i.source).map { Pair2(i, it) } }.associateBy { it.key }
         var changes = 0
         var failed = 0
         var err: String? = null
+        // Старые записи без календаря в ключе → «ключ@календарь», чтобы не пересоздавать события.
+        for ((key, v) in s.mapping()) if ('@' !in key) {
+            s.put(key, null)
+            v.split("|").getOrNull(2)?.let { s.put("$key@$it", v) }
+        }
         // Удалить события, которых больше нет (долг закрыт, источник выключен, календарь сменили).
         for ((key, v) in s.mapping()) {
             val parts = v.split("|")
             val id = parts.getOrNull(0)?.toLongOrNull()
             val calId = parts.getOrNull(2)?.toLongOrNull()
-            val item = want[key]
-            if (item == null || calId != calOf.getValue(item.source).id) {
+            val pair = want[key]
+            if (pair == null || calId != pair.cal.id) {
                 // удаляем только своё событие — с меткой приложения
                 if (id != null) runCatching { if (repo.event(id)?.description?.contains(MARK) == true) repo.delete(id) }
                 s.put(key, null)
@@ -194,7 +222,8 @@ object CalendarExport {
         // всё с меткой приложения, чего нет в нашем списке, либо берём под учёт, либо удаляем.
         runCatching {
             val known = s.mapping().values.mapNotNull { it.substringBefore('|').toLongOrNull() }.toMutableSet()
-            val free = want.values.filter { s.mapping()[it.key] == null }.groupBy { calOf.getValue(it.source).id to it.title }.mapValues { it.value.toMutableList() }
+            val mapped = s.mapping()
+            val free = want.values.filter { mapped[it.key] == null }.groupBy { it.cal.id to it.item.title }.mapValues { it.value.toMutableList() }
             for (m in repo.marked(MARK)) {
                 if (m.id in known) continue
                 val adopt = free[m.calendarId to m.title]?.removeFirstOrNull()
@@ -204,8 +233,9 @@ object CalendarExport {
         }
         val mapping = s.mapping()
         val touched = HashSet<CalendarInfo>()
-        for (it in want.values) {
-            val cal = calOf.getValue(it.source)
+        for (pair in want.values) {
+            val cal = pair.cal
+            val it = pair.item
             try {
                 val timed = it.at != null
                 val begin = it.at ?: it.date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -215,14 +245,14 @@ object CalendarExport {
                 val color = colorFor(it.source, cal)
                 val desc = (it.desc.takeIf { d -> d.isNotBlank() }?.let { d -> "$d\n\n" } ?: "") + "$MARK: ${it.source.title}"
                 val hash = listOf(it.title, it.date, it.endDate, it.at, desc, color, rem).hashCode().toString()
-                val cur = mapping[it.key]?.split("|")
+                val cur = mapping[pair.key]?.split("|")
                 val id = cur?.getOrNull(0)?.toLongOrNull()
                 val exists = id != null && repo.event(id)?.description?.contains(MARK) == true
                 if (exists && cur?.getOrNull(1) == hash) continue
                 val ok = exists && repo.update(id!!, it.title, desc, begin, end, !timed, color, null, rem)
                 val newId = if (ok) id else repo.insert(cal.id, it.title, desc, begin, end, !timed, color, null, rem)
                 if (newId != null) {
-                    s.put(it.key, "$newId|$hash|${cal.id}")
+                    s.put(pair.key, "$newId|$hash|${cal.id}")
                     touched += cal
                     changes++
                 } else { failed++; err = err ?: "календарь «${cal.name}» не принял событие" }
