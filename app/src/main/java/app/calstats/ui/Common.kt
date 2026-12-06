@@ -63,32 +63,33 @@ import java.time.LocalDate
  * (верхние сводные блоки модулей выглядят как обычные карточки).
  */
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF3F3561),
+    // Светлая тема: тёплый белый фон, мягкий зелёный акцент — легко и спокойно
+    primary = Color(0xFF2F5D45),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFEFEBFC),
-    onPrimaryContainer = Color(0xFF3F3561),
+    primaryContainer = Color(0xFFE4EFE7),
+    onPrimaryContainer = Color(0xFF1F3A2B),
     secondary = Color(0xFFFFFFFF),
     onSecondary = Color(0xFF3A3F47),
     secondaryContainer = Color(0xFF3A3F47),
     onSecondaryContainer = Color(0xFFFFFFFF),
-    tertiary = Color(0xFF7C5CE6),
-    tertiaryContainer = Color(0xFFEFEBFC),
-    onTertiaryContainer = Color(0xFF3F3561),
-    background = Color(0xFFF3F2F7),
+    tertiary = Color(0xFFC9853F),
+    tertiaryContainer = Color(0xFFF6EBDD),
+    onTertiaryContainer = Color(0xFF5A3A16),
+    background = Color(0xFFF7F6F2),
     onBackground = Color(0xFF3A3F47),
-    surface = Color(0xFFF3F2F7),
+    surface = Color(0xFFF7F6F2),
     onSurface = Color(0xFF3A3F47),
     onSurfaceVariant = Color(0xFF7A808B),
-    surfaceVariant = Color(0xFFEEECF4),
+    surfaceVariant = Color(0xFFEFEDE7),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF8F7FB),
+    surfaceContainerLow = Color(0xFFFBFAF7),
     surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFEEECF4),
-    surfaceContainerHighest = Color(0xFFE6E4EE),
+    surfaceContainerHigh = Color(0xFFF0EEE8),
+    surfaceContainerHighest = Color(0xFFE8E6DF),
     inverseSurface = Color(0xFF3A3F47),
     inverseOnSurface = Color(0xFFF1F2F5),
-    outline = Color(0xFFC9C6D3),
-    outlineVariant = Color(0xFFE3E1EA),
+    outline = Color(0xFFCFCBC0),
+    outlineVariant = Color(0xFFE7E4DC),
     error = Color(0xFFC93D3D),
 )
 
@@ -177,8 +178,8 @@ fun AppTheme(mode: app.calstats.ThemeMode = app.calstats.ThemeMode.SYSTEM, conte
     }
     val shapes = Shapes(
         extraSmall = RoundedCornerShape(8.dp),
-        small = RoundedCornerShape(10.dp),
-        medium = RoundedCornerShape(16.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(20.dp),
         large = RoundedCornerShape(28.dp),
         extraLarge = RoundedCornerShape(32.dp),
     )
