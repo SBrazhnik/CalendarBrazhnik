@@ -872,7 +872,7 @@ private fun QuickActions(vm: MainViewModel, onTx: (app.calstats.work.Transaction
             Box(
                 Modifier.size(38.dp).clip(RoundedCornerShape(19.dp)).background(MaterialTheme.colorScheme.primary).clickable { vm.quickInput = true },
                 contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(app.calstats.R.drawable.ic_mic_tile), "Голосом", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+            ) { Icon(painterResource(app.calstats.R.drawable.ic_voice), "Голосом", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary) }
         }
         if (java.time.LocalTime.now().hour < 12) {
             Box(

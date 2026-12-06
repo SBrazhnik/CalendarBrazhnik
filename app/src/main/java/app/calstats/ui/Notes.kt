@@ -151,6 +151,9 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+/** Метка кнопки диктовки: вместо эмодзи рисуется значок голоса. */
+private const val VOICE = "\u0000voice"
 import java.util.Locale
 
 /** Фон карточки заметки: в тёмной теме цвет приглушаем. */
@@ -1043,8 +1046,9 @@ private fun FormatBar(rs: RichState, onDictate: () -> Unit) {
                         .clickable(enabled = enabled, onClick = onClick),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, fontSize = 18.sp, style = style,
-                        color = when { !enabled -> MaterialTheme.colorScheme.outline; active -> MaterialTheme.colorScheme.onSecondaryContainer; else -> MaterialTheme.colorScheme.onSurface })
+                    val fg = when { !enabled -> MaterialTheme.colorScheme.outline; active -> MaterialTheme.colorScheme.onSecondaryContainer; else -> MaterialTheme.colorScheme.onSurface }
+                    if (label == VOICE) androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_voice), "Диктовать", Modifier.size(20.dp), tint = fg)
+                    else Text(label, fontSize = 18.sp, style = style, color = fg)
                 }
             }
             Btn("↶", enabled = rs.canUndo) { rs.undo() }
@@ -1066,7 +1070,7 @@ private fun FormatBar(rs: RichState, onDictate: () -> Unit) {
             Btn("•") { rs.line("• ") }
             Btn("1.") { rs.line("1. ") }
             Btn("☑") { rs.line("☐ ") }
-            Btn("🎤") { onDictate() }
+            Btn(VOICE) { onDictate() }
             Btn("⌫ₐ") { rs.clear() }
         }
     }

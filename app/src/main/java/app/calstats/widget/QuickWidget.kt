@@ -22,6 +22,7 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -56,7 +57,14 @@ class QuickWidget : GlanceAppWidget() {
                     GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(16.dp).background(QBTN).clickable(actionStartActivity(voice)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("🎤 Сказать", style = TextStyle(color = QBTN_FG, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.glance.Image(
+                            androidx.glance.ImageProvider(app.calstats.R.drawable.ic_voice), "Голосом",
+                            GlanceModifier.size(18.dp), colorFilter = androidx.glance.ColorFilter.tint(QBTN_FG),
+                        )
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text("Сказать", style = TextStyle(color = QBTN_FG, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center))
+                    }
                 }
                 Spacer(GlanceModifier.width(8.dp))
                 Box(

@@ -100,7 +100,9 @@ fun QuickInputSheet(vm: MainViewModel, voice: Boolean) {
                     maxLines = 3,
                 )
                 Spacer(Modifier.size(8.dp))
-                FilledIconButton(onClick = { listen() }, modifier = Modifier.size(52.dp)) { Text("🎤", style = MaterialTheme.typography.titleLarge) }
+                FilledIconButton(onClick = { listen() }, modifier = Modifier.size(52.dp)) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_voice), "Голосом", Modifier.size(24.dp))
+                }
                 Spacer(Modifier.size(6.dp))
                 androidx.compose.material3.FilledTonalIconButton(onClick = { close(); vm.scanReceipt(ctxQ) }, modifier = Modifier.size(52.dp)) { Text("🧾", style = MaterialTheme.typography.titleLarge) }
             }

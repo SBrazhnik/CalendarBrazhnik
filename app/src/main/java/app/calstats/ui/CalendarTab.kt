@@ -181,10 +181,18 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { vm.push(Screen.Edit(presetDate = vm.selectedDate)) },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-            ) { Icon(Icons.Filled.Add, "Новое событие") }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Событие голосом: «Совещание завтра с 10 до 12 в направление Работа»
+                androidx.compose.material3.SmallFloatingActionButton(
+                    onClick = { vm.quickInput = true },
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                ) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_voice), "Событие голосом", Modifier.size(20.dp)) }
+                Spacer(Modifier.height(12.dp))
+                FloatingActionButton(
+                    onClick = { vm.push(Screen.Edit(presetDate = vm.selectedDate)) },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                ) { Icon(Icons.Filled.Add, "Новое событие") }
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
