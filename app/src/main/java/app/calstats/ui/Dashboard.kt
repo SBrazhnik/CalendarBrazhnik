@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -987,21 +988,25 @@ private fun FitText(
     text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier,
     color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified, fontWeight: FontWeight? = null, minSp: Float = 12f,
 ) {
+    // Без BoxWithConstraints: плитки стоят в ряду с IntrinsicSize.Min, а он не поддерживает подкомпоновку (падение).
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-        val st = if (fontWeight != null) style.copy(fontWeight = fontWeight) else style
-        val maxW = constraints.maxWidth
-        val size = remember(text, st, maxW) {
-            if (maxW == androidx.compose.ui.unit.Constraints.Infinity || !st.fontSize.isSp) st.fontSize
-            else {
+    val st = if (fontWeight != null) style.copy(fontWeight = fontWeight) else style
+    var size by remember(text, st) { mutableStateOf(st.fontSize) }
+    var fitted by remember(text, st) { mutableStateOf(-1) }
+    Text(
+        text,
+        modifier.layout { m, c ->
+            if (c.hasBoundedWidth && c.maxWidth > 0 && st.fontSize.isSp && fitted != c.maxWidth) {
                 val w = measurer.measure(text, st, softWrap = false, maxLines = 1).size.width
-                if (w <= maxW) st.fontSize else maxOf(minSp, st.fontSize.value * maxW / w * 0.97f).sp
+                val target = if (w <= c.maxWidth) st.fontSize else maxOf(minSp, st.fontSize.value * c.maxWidth / w * 0.97f).sp
+                fitted = c.maxWidth
+                if (target != size) size = target
             }
-        }
-        Text(
-            text, color = color,
-            style = st.copy(fontSize = size, lineHeight = if (st.lineHeight.isSp && st.fontSize.isSp) (st.lineHeight.value * size.value / st.fontSize.value).sp else st.lineHeight),
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-        )
-    }
+            val p = m.measure(c)
+            layout(p.width, p.height) { p.place(0, 0) }
+        },
+        color = color,
+        style = st.copy(fontSize = size, lineHeight = if (st.lineHeight.isSp && st.fontSize.isSp) (st.lineHeight.value * size.value / st.fontSize.value).sp else st.lineHeight),
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+    )
 }
