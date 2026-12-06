@@ -992,21 +992,23 @@ private fun FitText(
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val st = if (fontWeight != null) style.copy(fontWeight = fontWeight) else style
     var size by remember(text, st) { mutableStateOf(st.fontSize) }
-    var fitted by remember(text, st) { mutableStateOf(-1) }
     Text(
         text,
         modifier.layout { m, c ->
-            if (c.hasBoundedWidth && c.maxWidth > 0 && st.fontSize.isSp && fitted != c.maxWidth) {
+            // Только уменьшаем: замеры «на пробу» (IntrinsicSize) с большей шириной не должны снова увеличивать шрифт,
+            // иначе число наезжает на подпись рядом.
+            if (c.hasBoundedWidth && c.maxWidth > 0 && st.fontSize.isSp) {
                 val w = measurer.measure(text, st, softWrap = false, maxLines = 1).size.width
-                val target = if (w <= c.maxWidth) st.fontSize else maxOf(minSp, st.fontSize.value * c.maxWidth / w * 0.97f).sp
-                fitted = c.maxWidth
-                if (target != size) size = target
+                if (w > c.maxWidth) {
+                    val target = maxOf(minSp, st.fontSize.value * c.maxWidth / w * 0.97f)
+                    if (target < size.value) size = target.sp
+                }
             }
             val p = m.measure(c)
             layout(p.width, p.height) { p.place(0, 0) }
         },
         color = color,
         style = st.copy(fontSize = size, lineHeight = if (st.lineHeight.isSp && st.fontSize.isSp) (st.lineHeight.value * size.value / st.fontSize.value).sp else st.lineHeight),
-        maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
     )
 }

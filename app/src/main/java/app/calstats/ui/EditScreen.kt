@@ -112,6 +112,8 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
     var end by remember { mutableStateOf(screen.presetEnd?.takeIf { it.isAfter(initial) } ?: initial.plusHours(1)) }
     var presetApplied by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var greet by remember { mutableStateOf(false) }
+    if (greet) GreetingDialog(title) { greet = false }
     var calendarMenu by remember { mutableStateOf(false) }
     var repeatDialog by remember { mutableStateOf(false) }
     var customRepeat by remember { mutableStateOf(false) }
@@ -224,6 +226,10 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
                     IconButton(onClick = { vm.pop() }) { Icon(Icons.Filled.Close, "Закрыть") }
                 },
                 actions = {
+                    // День рождения или праздник — поздравить в мессенджере, с открыткой
+                    if (!isNew && loaded && Greeting.suits(title, allDay)) {
+                        TextButton(onClick = { greet = true }) { Text("🎉 Поздравить") }
+                    }
                     if (!isNew && loaded) {
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Удалить") }
                     }

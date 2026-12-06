@@ -247,6 +247,7 @@ object Notify {
             // вчерашний день рождения попадал в сегодняшнюю сводку (у нас UTC+3)
             val evs = runCatching { CalendarRepository(ctx).instances(from, to) }.getOrDefault(emptyList())
                 .filter { !Stats.firstDay(it, zone).isAfter(today) && !Stats.lastDay(it, zone).isBefore(today) }
+                .distinctEvents()
                 .sortedWith(compareBy({ !it.allDay }, { it.begin }))
             if (evs.isEmpty()) out += "📅 Событий нет"
             evs.take(8).forEach { e -> out += "📅 " + (if (e.allDay) "" else time(e.begin) + " ") + e.title }

@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import app.calstats.EventInstance
+import app.calstats.distinctEvents
 import app.calstats.Stats
 import java.time.Instant
 import androidx.compose.foundation.border
@@ -103,7 +104,7 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val byDay = remember(vm.instances, vm.calendars) { vm.eventsByDay() }
     val visibleEvents = remember(vm.instances, vm.calendars) {
         val ids = vm.visibleCalendarIds()
-        vm.instances.filter { it.calendarId in ids }
+        vm.instances.filter { it.calendarId in ids }.distinctEvents()
     }
     var moreMenu by remember { mutableStateOf(false) }
     val d = vm.selectedDate

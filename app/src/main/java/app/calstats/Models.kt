@@ -26,6 +26,12 @@ data class EventInstance(
     val calendarId: Long,
 )
 
+/**
+ * Одно и то же событие из разных календарей (например, «Дни рождения» двух аккаунтов Google) — показываем один раз.
+ */
+fun List<EventInstance>.distinctEvents(): List<EventInstance> =
+    distinctBy { listOf(it.title.trim().lowercase(), it.begin, it.end, it.allDay) }
+
 /** Цвет события, доступный для аккаунта (у Google их 11). */
 data class EventColorOption(val key: String, val color: Int)
 

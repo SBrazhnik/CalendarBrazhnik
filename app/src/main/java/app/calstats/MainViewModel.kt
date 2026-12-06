@@ -1033,8 +1033,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ids = visibleCalendarIds()
         val z = zone
         val map = HashMap<LocalDate, MutableList<EventInstance>>()
-        for (i in instances) {
-            if (i.calendarId !in ids) continue
+        for (i in instances.filter { it.calendarId in ids }.distinctEvents()) {
             var d = Stats.firstDay(i, z)
             val last = Stats.lastDay(i, z)
             var guard = 0
