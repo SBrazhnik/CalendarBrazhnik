@@ -44,7 +44,16 @@ switch ($route) {
     case 'health': {
         // проверка подключения к базе (без данных пользователей)
         try { db()->query('SELECT 1'); out(['ok' => true, 'db' => true, 'https' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']); }
-        catch (Throwable $e) { error_log('zritm db: ' . $e->getMessage()); out(['ok' => false, 'db' => false, 'error' => 'Нет подключения к базе'], 500); }
+        catch (Throwable $e) {
+            error_log('zritm db: ' . $e->getMessage());
+            // Подсказка по коду ошибки MySQL — без паролей и подробностей
+            $m = $e->getMessage(); $hint = 'Нет подключения к базе';
+            if (strpos($m, '1045') !== false) $hint = 'Неверный пользователь или пароль базы (1045)';
+            elseif (strpos($m, '1044') !== false) $hint = 'У пользователя нет доступа к этой базе (1044)';
+            elseif (strpos($m, '1049') !== false) $hint = 'Нет базы с таким именем (1049)';
+            elseif (strpos($m, '2002') !== false || strpos($m, '2005') !== false) $hint = 'Не найден сервер базы (2002)';
+            out(['ok' => false, 'db' => false, 'error' => $hint], 500);
+        }
     }
 
     case 'register': {
