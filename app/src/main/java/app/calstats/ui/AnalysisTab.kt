@@ -93,6 +93,7 @@ fun AnalysisTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { PeriodSelector(vm.period, vm.loadStart) { vm.period = it } }
+                item(key = "rhythm") { RhythmCard(vm) }
                 item {
                     Card(
                         colors = CardDefaults.cardColors(
