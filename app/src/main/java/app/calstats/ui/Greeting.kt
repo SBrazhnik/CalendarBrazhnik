@@ -146,7 +146,7 @@ object Greeting {
 }
 
 @Composable
-fun GreetingDialog(title: String, onDismiss: () -> Unit) {
+fun GreetingDialog(title: String, friend: app.calstats.work.Friend? = null, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val variants = remember(title) { Greeting.texts(title) }
     var idx by remember { mutableIntStateOf(0) }
@@ -173,6 +173,12 @@ fun GreetingDialog(title: String, onDismiss: () -> Unit) {
                 }
                 Text("Отправить в", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Сразу в чат с этим человеком (из «Близких»)
+                    val fr = friend ?: remember(title) { app.calstats.work.Friends.byTitle(ctx, title) }
+                    if (fr != null) AssistChip(onClick = {
+                        if (bmp != null) Greeting.send(ctx, text, bmp, null) else openChat(ctx, fr, text)
+                        onDismiss()
+                    }, label = { Text("💬 ${fr.name}") })
                     Greeting.APPS.forEach { (name, pkgs) ->
                         val pkg = remember { Greeting.installed(ctx, pkgs) }
                         if (pkg != null) AssistChip(onClick = { Greeting.send(ctx, text, bmp, pkg); onDismiss() }, label = { Text(name) })

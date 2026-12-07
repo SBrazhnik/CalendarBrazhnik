@@ -381,6 +381,7 @@ data class Workspace(
     val symptoms: List<Symptom> = emptyList(),
     val labs: List<LabResult> = emptyList(),
     val shopPrices: List<ShopPrice> = emptyList(),
+    val friends: List<Friend> = emptyList(),
 ) {
     fun category(id: String?) = finCategories.firstOrNull { it.id == id }
     fun account(id: String?) = accounts.firstOrNull { it.id == id }

@@ -302,3 +302,51 @@ object Plants {
         "Кактус" to 21, "Алоэ" to 14, "Хлорофитум" to 5, "Драцена" to 10, "Пальма" to 5, "Фиалка" to 4,
     )
 }
+
+// ======================= БЛИЗКИЕ =======================
+
+/** Близкий человек: как связаться, как часто созваниваться, день рождения, идеи подарков. */
+@Serializable
+data class Friend(
+    val id: String,
+    val name: String,
+    val phone: String = "",
+    /** tg, wa, max, sms */
+    val messenger: String = "tg",
+    /** Ник в Telegram (без @). */
+    val handle: String = "",
+    /** «1990-05-12» */
+    val birthday: String? = null,
+    val everyDays: Int = 14,
+    val lastContact: String? = null,
+    val gifts: String = "",
+    val note: String = "",
+    val emoji: String = "🙂",
+) {
+    fun daysSince(today: LocalDate): Int? = lastContact?.let { runCatching { ChronoUnit.DAYS.between(LocalDate.parse(it), today).toInt() }.getOrNull() }
+    fun due(today: LocalDate): Boolean = (daysSince(today) ?: Int.MAX_VALUE) >= everyDays
+    fun nextBirthday(today: LocalDate): LocalDate? = birthday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { b ->
+        var d = runCatching { b.withYear(today.year) }.getOrElse { LocalDate.of(today.year, 3, 1) }
+        if (d.isBefore(today)) d = runCatching { b.withYear(today.year + 1) }.getOrElse { LocalDate.of(today.year + 1, 3, 1) }
+        d
+    }
+    fun ageOn(d: LocalDate): Int? = birthday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.takeIf { it.year > 1900 }?.let { d.year - it.year }
+}
+
+object Friends {
+    /** Найти человека по названию события («День рождения Ивана») — для кнопки «Поздравить» в календаре. */
+    fun byTitle(ctx: android.content.Context, title: String): Friend? = runCatching {
+        val list = WorkStore(ctx).load().friends
+        val t = title.lowercase()
+        list.firstOrNull { f -> f.name.trim().split(' ').firstOrNull()?.takeIf { it.length >= 3 }?.lowercase()?.let { t.contains(it.dropLast(if (it.length > 4) 1 else 0)) } == true }
+    }.getOrNull()
+
+    /** Кому пора позвонить или написать (давнее — первым). */
+    fun due(list: List<Friend>, today: LocalDate) = list.filter { it.due(today) }.sortedByDescending { it.daysSince(today) ?: Int.MAX_VALUE }
+    /** Сколько встреч в календаре упоминают человека (по имени) — «время вместе». */
+    fun meetings(f: Friend, titles: List<String>): Int {
+        val first = f.name.trim().split(' ').firstOrNull()?.takeIf { it.length >= 3 } ?: return 0
+        val stem = first.lowercase().dropLast(if (first.length > 4) 1 else 0)
+        return titles.count { it.lowercase().contains(stem) }
+    }
+}

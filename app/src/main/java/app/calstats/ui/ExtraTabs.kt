@@ -1082,3 +1082,146 @@ private fun RestTimer() {
         else listOf(60, 90, 120, 180).forEach { s -> TextButton(onClick = { left = s }) { Text(if (s < 120) "$s с" else "${s / 60} мин") } }
     }
 }
+
+// ======================= БЛИЗКИЕ =======================
+
+private val MESSENGERS = listOf("tg" to "Telegram", "wa" to "WhatsApp", "max" to "MAX", "sms" to "SMS")
+
+/** Открыть чат с человеком в его мессенджере (с готовым текстом, если мессенджер это умеет). */
+internal fun openChat(ctx: android.content.Context, f: app.calstats.work.Friend, text: String = "") {
+    val digits = f.phone.filter { it.isDigit() }.let { if (it.length == 11 && it.startsWith("8")) "7" + it.drop(1) else it }
+    val enc = android.net.Uri.encode(text)
+    fun view(u: String) = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (text.isNotBlank()) {
+        // Telegram и MAX не принимают текст в ссылке на чат — кладём его в буфер, останется вставить
+        (ctx.getSystemService(android.content.ClipboardManager::class.java))?.setPrimaryClip(android.content.ClipData.newPlainText("Поздравление", text))
+    }
+    val i = when (f.messenger) {
+        "wa" -> if (digits.isNotBlank()) view("https://wa.me/$digits" + if (text.isNotBlank()) "?text=$enc" else "") else null
+        "tg" -> when {
+            f.handle.isNotBlank() -> view("https://t.me/${f.handle.trim().removePrefix("@")}")
+            digits.isNotBlank() -> view("https://t.me/+$digits")
+            else -> null
+        }
+        "max" -> ctx.packageManager.getLaunchIntentForPackage("ru.oneme.app")?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        else -> if (digits.isNotBlank()) view("smsto:$digits").putExtra("sms_body", text) else null
+    }
+    runCatching { ctx.startActivity(i ?: return) }
+    if (text.isNotBlank() && f.messenger != "wa" && f.messenger != "sms")
+        android.widget.Toast.makeText(ctx, "Текст скопирован — вставьте его в чат", android.widget.Toast.LENGTH_LONG).show()
+}
+
+@Composable
+fun FriendsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
+    val ctx = LocalContext.current
+    var edit by remember { mutableStateOf<app.calstats.work.Friend?>(null) }
+    var greet by remember { mutableStateOf<app.calstats.work.Friend?>(null) }
+    val w = vm.work
+    val today = vm.today
+    val titles = remember(vm.instances) {
+        val from = today.minusDays(30).atStartOfDay(vm.zone).toInstant().toEpochMilli()
+        vm.instances.filter { it.begin >= from && it.begin <= System.currentTimeMillis() }.map { it.title }
+    }
+    fun touched(f: app.calstats.work.Friend) =
+        vm.updateWork { x -> x.copy(friends = x.friends.map { if (it.id == f.id) it.copy(lastContact = today.toString()) else it }) }
+    ModuleScaffold("Близкие", snackbar, fab = "Человек" to { edit = app.calstats.work.Friend(newId(), "") }) {
+        if (w.friends.isEmpty()) item {
+            Tip("Добавьте тех, с кем важно не терять связь: родителей, друзей, коллег. Укажите, как часто хотите созваниваться — приложение подскажет, кому пора позвонить, напомнит о дне рождения и поможет поздравить в один тап.")
+        }
+        val due = app.calstats.work.Friends.due(w.friends, today)
+        if (due.isNotEmpty()) item { Text("Пора связаться", style = MaterialTheme.typography.titleMedium) }
+        val sorted = due + w.friends.filter { it !in due }.sortedBy { it.nextBirthday(today) ?: LocalDate.MAX }
+        items(sorted, key = { it.id }) { f ->
+            val since = f.daysSince(today)
+            val bd = f.nextBirthday(today)
+            val bdIn = bd?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
+            val met = app.calstats.work.Friends.meetings(f, titles)
+            Flat(onClick = { edit = f }) {
+                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(f.emoji, style = MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(f.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                listOfNotNull(
+                                    when { since == null -> "ещё не отмечали связь"; since == 0 -> "на связи сегодня"; else -> "на связи $since дн. назад" },
+                                    bdIn?.let { if (it == 0L) "🎂 сегодня день рождения!" else if (it <= 30) "🎂 через $it дн." else null },
+                                    met.takeIf { it > 0 }?.let { "встреч за месяц: $it" },
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (f in due || bdIn == 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (f.phone.isNotBlank()) TextButton(onClick = {
+                            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + f.phone)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            touched(f)
+                        }) { Text("📞 Позвонить") }
+                        TextButton(onClick = { openChat(ctx, f); touched(f) }) { Text("💬 Написать") }
+                        if (bdIn != null && bdIn <= 7) TextButton(onClick = { greet = f }) { Text("🎉") }
+                        TextButton(onClick = { touched(f); vm.message = "Отмечено: на связи с ${f.name}" }) { Text("✓") }
+                    }
+                    if (f.gifts.isNotBlank() && bdIn != null && bdIn <= 30) Text("🎁 Идеи: ${f.gifts}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
+                }
+            }
+        }
+    }
+    edit?.let { f -> FriendDialog(vm, f) { edit = null } }
+    greet?.let { f -> GreetingDialog("День рождения ${f.name}", friend = f) { greet = null } }
+}
+
+@Composable
+private fun FriendDialog(vm: MainViewModel, f: app.calstats.work.Friend, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val exists = vm.work.friends.any { it.id == f.id }
+    var name by remember { mutableStateOf(f.name) }
+    var phone by remember { mutableStateOf(f.phone) }
+    var messenger by remember { mutableStateOf(f.messenger) }
+    var handle by remember { mutableStateOf(f.handle) }
+    var birthday by remember { mutableStateOf(f.birthday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
+    var every by remember { mutableStateOf(f.everyDays) }
+    var gifts by remember { mutableStateOf(f.gifts) }
+    var note by remember { mutableStateOf(f.note) }
+    var emoji by remember { mutableStateOf(f.emoji) }
+    val pick = rememberContactPicker { c -> if (name.isBlank()) name = c.name; if (c.phone.isNotBlank()) phone = c.phone }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (exists) f.name else "Близкий человек") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = pick, modifier = Modifier.fillMaxWidth()) { Text("📇 Выбрать из контактов") }
+                OutlinedTextField(name, { name = it }, label = { Text("Имя") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("🙂", "❤️", "👩", "👨", "👵", "👴", "🧒", "🤝", "💼").forEach { e -> FilterChip(emoji == e, { emoji = e }, label = { Text(e) }) }
+                }
+                OutlinedTextField(phone, { phone = it }, label = { Text("Телефон") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                Text("Где переписываетесь", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MESSENGERS.forEach { (k, t) -> FilterChip(messenger == k, { messenger = k }, label = { Text(t) }) }
+                }
+                if (messenger == "tg") OutlinedTextField(handle, { handle = it.trim() }, label = { Text("Ник в Telegram (необязательно)") }, singleLine = true, prefix = { Text("@") })
+                OutlinedButton(onClick = { pickDate(ctx, birthday ?: LocalDate.of(1990, 1, 1)) { birthday = it } }, modifier = Modifier.fillMaxWidth()) {
+                    Text(birthday?.let { "🎂 " + Fmt.date(it) } ?: "🎂 День рождения")
+                }
+                Text("Созваниваться не реже", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(3 to "3 дней", 7 to "недели", 14 to "2 недель", 30 to "месяца", 90 to "3 месяцев").forEach { (d, t) -> FilterChip(every == d, { every = d }, label = { Text(t) }) }
+                }
+                OutlinedTextField(gifts, { gifts = it }, label = { Text("Идеи подарков") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                OutlinedTextField(note, { note = it }, label = { Text("Заметка: дети, увлечения, что важно") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                if (exists) TextButton(onClick = { vm.updateWork { w -> w.copy(friends = w.friends.filter { it.id != f.id }) }; onDismiss() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                val nf = f.copy(name = name.trim(), phone = phone.trim(), messenger = messenger, handle = handle.removePrefix("@"), birthday = birthday?.toString(),
+                    everyDays = every, gifts = gifts.trim(), note = note.trim(), emoji = emoji)
+                vm.updateWork { w -> w.copy(friends = if (exists) w.friends.map { if (it.id == f.id) nf else it } else w.friends + nf) }
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
