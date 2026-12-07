@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Всё по HTTPS. Исключение — zritm.ru, пока у сайта нет сертификата: туда по http уходит только
+     анонимная отметка установки (без токена и личных данных); вход и синхронизация — только https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">zritm.ru</domain>
+    </domain-config>
+</network-security-config>

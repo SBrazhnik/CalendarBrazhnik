@@ -137,11 +137,13 @@ const SECTIONS = [
   ['docs', 'docs', 'Документы'], ['books', 'reading', 'Чтение'], ['settings', 'settings', 'Аккаунт'],
 ];
 
+const STATS = ['stats', 'analysis', 'Установки'];
 function render() {
-  const sec = SECTIONS.find(s => s[0] === view) || SECTIONS[0];
+  const secs = USER && USER.admin ? [...SECTIONS.slice(0, -1), STATS, SECTIONS[SECTIONS.length - 1]] : SECTIONS;
+  const sec = secs.find(s => s[0] === view) || secs[0];
   $('#root').innerHTML = `<div class="layout">
     <aside id="side"><div class="brand"><img src="../img/mark.svg" alt=""><b>Зелёный ритм</b></div>
-      ${SECTIONS.map(s => `<button class="nav ${s[0] === view ? 'on' : ''}" data-v="${s[0]}">${icon(s[1])}${s[2]}</button>`).join('')}
+      ${secs.map(s => `<button class="nav ${s[0] === view ? 'on' : ''}" data-v="${s[0]}">${icon(s[1])}${s[2]}</button>`).join('')}
     </aside>
     <main><div class="head"><button class="chip menu-btn" id="mb" aria-label="Меню">${icon('menu')}</button><h2>${icon(sec[1], 'i big')}${sec[2]}</h2>
       <span class="muted">${META && META.updated ? 'обновлено ' + new Date(META.updated).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + (META.device ? ' · ' + esc(META.device) : '') : 'данных пока нет'} · <a href="#" id="rl">обновить</a></span></div>
@@ -149,7 +151,7 @@ function render() {
   document.querySelectorAll('button.nav').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
   $('#mb').onclick = () => $('#side').classList.toggle('open');
   $('#rl').onclick = e => { e.preventDefault(); load(); };
-  if (!D || !D.workspace) { if (view !== 'settings') { $('#body').innerHTML = `<div class="card"><h3>Данных пока нет</h3><p>Откройте приложение на телефоне → Настройки → «Аккаунт и синхронизация», войдите под этим же email и нажмите «Синхронизировать». После этого здесь появятся календарь, финансы, задачи и остальное.</p></div>`; return; } }
+  if (!D || !D.workspace) { if (view !== 'settings' && view !== 'stats') { $('#body').innerHTML = `<div class="card"><h3>Данных пока нет</h3><p>Откройте приложение на телефоне → Настройки → «Аккаунт и синхронизация», войдите под этим же email и нажмите «Синхронизировать». После этого здесь появятся календарь, финансы, задачи и остальное.</p></div>`; return; } }
   (R[view] || R.home)($('#body'));
 }
 
@@ -159,6 +161,28 @@ const chips = (key, opts, cur) => `<div class="tabs">${opts.map(([v, t]) => `<bu
 function bindChips(el, rerender) { el.querySelectorAll('.chip[data-k]').forEach(b => b.onclick = () => { sub[b.dataset.k] = b.dataset.v; rerender(); }); }
 
 const R = {
+  // Только для администратора: сколько установок приложения и скачиваний APK
+  async stats(el) {
+    el.innerHTML = empty('Загрузка…');
+    const dt = ms => new Date(ms).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+    let s, rel = [];
+    try { s = await call('stats'); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+    try { rel = await (await fetch('https://api.github.com/repos/SBrazhnik/CalendarBrazhnik/releases?per_page=100')).json(); } catch (e) {}
+    if (!Array.isArray(rel)) rel = [];
+    const dl = r => (r.assets || []).reduce((a, x) => a + (x.download_count || 0), 0);
+    const totalDl = rel.reduce((a, r) => a + dl(r), 0);
+    const kpi = (t, v, sub) => `<div class="card"><div class="muted">${t}</div><div class="big">${esc(String(v))}</div><div class="muted">${sub}</div></div>`;
+    el.innerHTML = `<div class="cards">
+      ${kpi('Установок всего', s.installs, 'новых за сутки: ' + s.new1 + ' · за неделю: ' + s.new7)}
+      ${kpi('Активны', s.active7, 'за 7 дней · за сутки: ' + s.active1 + ' · за 30 дней: ' + s.active30)}
+      ${kpi('Аккаунтов', s.users, 'зарегистрировано на сайте')}
+      ${kpi('Скачиваний APK', rel.length ? totalDl : '—', rel.length ? 'по всем сборкам на GitHub, включая обновления' : 'GitHub недоступен')}
+    </div>
+    <p class="muted" style="margin-top:14px">Установка засчитывается, когда приложение (сборка 107 и новее) первый раз открывается и выходит в интернет. «Активны» — открывали приложение за период. Личные данные не передаются — только анонимный номер установки, версия и модель телефона.</p>
+    <h3 style="margin-top:22px">Последние установки</h3><div class="list">${s.latest.map(i => row(esc(i.model || 'Телефон'), 'установлено ' + dt(i.first) + ' · последний раз ' + dt(i.last) + ' · Android SDK ' + i.sdk + (i.account ? ' · есть аккаунт' : ''), `<span class="amt">сборка ${i.ver}</span>`)).join('') || empty('Пока ни одной — установки появятся, когда приложение версии 107+ откроют с интернетом')}</div>
+    <h3 style="margin-top:22px">По версиям</h3><div class="list">${s.versions.map(v => row('Сборка ' + v.ver, '', `<span class="amt">${v.count}</span>`)).join('') || empty('—')}</div>
+    ${rel.length ? `<h3 style="margin-top:22px">Скачивания по сборкам</h3><div class="list">${rel.slice(0, 15).map(r => row(esc(r.tag_name), dt(Date.parse(r.published_at)), `<span class="amt">${dl(r)}</span>`)).join('')}</div>` : ''}`;
+  },
   home(el) {
     const bal = balances(); const total = L('accounts').filter(a => !a.archived && a.includeInTotal !== false).reduce((s, a) => s + (bal[a.id] || 0), 0);
     const m = month(today); const spent = L('transactions').filter(t => t.type === 'EXPENSE' && month(t.date) === m).reduce((s, t) => s + t.amount, 0);

@@ -10,6 +10,8 @@
  *   GET  history                                     → [{version, updated}]
  *   POST password   {old, new}
  *   POST delete     {password} — удалить аккаунт и все данные
+ *   POST hello      {iid, ver, model, sdk}           → {new}  — отметка установки (без входа)
+ *   GET  stats      [since]                          → статистика установок (только администратор)
  */
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
@@ -97,7 +99,61 @@ switch ($route) {
 
     case 'me': {
         $u = auth();
-        out(['ok' => true, 'user' => user_out($u), 'data' => meta((int) $u['id'])]);
+        out(['ok' => true, 'user' => user_out($u) + ['admin' => is_admin($u)], 'data' => meta((int) $u['id'])]);
+    }
+
+    case 'hello': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $b = body();
+        $iid = strtolower((string) ($b['iid'] ?? ''));
+        if (!preg_match('~^[a-f0-9-]{16,64}$~', $iid)) fail(400, 'Неверный id установки');
+        limit('hello:' . client_ip(), 60, 60);
+        $ver = max(0, min(1000000, (int) ($b['ver'] ?? 0)));
+        $sdk = max(0, min(100, (int) ($b['sdk'] ?? 0)));
+        $model = mb_substr(preg_replace('~[^\p{L}\p{N} ._()+-]~u', '', (string) ($b['model'] ?? '')), 0, 80);
+        $u = auth_optional();
+        $pdo = db();
+        $st = $pdo->prepare('SELECT iid FROM zr_installs WHERE iid = ?');
+        $st->execute([$iid]);
+        $isNew = !$st->fetch();
+        if ($isNew) {
+            $pdo->prepare('INSERT INTO zr_installs (iid, first_at, last_at, ver, model, sdk, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$iid, now(), now(), $ver, $model, $sdk, $u ? (int) $u['id'] : null]);
+        } else {
+            $pdo->prepare('UPDATE zr_installs SET last_at = ?, ver = ?, model = ?, sdk = ?, user_id = COALESCE(?, user_id) WHERE iid = ?')
+                ->execute([now(), $ver, $model, $sdk, $u ? (int) $u['id'] : null, $iid]);
+        }
+        out(['ok' => true, 'new' => $isNew]);
+    }
+
+    case 'stats': {
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $pdo = db();
+        $n = now();
+        $cnt = function (string $where, array $a = []) use ($pdo): int {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM zr_installs' . ($where ? " WHERE $where" : ''));
+            $st->execute($a);
+            return (int) $st->fetchColumn();
+        };
+        $since = (int) ($_GET['since'] ?? 0);
+        $vers = [];
+        foreach ($pdo->query('SELECT ver, COUNT(*) c FROM zr_installs GROUP BY ver ORDER BY ver DESC') as $r) $vers[] = ['ver' => (int) $r['ver'], 'count' => (int) $r['c']];
+        $latest = [];
+        $st = $pdo->prepare('SELECT first_at, last_at, ver, model, sdk, user_id FROM zr_installs WHERE first_at > ? ORDER BY first_at DESC LIMIT 50');
+        $st->execute([$since]);
+        foreach ($st as $r) $latest[] = ['first' => (int) $r['first_at'], 'last' => (int) $r['last_at'], 'ver' => (int) $r['ver'],
+            'model' => $r['model'], 'sdk' => (int) $r['sdk'], 'account' => $r['user_id'] !== null];
+        out(['ok' => true, 'now' => $n,
+            'installs' => $cnt(''),
+            'active1' => $cnt('last_at > ?', [$n - 86400000]),
+            'active7' => $cnt('last_at > ?', [$n - 7 * 86400000]),
+            'active30' => $cnt('last_at > ?', [$n - 30 * 86400000]),
+            'new1' => $cnt('first_at > ?', [$n - 86400000]),
+            'new7' => $cnt('first_at > ?', [$n - 7 * 86400000]),
+            'since' => $since ? $cnt('first_at > ?', [$since]) : null,
+            'users' => (int) $pdo->query('SELECT COUNT(*) FROM zr_users')->fetchColumn(),
+            'versions' => $vers, 'latest' => $latest]);
     }
 
     case 'pull': {

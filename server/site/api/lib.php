@@ -59,6 +59,11 @@ function migrate(PDO $pdo): void {
         id $id, user_id INT NOT NULL, version INT NOT NULL, updated BIGINT NOT NULL, body $blob NOT NULL)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_attempts (
         id $id, k VARCHAR(190) NOT NULL, at BIGINT NOT NULL)$eng");
+    // Установки приложения: анонимный id установки, без личных данных
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_installs (
+        iid VARCHAR(64) PRIMARY KEY, first_at BIGINT NOT NULL, last_at BIGINT NOT NULL,
+        ver INT NOT NULL DEFAULT 0, model VARCHAR(80) NOT NULL DEFAULT '', sdk INT NOT NULL DEFAULT 0,
+        user_id INT NULL)$eng");
 }
 
 function now(): int { return (int) round(microtime(true) * 1000); }
@@ -128,3 +133,19 @@ function new_token(int $userId, string $device): string {
 }
 
 function valid_email(string $e): bool { return (bool) filter_var($e, FILTER_VALIDATE_EMAIL) && strlen($e) <= 190; }
+
+/** Администратор — первый зарегистрированный аккаунт (или id из config.php: 'admins' => [1, 5]). */
+function is_admin(array $u): bool {
+    $ids = cfg()['admins'] ?? null;
+    if (is_array($ids) && $ids) return in_array((int) $u['id'], array_map('intval', $ids), true);
+    return (int) $u['id'] === (int) db()->query('SELECT MIN(id) FROM zr_users')->fetchColumn();
+}
+
+/** Без токена — null (а не 401): для запросов, где вход необязателен. */
+function auth_optional(): ?array {
+    $t = bearer();
+    if (strlen($t) < 32) return null;
+    $st = db()->prepare('SELECT u.id FROM zr_tokens t JOIN zr_users u ON u.id = t.user_id WHERE t.hash = ?');
+    $st->execute([hash('sha256', $t)]);
+    return $st->fetch() ?: null;
+}

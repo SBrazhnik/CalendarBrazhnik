@@ -11,6 +11,7 @@
         <exclude domain="sharedpref" path="devreq.xml" />
         <exclude domain="sharedpref" path="cal_export_map.xml" />
         <exclude domain="sharedpref" path="cloud.xml" />
+        <exclude domain="sharedpref" path="install.xml" />
         <exclude domain="file" path="work.json.tmp" />
         <!-- Книги большие (лимит облака Google — 25 МБ): они в zip-копии приложения -->
         <exclude domain="file" path="books/" />

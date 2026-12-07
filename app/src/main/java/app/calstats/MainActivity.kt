@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
                 "voice" -> vm.quickInput = true
                 "text" -> vm.quickInput = false
                 "checkin" -> vm.checkIn = true
+                "settings" -> vm.push(Screen.Settings)
                 "morning" -> vm.morning = true
                 "water" -> vm.message = "✓ " + vm.applySmart(app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.WATER, "250 мл", ml = 250))
                 "cashback" -> { vm.subViews["cards"] = "CASHBACK"; vm.tab = Tab.CARDS }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -85,6 +86,57 @@ fun CloudAccount(vm: MainViewModel) {
             }) { Text("Веб-кабинет") }
         }
         TextButton(onClick = { vm.cloudLogout() }) { Text("Выйти из аккаунта") }
+        InstallStatsCard(ver)
+    }
+}
+
+/** Для администратора: сколько установок и скачиваний, уведомления о новых. */
+@Composable
+private fun InstallStatsCard(ver: Int) {
+    val ctx = LocalContext.current
+    var stats by remember(ver) { mutableStateOf(app.calstats.Installs.cached(ctx)) }
+    var admin by remember(ver) { mutableStateOf(app.calstats.Installs.isAdmin(ctx)) }
+    var busy by remember { mutableStateOf(false) }
+    var tick by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(ver, tick) {
+        busy = true
+        val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.calstats.Installs.load(ctx) }
+        if (s != null) { stats = s; admin = true } else admin = app.calstats.Installs.isAdmin(ctx)
+        busy = false
+    }
+    if (!admin) return
+    val s = stats
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    Text("Установки приложения", style = MaterialTheme.typography.titleSmall)
+    if (s == null) {
+        Text(if (busy) "Загрузка…" else "Нет данных", style = MaterialTheme.typography.bodySmall)
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "${s.installs}" to "установок",
+                "${s.active7}" to "активны 7 дн.",
+                "${s.new1}" to "новых за сутки",
+                (s.downloads?.toString() ?: "—") to "скачиваний APK",
+            ).forEach { (v, t) ->
+                Column(Modifier.weight(1f)) { Text(v, style = MaterialTheme.typography.titleLarge); Text(t, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+        val fmt = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru"))
+        s.latest.take(5).forEach {
+            Text("${it.model.ifBlank { "Телефон" }} · сборка ${it.ver} · ${fmt.format(java.util.Date(it.first))}", style = MaterialTheme.typography.bodySmall)
+        }
+        Text("Аккаунтов на сайте: ${s.users}. Скачивания включают обновления из приложения.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    var notify by remember { mutableStateOf(app.calstats.Installs.notifyOn(ctx)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Уведомлять о новых установках", Modifier.weight(1f))
+        Switch(notify, { notify = it; app.calstats.Installs.setNotify(ctx, it) })
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(enabled = !busy, onClick = { tick++ }) { Text("Обновить") }
+        TextButton(onClick = {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Cloud.SITE + "/app/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }) { Text("Подробно на сайте") }
     }
 }
 

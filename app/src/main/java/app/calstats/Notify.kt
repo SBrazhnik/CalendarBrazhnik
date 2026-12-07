@@ -186,6 +186,7 @@ object Notify {
         scheduleEvents(ctx)
         scheduleHabits(ctx)
         scheduleMeds(ctx)
+        runCatching { Installs.schedule(ctx) }
     }
 
     fun hasCalendar(ctx: Context) =
@@ -336,6 +337,7 @@ object Notify {
                 scheduleAll(ctx)
             }
             ACTION_RESCAN -> scheduleEvents(ctx)
+            Installs.ACTION_CHECK -> Installs.check(ctx)
             ACTION_HABIT -> {
                 val id = intent.getStringExtra("habit") ?: return
                 val w = WorkStore(ctx).load()

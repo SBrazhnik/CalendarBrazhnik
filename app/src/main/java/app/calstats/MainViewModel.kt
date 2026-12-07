@@ -834,14 +834,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 cloudBusy = false; cloudVer++
                 done(err)
-                if (err == null) cloudSync()
+                if (err == null) { cloudSync(); Installs.check(ctx) }
             }
         }
     }
 
     fun cloudLogout() {
         val ctx = getApplication<android.app.Application>()
-        viewModelScope.launch(Dispatchers.IO) { Cloud.logout(ctx); withContext(Dispatchers.Main) { cloudVer++ } }
+        viewModelScope.launch(Dispatchers.IO) { Cloud.logout(ctx); Installs.reset(ctx); withContext(Dispatchers.Main) { cloudVer++ } }
     }
 
     fun onResume() {
@@ -855,6 +855,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshHealth()
         checkUpdate()
         pullTelegram()
+        runCatching { Installs.helloIfDue(getApplication()) }
         drinks = sobrietyStore.load()
         // Готовая запись совещания добавляется в заметку через модель, пока приложение открыто
         RecorderService.onSaved = { note, f ->
