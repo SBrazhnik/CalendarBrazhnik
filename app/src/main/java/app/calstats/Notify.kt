@@ -239,7 +239,9 @@ object Notify {
     fun morningLines(ctx: Context, today: LocalDate): List<String> {
         val out = ArrayList<String>()
         val zone = ZoneId.systemDefault()
-        Birthdays.load(ctx).filter { it.day == java.time.MonthDay.from(today) }.forEach { out += "🎂 День рождения: " + Birthdays.text(it, today) }
+        val bdToday = Birthdays.load(ctx).filter { it.day == java.time.MonthDay.from(today) }
+        bdToday.forEach { out += "🎂 День рождения: " + Birthdays.text(it, today) }
+        val bdNames = bdToday.map { it.name }
         if (hasCalendar(ctx)) {
             val from = today.atStartOfDay(zone).toInstant().toEpochMilli()
             val to = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
@@ -248,8 +250,9 @@ object Notify {
             val evs = runCatching { CalendarRepository(ctx).instances(from, to) }.getOrDefault(emptyList())
                 .filter { !Stats.firstDay(it, zone).isAfter(today) && !Stats.lastDay(it, zone).isBefore(today) }
                 .distinctEvents()
+                .filter { !(it.allDay && Birthdays.isDuplicate(it.title, bdNames)) }
                 .sortedWith(compareBy({ !it.allDay }, { it.begin }))
-            if (evs.isEmpty()) out += "📅 Событий нет"
+            if (evs.isEmpty() && bdToday.isEmpty()) out += "📅 Событий нет"
             evs.take(8).forEach { e -> out += "📅 " + (if (e.allDay) "" else time(e.begin) + " ") + e.title }
             if (evs.size > 8) out += "   и ещё ${evs.size - 8}"
         }
@@ -287,7 +290,7 @@ object Notify {
         w.plants.filter { it.waterIn(today) <= 0 }.takeIf { it.isNotEmpty() }?.let { l -> out += "🪴 Полить: " + l.joinToString { it.name } }
         Parcels.ready(ctx).takeIf { it.isNotEmpty() }?.let { l -> out += "📦 Можно забрать: " + l.joinToString { it.title + (if (it.code.isNotBlank()) " (код ${it.code})" else "") } }
         app.calstats.work.Friends.due(w.friends, today).take(3).takeIf { it.isNotEmpty() }?.let { l -> out += "👥 Пора связаться: " + l.joinToString { it.name } }
-        w.friends.filter { it.nextBirthday(today) == today }.forEach { f -> out += "🎂 Сегодня день рождения: ${f.name}" + (f.ageOn(today)?.let { " ($it)" } ?: "") + " — поздравить можно в «Близких»" }
+        w.friends.filter { it.nextBirthday(today) == today && bdNames.none { n -> n.equals(it.name, true) } }.forEach { f -> out += "🎂 Сегодня день рождения: ${f.name}" + (f.ageOn(today)?.let { " ($it)" } ?: "") + " — поздравить можно в «Близких»" }
         w.trips.filter { app.calstats.work.Trips.daysLeft(it, today) in listOf(1L, 3L, 7L) }.forEach { t ->
             val left = t.packing.count { !it.done }
             out += "✈ Через ${app.calstats.work.Trips.daysLeft(t, today)} дн. «${t.title}»" + if (left > 0) " — собрать ещё $left" else ""

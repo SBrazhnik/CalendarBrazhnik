@@ -57,5 +57,15 @@ object Birthdays {
         return out.distinctBy { it.name to it.day }
     }
 
+    /**
+     * Событие календаря «Елена Пронина – день рождения» дублирует день рождения из контактов —
+     * его не показываем, раз уже есть строка 🎂 (с кнопкой «Поздравить»).
+     */
+    fun isDuplicate(title: String, names: Collection<String>): Boolean {
+        if (names.isEmpty() || !Regex("(?iu)день рожд|birthday|\\bдр\\b").containsMatchIn(title)) return false
+        val t = title.lowercase()
+        return names.any { n -> n.isNotBlank() && t.contains(n.trim().lowercase()) }
+    }
+
     fun text(b: Birthday, on: LocalDate): String = b.name + (b.ageOn(on)?.let { " — исполняется $it" } ?: "")
 }

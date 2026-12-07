@@ -504,6 +504,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadBirthdays() {
         viewModelScope.launch { birthdays = withContext(Dispatchers.IO) { Birthdays.load(getApplication()) } }
     }
+    fun birthdayNamesOn(d: LocalDate): List<String> =
+        birthdays.filter { it.day == java.time.MonthDay.from(d) }.map { it.name }
+
     fun birthdaysOn(d: LocalDate): List<String> =
         birthdays.filter { it.day == java.time.MonthDay.from(d) }.map { Birthdays.text(it, d) }
 
@@ -1040,7 +1043,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val last = Stats.lastDay(i, z)
             var guard = 0
             while (!d.isAfter(last) && guard < 62) {
-                map.getOrPut(d) { mutableListOf() } += i
+                // день рождения из календаря контактов дублирует строку 🎂 — пропускаем
+                if (!(i.allDay && Birthdays.isDuplicate(i.title, birthdayNamesOn(d)))) map.getOrPut(d) { mutableListOf() } += i
                 d = d.plusDays(1)
                 guard++
             }
