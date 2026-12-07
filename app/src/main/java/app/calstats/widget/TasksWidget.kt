@@ -125,7 +125,7 @@ private fun TasksContent(rows: List<TaskRow>) {
         }
         if (rows.isEmpty()) {
             Text(
-                "Нет открытых задач 🎉",
+                "Нет открытых задач",
                 modifier = GlanceModifier.padding(8.dp).clickable(actionStartActivity<MainActivity>()),
                 style = TextStyle(color = T_MUTED, fontSize = 13.sp),
             )

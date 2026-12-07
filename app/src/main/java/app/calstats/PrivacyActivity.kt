@@ -13,7 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import app.calstats.ui.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.calstats.ui.AppTheme

@@ -1,0 +1,8 @@
+<!-- Значок «Игры»: единый линейный набор (на основе Lucide, ISC) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M6 11h4" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M8 9v4" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M15 12h.01" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M18 10h.01" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M17.32 5H6.68a4 4 0 0 0-3.98 3.59l-.98 8.8A2 2 0 0 0 3.7 19.6h.03c.78 0 1.48-.45 1.8-1.16L7 15h10l1.47 3.44c.32.71 1.02 1.16 1.8 1.16h.03a2 2 0 0 0 1.99-2.21l-.98-8.8A4 4 0 0 0 17.32 5z" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

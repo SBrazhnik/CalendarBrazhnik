@@ -128,13 +128,13 @@ private fun Content(d: TodayData?) {
         if (d == null) return@Column
         Spacer(GlanceModifier.height(8.dp))
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("💧 ${d.water} / ${d.waterGoal} мл", style = TextStyle(color = FG, fontSize = 13.sp), modifier = GlanceModifier.defaultWeight())
+            Text("Вода ${d.water} / ${d.waterGoal} мл", style = TextStyle(color = FG, fontSize = 13.sp), modifier = GlanceModifier.defaultWeight())
             Box(
                 GlanceModifier.cornerRadius(14.dp).background(ACCENT).padding(horizontal = 12.dp, vertical = 6.dp)
                     .clickable(actionRunCallback<AddWaterAction>()),
             ) { Text("+ стакан", style = TextStyle(color = BG, fontSize = 12.sp, fontWeight = FontWeight.Bold)) }
         }
-        if (d.kcal > 0) Text("🍽 ${d.kcal} ккал", style = TextStyle(color = MUTED, fontSize = 12.sp), modifier = GlanceModifier.padding(top = 4.dp))
+        if (d.kcal > 0) Text("Еда ${d.kcal} ккал", style = TextStyle(color = MUTED, fontSize = 12.sp), modifier = GlanceModifier.padding(top = 4.dp))
         Spacer(GlanceModifier.height(8.dp))
         if (d.habits.isEmpty()) {
             Text("Добавьте привычки в приложении", style = TextStyle(color = MUTED, fontSize = 12.sp))
@@ -149,7 +149,11 @@ private fun Content(d: TodayData?) {
                             .clickable(actionRunCallback<TapHabitAction>(actionParametersOf(HABIT to h.id))),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(h.emoji, style = TextStyle(fontSize = 16.sp))
+                        val icon = app.calstats.ui.Emo.MAP[h.emoji.replace("\uFE0F", "")]
+                        if (icon != null) androidx.glance.Image(
+                            androidx.glance.ImageProvider(icon), h.name, GlanceModifier.size(18.dp),
+                            colorFilter = androidx.glance.ColorFilter.tint(if (done) BG else FG),
+                        ) else Text(h.emoji, style = TextStyle(fontSize = 16.sp))
                         Text(
                             if (h.target > 1) "${h.v}/${h.target}" else h.name,
                             maxLines = 1,

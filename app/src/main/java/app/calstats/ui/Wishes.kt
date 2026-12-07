@@ -58,7 +58,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
+import app.calstats.ui.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -95,7 +95,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 private val OCCASIONS = listOf("День рождения", "Новый год", "8 Марта", "23 Февраля", "Годовщина", "Свадьба", "Новоселье", "Просто так")
-private val EMOJIS = listOf("🎁", "🎂", "🎄", "💐", "💍", "🏠", "✈", "🎮", "📚", "👗", "⭐", "❤")
+private val EMOJIS = listOf("🎁", "🎂", "💐", "💍", "🏠", "✈", "🎮", "📚", "👗", "⭐")
 
 fun wishStatusColor(s: WishStatus): Color = when (s) {
     WishStatus.WANTED -> Color(0xFF6B778C)

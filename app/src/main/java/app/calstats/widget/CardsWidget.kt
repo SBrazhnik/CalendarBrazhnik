@@ -51,7 +51,7 @@ class CardsWidget : GlanceAppWidget() {
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         val light = (Color(c.color).red * 0.3f + Color(c.color).green * 0.59f + Color(c.color).blue * 0.11f) > 0.6f
-                        Text("💳 ${c.store}", style = TextStyle(color = ColorProvider(day = if (light) Color(0xFF2B2F35) else Color.White, night = if (light) Color(0xFF2B2F35) else Color.White), fontWeight = FontWeight.Medium, fontSize = 14.sp))
+                        Text(c.store, style = TextStyle(color = ColorProvider(day = if (light) Color(0xFF2B2F35) else Color.White, night = if (light) Color(0xFF2B2F35) else Color.White), fontWeight = FontWeight.Medium, fontSize = 14.sp))
                     }
                     Spacer(GlanceModifier.height(6.dp))
                 }
