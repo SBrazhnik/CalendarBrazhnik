@@ -268,9 +268,9 @@ fun ExpenseScreen(vm: MainViewModel, bookId: String, expenseId: String?, snackba
                                 Text(p.name)
                                 Text(preview[p.id]?.let { SplitMath.money(it) } ?: "—", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { weights[p.id] = ((weights[p.id] ?: 0L) - 1).coerceAtLeast(0) }) { Text("−") }
+                            TextButton(onClick = { weights[p.id] = ((weights[p.id] ?: 0L) - 1).coerceAtLeast(0) }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_minus), "Меньше") }
                             Text((weights[p.id] ?: 0L).toString(), fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { weights[p.id] = (weights[p.id] ?: 0L) + 1 }) { Text("+") }
+                            TextButton(onClick = { weights[p.id] = (weights[p.id] ?: 0L) + 1 }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Больше") }
                         }
                     }
                     SplitMode.EXACT -> {

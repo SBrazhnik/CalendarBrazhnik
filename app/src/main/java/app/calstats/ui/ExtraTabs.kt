@@ -151,7 +151,7 @@ fun MealsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                             }
                                         }
                                     }
-                                    TextButton(onClick = { pick = d to s }) { Text("+") }
+                                    TextButton(onClick = { pick = d to s }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Добавить") }
                                 }
                             }
                         }
@@ -577,7 +577,7 @@ private fun TripDetail(vm: MainViewModel, t: Trip, snackbar: SnackbarHostState, 
                 OutlinedTextField(costAmount, { costAmount = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f), label = { Text("₽") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 TextButton(enabled = costTitle.isNotBlank() && (num(costAmount) ?: 0.0) > 0, onClick = {
                     upd { it.copy(costs = it.costs + TripCost(newId(), costTitle.trim(), Math.round(num(costAmount)!! * 100), payer)) }; costTitle = ""; costAmount = ""
-                }) { Text("+") }
+                }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Добавить") }
             }
         }
         if (t.people.isNotEmpty()) {
@@ -860,7 +860,7 @@ private fun ReadBookDialog(vm: MainViewModel, b: Book, onDismiss: () -> Unit) {
                 quotes.forEach { q -> Row { Text("❝ $q", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); Text("✕", Modifier.clickable { quotes = quotes - q }.padding(4.dp)) } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(quote, { quote = it }, Modifier.weight(1f), placeholder = { Text("Новая цитата") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-                    TextButton(enabled = quote.isNotBlank(), onClick = { quotes = quotes + quote.trim(); quote = "" }) { Text("+") }
+                    TextButton(enabled = quote.isNotBlank(), onClick = { quotes = quotes + quote.trim(); quote = "" }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Добавить") }
                 }
                 val ctxD = androidx.compose.ui.platform.LocalContext.current
                 if (exists) TextButton(onClick = { app.calstats.ui.BookPrep.delete(ctxD, vm, b); onDismiss() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }

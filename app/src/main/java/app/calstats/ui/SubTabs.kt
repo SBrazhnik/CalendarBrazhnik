@@ -70,8 +70,8 @@ fun SubTabs(key: String, items: List<Pair<String, String>>, selected: String, mo
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(id !in hid, { on -> hid = if (on) hid - id else if (order.count { it !in hid } > 1) hid + id else hid })
                             Text(title[id].orEmpty(), Modifier.weight(1f))
-                            TextButton(enabled = i > 0, onClick = { order = order.toMutableList().apply { add(i - 1, removeAt(i)) } }) { Text("↑") }
-                            TextButton(enabled = i < order.lastIndex, onClick = { order = order.toMutableList().apply { add(i + 1, removeAt(i)) } }) { Text("↓") }
+                            TextButton(enabled = i > 0, onClick = { order = order.toMutableList().apply { add(i - 1, removeAt(i)) } }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_u), "Выше") }
+                            TextButton(enabled = i < order.lastIndex, onClick = { order = order.toMutableList().apply { add(i + 1, removeAt(i)) } }) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), "Ниже") }
                         }
                     }
                 }
