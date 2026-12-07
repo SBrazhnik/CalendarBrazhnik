@@ -54,8 +54,21 @@ jobs:
                    mirror -R --verbose --parallel=4 server/site \"${FTP_DIR:-zritm.ru/docs}\""
 
       - name: Проверка сайта
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST || env.SITE_FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER || env.SITE_FTP_USER }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASS }}
+          FTP_DIR: ${{ secrets.FTP_DIR || env.SITE_FTP_DIR }}
         run: |
           sleep 5
-          curl -sS --max-time 20 http://zritm.ru/api/index.php?r=health || true
-          echo
-          curl -sS --max-time 20 https://zritm.ru/api/index.php?r=health || echo "::warning::HTTPS пока не работает (нет SSL-сертификата)"
+          curl -sS --max-time 20 -o /dev/null -w "http → %{http_code} %{redirect_url}\n" http://zritm.ru/ || true
+          code=$(curl -s --max-time 20 -L --max-redirs 5 -o /tmp/h.json -w "%{http_code}" https://zritm.ru/api/index.php?r=health || echo 000)
+          cat /tmp/h.json 2>/dev/null; echo; echo "https health → $code"
+          if [ "$code" != "200" ]; then
+            # Если хостинг не сообщает PHP/Apache про https, редирект зацикливается — откатываем его, чтобы сайт работал
+            echo "::warning::HTTPS не отвечает как надо ($code) — редирект на https отключён"
+            sed -i 's/^Rewrite/# Rewrite/' server/site/.htaccess
+            lftp -c "set ftp:ssl-allow true; set ssl:verify-certificate no; open --env-password -u \"$FTP_USER\" \"$FTP_HOST\";
+                     put server/site/.htaccess -o \"${FTP_DIR:-zritm.ru/docs}/.htaccess\""
+            curl -sS --max-time 20 -o /dev/null -w "после отката: http → %{http_code}\n" http://zritm.ru/ || true
+          fi

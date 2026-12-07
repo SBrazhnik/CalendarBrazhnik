@@ -58,9 +58,7 @@ object Installs {
                 put("iid", iid(app)); put("ver", ver); put("sdk", Build.VERSION.SDK_INT)
                 put("model", (Build.MANUFACTURER + " " + Build.MODEL).trim())
             }.toString()
-            // Пока у сайта нет сертификата, отметка (без токена и без личных данных) уходит и по http
-            val ok = post("https://$HOST/api/index.php?r=hello", body, Cloud.token(app)) ||
-                post("http://$HOST/api/index.php?r=hello", body, null)
+            val ok = post("https://$HOST/api/index.php?r=hello", body, Cloud.token(app))
             if (ok) p.edit().putLong("hello_at", System.currentTimeMillis()).putLong("hello_ver", ver).apply()
         }
     }
