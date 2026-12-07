@@ -126,6 +126,46 @@ object Greeting {
         "SMS" to listOf("com.samsung.android.messaging", "com.google.android.apps.messaging"),
     )
 
+    /** Полное имя из названия события: «День рождения Ивана Петрова» → «Ивана Петрова». */
+    fun fullName(title: String): String =
+        title.replace(Regex("(?iu)день рождения|\\bдр\\b|'s birthday|birthday|🎂|🎁|🎉|—|:"), " ").replace(Regex("\\s+"), " ").trim()
+
+    /** Найти телефон человека в контактах по имени из события (разрешение на контакты уже есть — для дней рождения). */
+    fun findContact(ctx: Context, title: String): Pair<String, String>? {
+        if (!app.calstats.Birthdays.allowed(ctx)) return null
+        val full = fullName(title).ifBlank { return null }
+        val words = full.split(' ').filter { it.length >= 2 }
+        // Родительный падеж («Ивана») → основа («Иван»)
+        fun stem(w: String) = if (w.length > 4) w.dropLast(1) else w
+        val cand = ArrayList<Pair<String, String>>()
+        runCatching {
+            ctx.contentResolver.query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                "${android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?", arrayOf("%" + stem(words.first()) + "%"), null,
+            )?.use { cur -> while (cur.moveToNext()) cand += cur.getString(0).orEmpty() to cur.getString(1).orEmpty() }
+        }
+        if (cand.isEmpty()) return null
+        // Лучше всего совпадение по всем словам имени; иначе — первый найденный
+        return cand.maxByOrNull { (n, _) -> words.count { w -> n.contains(stem(w), true) } }
+    }
+
+    /** Отправить человеку: WhatsApp — сразу в его чат (и с открыткой); остальные — открыть чат, текст в буфере. */
+    fun sendTo(ctx: Context, f: app.calstats.work.Friend, text: String, bmp: Bitmap?, pkg: String?) {
+        val digits = f.phone.filter { it.isDigit() }.let { if (it.length == 11 && it.startsWith("8")) "7" + it.drop(1) else it }
+        if (bmp != null && f.messenger == "wa" && pkg != null && digits.isNotBlank()) {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"; setPackage(pkg)
+                putExtra(Intent.EXTRA_STREAM, saveCard(ctx, bmp)); putExtra(Intent.EXTRA_TEXT, text)
+                putExtra("jid", "$digits@s.whatsapp.net")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { ctx.startActivity(i) }.isSuccess) return
+        }
+        if (bmp != null && f.messenger != "sms") { send(ctx, text, bmp, pkg); return }
+        openChat(ctx, f, text)
+    }
+
     fun installed(ctx: Context, pkgs: List<String>): String? =
         pkgs.firstOrNull { p -> runCatching { ctx.packageManager.getPackageInfo(p, 0) }.isSuccess }
 
@@ -173,12 +213,21 @@ fun GreetingDialog(title: String, friend: app.calstats.work.Friend? = null, onDi
                 }
                 Text("Отправить в", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Сразу в чат с этим человеком (из «Близких»)
+                    // Сразу в чат с этим человеком: из «Близких», иначе — найденный в контактах телефона по имени
                     val fr = friend ?: remember(title) { app.calstats.work.Friends.byTitle(ctx, title) }
-                    if (fr != null) AssistChip(onClick = {
-                        if (bmp != null) Greeting.send(ctx, text, bmp, null) else openChat(ctx, fr, text)
-                        onDismiss()
-                    }, label = { Text("💬 ${fr.name}") })
+                    val contact = remember(title, fr) { if (fr == null || fr.phone.isBlank()) Greeting.findContact(ctx, title) else null }
+                    val person = fr?.takeIf { it.phone.isNotBlank() || it.handle.isNotBlank() } ?: contact?.let { (n, ph) -> app.calstats.work.Friend("c", n, phone = ph) }
+                    if (person != null) {
+                        val first = person.name.split(' ').first()
+                        listOf("wa" to Greeting.APPS[1].second, "tg" to Greeting.APPS[0].second, "max" to Greeting.APPS[2].second, "sms" to Greeting.APPS[4].second).forEach { (k, pkgs) ->
+                            val pkg = remember(k) { Greeting.installed(ctx, pkgs) }
+                            val preferred = fr != null && fr.messenger == k
+                            if (pkg != null || k == "sms") AssistChip(onClick = {
+                                Greeting.sendTo(ctx, person.copy(messenger = k), text, bmp, pkg)
+                                onDismiss()
+                            }, label = { Text((if (preferred) "★ " else "") + when (k) { "wa" -> "WhatsApp"; "tg" -> "Telegram"; "max" -> "MAX"; else -> "SMS" } + " · $first") })
+                        }
+                    }
                     Greeting.APPS.forEach { (name, pkgs) ->
                         val pkg = remember { Greeting.installed(ctx, pkgs) }
                         if (pkg != null) AssistChip(onClick = { Greeting.send(ctx, text, bmp, pkg); onDismiss() }, label = { Text(name) })
