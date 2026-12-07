@@ -64,6 +64,12 @@ function migrate(PDO $pdo): void {
         iid VARCHAR(64) PRIMARY KEY, first_at BIGINT NOT NULL, last_at BIGINT NOT NULL,
         ver INT NOT NULL DEFAULT 0, model VARCHAR(80) NOT NULL DEFAULT '', sdk INT NOT NULL DEFAULT 0,
         user_id INT NULL)$eng");
+    // Фото и файлы приложения (документы, заметки, дневник, карты, аватар) — в базе, вне папки сайта
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_files (
+        user_id INT NOT NULL, name VARCHAR(255) NOT NULL, size INT NOT NULL, sha CHAR(40) NOT NULL, mime VARCHAR(100) NOT NULL DEFAULT '',
+        updated BIGINT NOT NULL, body $blob NOT NULL, PRIMARY KEY (user_id, name))$eng");
+    try { $pdo->query('SELECT quota_mb FROM zr_users LIMIT 1'); }
+    catch (Throwable $e) { $pdo->exec('ALTER TABLE zr_users ADD COLUMN quota_mb INT NULL'); }
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_meta (k VARCHAR(64) PRIMARY KEY, v VARCHAR(255) NOT NULL)$eng");
     // Роли доступа: admin — всё и управление доступами, analyst — статистика установок, user — только свои данные
     try { $pdo->query('SELECT role FROM zr_users LIMIT 1'); }
@@ -109,15 +115,22 @@ function out($data, int $code = 200): void {
 
 function fail(int $code, string $msg): void { out(['ok' => false, 'error' => $msg], $code); }
 
-function body(): array {
-    $raw = file_get_contents('php://input', false, null, 0, MAX_BODY + 1);
-    if ($raw === false || $raw === '') return [];
+function raw_body(): string {
+    static $raw = null;
+    if ($raw !== null) return $raw;
+    $raw = (string) file_get_contents('php://input', false, null, 0, MAX_BODY + 1);
     if (strlen($raw) > MAX_BODY) fail(413, 'Слишком большой объём данных');
     // Приложение может прислать сжатое тело
-    if (($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') === 'gzip') {
+    if ($raw !== '' && ($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') === 'gzip') {
         $raw = @gzdecode($raw);
         if ($raw === false) fail(400, 'Не удалось распаковать данные');
     }
+    return $raw;
+}
+
+function body(): array {
+    $raw = raw_body();
+    if ($raw === '') return [];
     $j = json_decode($raw, true);
     if (!is_array($j)) fail(400, 'Ожидался JSON');
     return $j;
@@ -203,3 +216,29 @@ function storage_of(int $uid): string {
 function clean_text($s, int $max): string { return mb_substr(trim(str_replace("\r", '', (string) $s)), 0, $max); }
 
 const THANKS_TEXT = 'Приложение бесплатное и без рекламы. Если оно вам помогает — можно отправить благодарность разработчику переводом по номеру телефона (СБП) в любом банке. Любая сумма — спасибо!';
+
+// ---------- лимит хранения ----------
+const DEFAULT_QUOTA_MB = 100;
+function default_quota_mb(): int { return (int) meta_get('default_quota_mb', (string) DEFAULT_QUOTA_MB); }
+/** Сколько байт занимает пользователь на сервере: данные + файлы. */
+function used_bytes(int $uid): int {
+    $st = db()->prepare('SELECT (SELECT COALESCE(SUM(size), 0) FROM zr_data WHERE user_id = ?) + (SELECT COALESCE(SUM(size), 0) FROM zr_files WHERE user_id = ?)');
+    $st->execute([$uid, $uid]);
+    return (int) $st->fetchColumn();
+}
+/** Лимит в байтах; null — без лимита (администратор). */
+function quota_bytes(int $uid): ?int {
+    $st = db()->prepare('SELECT role, quota_mb FROM zr_users WHERE id = ?');
+    $st->execute([$uid]);
+    $r = $st->fetch();
+    if (!$r || $r['role'] === 'admin') return null;
+    return (int) ($r['quota_mb'] ?? default_quota_mb()) * 1048576;
+}
+function mb(int $b): string { return number_format($b / 1048576, $b < 10485760 ? 1 : 0, ',', ' ') . ' МБ'; }
+/** Проверка: поместится ли, если вместо $old байт станет $new. */
+function check_quota(int $uid, int $new, int $old): void {
+    $q = quota_bytes($uid);
+    if ($q === null) return;
+    $after = used_bytes($uid) - $old + $new;
+    if ($new > $old && $after > $q) fail(413, 'Превышен лимит хранения: нужно ' . mb($after) . ', доступно ' . mb($q) . '. Освободите место или попросите администратора увеличить лимит');
+}

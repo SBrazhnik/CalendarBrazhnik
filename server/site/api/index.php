@@ -104,7 +104,7 @@ switch ($route) {
         $u = auth();
         $role = role_of($u);
         out(['ok' => true, 'user' => user_out($u) + ['role' => $role, 'roleName' => ROLES[$role], 'admin' => $role === 'admin', 'stats' => can_stats($u),
-                'storage' => storage_of((int) $u['id'])],
+                'storage' => storage_of((int) $u['id']), 'used' => used_bytes((int) $u['id']), 'quota' => quota_bytes((int) $u['id'])],
             'data' => meta((int) $u['id'])]);
     }
 
@@ -188,7 +188,10 @@ switch ($route) {
         $force = !empty($b['force']);
         $m = meta($uid);
         if ($m && !$force && $base !== $m['version']) out(['ok' => false, 'conflict' => true, 'version' => $m['version'], 'updated' => $m['updated'], 'device' => $m['device']], 409);
-        $json = json_encode($b['data'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Разбираем ещё раз «как объекты», чтобы пустые {} не превратились в [] (иначе приложение не прочитает данные)
+        $obj = json_decode(raw_body(), false);
+        $json = json_encode($obj->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        check_quota($uid, strlen($json), (int) ($m['size'] ?? 0));
         $gz = gzencode($json, 6);
         $ver = ($m['version'] ?? 0) + 1;
         $dev = mb_substr((string) ($b['device'] ?? ''), 0, 190);
@@ -241,7 +244,7 @@ switch ($route) {
         if (!password_verify((string) ($b['password'] ?? ''), (string) $st->fetchColumn())) fail(401, 'Неверный пароль');
         if (is_admin($u) && (int) db()->query("SELECT COUNT(*) FROM zr_users WHERE role = 'admin'")->fetchColumn() <= 1)
             fail(400, 'Вы единственный администратор — сначала назначьте другого');
-        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_news_read'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
+        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_news_read', 'zr_files'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
         db()->prepare('DELETE FROM zr_users WHERE id = ?')->execute([$u['id']]);
         out(['ok' => true]);
     }
@@ -249,15 +252,17 @@ switch ($route) {
     case 'users': {
         $u = auth();
         if (!is_admin($u)) fail(403, 'Только для администратора');
-        $rows = db()->query('SELECT u.id, u.email, u.name, u.role, u.storage, u.created, d.size, d.updated,
+        $rows = db()->query('SELECT u.id, u.email, u.name, u.role, u.storage, u.quota_mb, u.created, d.size, d.updated,
+            (SELECT COALESCE(SUM(f.size), 0) FROM zr_files f WHERE f.user_id = u.id) AS fsize,
             (SELECT MAX(t.used) FROM zr_tokens t WHERE t.user_id = u.id) AS seen,
             (SELECT COUNT(*) FROM zr_thanks h WHERE h.user_id = u.id) AS thanks
             FROM zr_users u LEFT JOIN zr_data d ON d.user_id = u.id ORDER BY u.id')->fetchAll();
-        out(['ok' => true, 'roles' => ROLES, 'me' => (int) $u['id'], 'users' => array_map(fn($r) => [
+        out(['ok' => true, 'roles' => ROLES, 'me' => (int) $u['id'], 'default_quota_mb' => default_quota_mb(), 'users' => array_map(fn($r) => [
             'id' => (int) $r['id'], 'email' => $r['email'], 'name' => $r['name'], 'role' => isset(ROLES[$r['role']]) ? $r['role'] : 'user',
             'created' => (int) $r['created'], 'seen' => $r['seen'] === null ? null : (int) $r['seen'],
             'size' => (int) ($r['size'] ?? 0), 'synced' => $r['updated'] === null ? null : (int) $r['updated'],
             'storage' => $r['storage'] === 'cloud' ? 'cloud' : 'local', 'thanks' => (int) $r['thanks'],
+            'used' => (int) ($r['size'] ?? 0) + (int) $r['fsize'], 'quota_mb' => $r['quota_mb'] === null ? null : (int) $r['quota_mb'],
         ], $rows)]);
     }
 
@@ -280,6 +285,68 @@ switch ($route) {
         out(['ok' => true]);
     }
 
+    // ---------- лимиты (администратор) ----------
+    case 'quota': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $b = body();
+        if (array_key_exists('default', $b)) { meta_set('default_quota_mb', (string) max(1, min(1000000, (int) $b['default']))); out(['ok' => true]); }
+        $mbv = $b['mb'] ?? null;
+        db()->prepare('UPDATE zr_users SET quota_mb = ? WHERE id = ?')->execute([$mbv === null || $mbv === '' ? null : max(0, min(1000000, (int) $mbv)), (int) ($b['id'] ?? 0)]);
+        out(['ok' => true]);
+    }
+
+    // ---------- файлы: фото документов, заметок, дневника, карт, аватар ----------
+    case 'files': {
+        $u = auth();
+        $st = db()->prepare('SELECT name, size, sha, mime, updated FROM zr_files WHERE user_id = ? ORDER BY name');
+        $st->execute([(int) $u['id']]);
+        out(['ok' => true, 'used' => used_bytes((int) $u['id']), 'quota' => quota_bytes((int) $u['id']),
+            'items' => array_map(fn($r) => ['name' => $r['name'], 'size' => (int) $r['size'], 'sha' => $r['sha'], 'mime' => $r['mime'], 'updated' => (int) $r['updated']], $st->fetchAll())]);
+    }
+
+    case 'file': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $name = (string) ($_GET['name'] ?? '');
+        if (!preg_match('~^(avatar\.jpg|(docs|cards|notes|receipts|journal)/[\p{L}\p{N}._\-/ ()]{1,200})$~u', $name) || strpos($name, '..') !== false) fail(400, 'Недопустимое имя файла');
+        $pdo = db();
+        if ($method === 'POST') {
+            if (storage_of($uid) !== 'cloud') fail(403, 'Выбрано хранение только на телефоне');
+            $raw = raw_body();
+            if ($raw === '') fail(400, 'Пустой файл');
+            if (strlen($raw) > 25 * 1048576) fail(413, 'Файл больше 25 МБ');
+            $st = $pdo->prepare('SELECT size FROM zr_files WHERE user_id = ? AND name = ?');
+            $st->execute([$uid, $name]);
+            check_quota($uid, strlen($raw), (int) ($st->fetchColumn() ?: 0));
+            $sha = sha1($raw);
+            $mime = substr(preg_replace('~[^a-z0-9/.+-]~', '', strtolower((string) ($_GET['mime'] ?? 'application/octet-stream'))), 0, 100);
+            $upd = (int) ($_GET['updated'] ?? 0) ?: now();
+            $pdo->prepare('DELETE FROM zr_files WHERE user_id = ? AND name = ?')->execute([$uid, $name]);
+            $pdo->prepare('INSERT INTO zr_files (user_id, name, size, sha, mime, updated, body) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$uid, $name, strlen($raw), $sha, $mime, $upd, $raw]);
+            out(['ok' => true, 'sha' => $sha, 'used' => used_bytes($uid)]);
+        }
+        $st = $pdo->prepare('SELECT mime, body FROM zr_files WHERE user_id = ? AND name = ?');
+        $st->execute([$uid, $name]);
+        $r = $st->fetch();
+        if (!$r) fail(404, 'Файл не найден');
+        http_response_code(200);
+        header('Content-Type: ' . ($r['mime'] ?: 'application/octet-stream'));
+        header('Cache-Control: private, max-age=3600');
+        echo $r['body'];
+        exit;
+    }
+
+    case 'file_del': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $names = array_slice(array_map('strval', (array) (body()['names'] ?? [])), 0, 500);
+        foreach ($names as $n) db()->prepare('DELETE FROM zr_files WHERE user_id = ? AND name = ?')->execute([(int) $u['id'], $n]);
+        out(['ok' => true, 'used' => used_bytes((int) $u['id'])]);
+    }
+
     // ---------- где хранить данные ----------
     case 'storage': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
@@ -287,7 +354,7 @@ switch ($route) {
         $mode = (body()['mode'] ?? '') === 'cloud' ? 'cloud' : 'local';
         db()->prepare('UPDATE zr_users SET storage = ? WHERE id = ?')->execute([$mode, (int) $u['id']]);
         // Только на телефоне — копию на сервере удаляем
-        if ($mode === 'local') foreach (['zr_data', 'zr_history'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([(int) $u['id']]);
+        if ($mode === 'local') foreach (['zr_data', 'zr_history', 'zr_files'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([(int) $u['id']]);
         out(['ok' => true, 'storage' => $mode]);
     }
 

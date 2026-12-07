@@ -30,7 +30,7 @@ import java.util.zip.GZIPOutputStream
 object Cloud {
     const val SITE = "https://zritm.ru"
     private const val API = "$SITE/api/index.php?r="
-    private val json = Json { ignoreUnknownKeys = true }
+    internal val json = Json { ignoreUnknownKeys = true }
 
     /** Токен хранится отдельно и не попадает в резервные копии. */
     private fun sp(ctx: Context) = ctx.getSharedPreferences("cloud", Context.MODE_PRIVATE)
@@ -96,6 +96,7 @@ object Cloud {
         val o = request(ctx, if (register) "register" else "login",
             body("email" to email.trim(), "password" to password, "name" to (name ?: ""), "device" to device, "storage" to storage))
         val u = o["user"]?.jsonObject
+        CloudFiles.reset(ctx); baseFile(ctx).delete()
         sp(ctx).edit().putString("token", o.str("token")).putString("email", u?.str("email") ?: email)
             .putString("name", u?.str("name") ?: name.orEmpty()).putInt("version", 0).putBoolean("dirty", true).apply()
         setError(ctx, null)
@@ -109,11 +110,13 @@ object Cloud {
         val o = request(ctx, "storage", body("mode" to mode))
         saveStorage(ctx, o.str("storage") ?: mode)
         if (mode == "cloud") sp(ctx).edit().putInt("version", 0).putBoolean("dirty", true).apply()
+        CloudFiles.reset(ctx); baseFile(ctx).delete()
     }
 
     fun logout(ctx: Context) {
         runCatching { request(ctx, "logout", "{}") }
         sp(ctx).edit().remove("token").putInt("version", 0).apply()
+        CloudFiles.reset(ctx); baseFile(ctx).delete()
     }
 
     sealed interface Result {
@@ -133,38 +136,80 @@ object Cloud {
         (me["user"] as? JsonObject)?.str("storage")?.let { saveStorage(ctx, it) }
         // Только на телефоне — ничего не отправляем и не забираем
         if (!isCloud(ctx)) { clearDirty(ctx); setError(ctx, null); return Result.Same }
-        val server = (me["data"] as? JsonObject)?.int("version") ?: 0
+        (me["user"] as? JsonObject)?.let { u -> sp(ctx).edit().putLong("used", u.long("used") ?: 0).putLong("quota", u.long("quota") ?: -1).apply() }
+        var server = (me["data"] as? JsonObject)?.int("version") ?: 0
         val local = version(ctx)
         val changed = dirty(ctx)
-        val r = when {
-            force == Force.PULL || (server > local && !changed && server > 0) -> pull(ctx)?.let { Result.Pulled(it) } ?: Result.Same
-            server > local && changed && force != Force.PUSH && local > 0 ->
-                Result.Conflict((me["data"] as JsonObject).str("device").orEmpty(), (me["data"] as JsonObject).long("updated") ?: 0)
-            server > local && changed && force != Force.PUSH && local == 0 && server > 0 ->
-                // первый вход на этом телефоне, а на сервере уже есть данные
-                Result.Conflict((me["data"] as JsonObject).str("device").orEmpty(), (me["data"] as JsonObject).long("updated") ?: 0)
-            changed || force == Force.PUSH -> Result.Pushed(push(ctx, w, extras(), server))
-            else -> Result.Same
+        val base = loadBase(ctx)
+        var result: Result = Result.Same
+        when {
+            force == Force.PULL || (server > local && !changed && server > 0) -> result = pull(ctx)?.let { Result.Pulled(it) } ?: Result.Same
+            // И на телефоне, и на сайте есть изменения: сливаем по записям (нужна точка отсчёта — прошлая синхронизация)
+            server > local && changed && force != Force.PUSH && base != null -> {
+                val mine = WorkStore.json.encodeToJsonElement(Workspace.serializer(), w)
+                for (attempt in 1..3) {
+                    val remote = pullRaw(ctx) ?: break
+                    val merged = JsonMerge.merge(base, mine, remote.second) ?: remote.second
+                    val mw = WorkStore.json.decodeFromJsonElement(Workspace.serializer(), merged)
+                    val v = runCatching { push(ctx, mw, extras(), remote.first) }
+                    if (v.isSuccess) { result = Result.Pulled(mw); break }
+                    val e = v.exceptionOrNull()
+                    if (e !is ApiError || e.code != 409 || attempt == 3) throw e!!
+                }
+            }
+            server > local && changed && force != Force.PUSH ->
+                // первый вход на этом телефоне, а на сервере уже есть данные — спросить, что оставить
+                result = Result.Conflict((me["data"] as JsonObject).str("device").orEmpty(), (me["data"] as JsonObject).long("updated") ?: 0)
+            changed || force == Force.PUSH -> {
+                val v = runCatching { push(ctx, w, extras(), if (force == Force.PUSH) server else local, force == Force.PUSH) }
+                val e = v.exceptionOrNull()
+                // На сервере успели поменять — в следующий раз сольём
+                if (e is ApiError && e.code == 409) return sync(ctx, w, extras, force)
+                if (e != null) throw e
+                result = Result.Pushed(v.getOrThrow())
+            }
         }
         sp(ctx).edit().putLong("last", System.currentTimeMillis()).apply()
         setError(ctx, null)
-        return r
+        // Фото и файлы — после данных
+        runCatching { CloudFiles.sync(ctx) }.onFailure { setError(ctx, it.message) }
+        return result
+    }
+
+    fun used(ctx: Context) = sp(ctx).getLong("used", 0)
+    /** -1 — без лимита. */
+    fun quota(ctx: Context) = sp(ctx).getLong("quota", -1)
+
+    /** Точка отсчёта для слияния — данные на момент прошлой синхронизации. Не уходит в резервные копии. */
+    private fun baseFile(ctx: Context) = java.io.File(ctx.filesDir, "cloud_base.json")
+    private fun loadBase(ctx: Context): JsonElement? = runCatching { json.parseToJsonElement(baseFile(ctx).readText()) }.getOrNull()
+    private fun saveBase(ctx: Context, w: Workspace) = runCatching {
+        baseFile(ctx).writeText(WorkStore.json.encodeToString(Workspace.serializer(), w))
     }
 
     enum class Force { NONE, PUSH, PULL }
 
-    private fun push(ctx: Context, w: Workspace, extras: JsonObject, base: Int): Int {
+    private fun push(ctx: Context, w: Workspace, extras: JsonObject, base: Int, force: Boolean = false): Int {
         val ws = WorkStore.json.encodeToString(Workspace.serializer(), w)
         val data = buildString {
             append("{\"workspace\":").append(ws)
             extras.forEach { (k, v) -> append(",\"").append(k).append("\":").append(v.toString()) }
             append('}')
         }
-        val body = "{\"base\":$base,\"force\":true,\"device\":" + JsonPrimitive(device) + ",\"data\":" + data + "}"
+        val body = "{\"base\":$base,\"force\":$force,\"device\":" + JsonPrimitive(device) + ",\"data\":" + data + "}"
         val o = request(ctx, "push", body, gzip = true)
+        if (o["conflict"] != null) throw ApiError(409, "На сервере есть новые изменения")
         val v = o.int("version") ?: base
         sp(ctx).edit().putInt("version", v).putBoolean("dirty", false).apply()
+        saveBase(ctx, w)
         return v
+    }
+
+    /** Версия и данные с сервера без применения. */
+    private fun pullRaw(ctx: Context): Pair<Int, JsonElement>? {
+        val o = request(ctx, "pull")
+        val data = o["data"] as? JsonObject ?: return null
+        return (o.int("version") ?: 0) to (data["workspace"] ?: return null)
     }
 
     private fun pull(ctx: Context): Workspace? {
@@ -178,6 +223,7 @@ object Cloud {
             runCatching { Parcels.save(ctx, WorkStore.json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(Parcel.serializer()), arr)) }
         }
         sp(ctx).edit().putInt("version", v).putBoolean("dirty", false).apply()
+        saveBase(ctx, w)
         return w
     }
 

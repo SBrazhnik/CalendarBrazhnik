@@ -73,6 +73,17 @@ fun CloudAccount(vm: MainViewModel) {
         )
         error?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         val cloud = remember(ver) { Cloud.isCloud(ctx) }
+        if (cloud) {
+            // Сколько занято на сервере: данные + фото и файлы
+            val used = remember(ver) { Cloud.used(ctx) }; val quota = remember(ver) { Cloud.quota(ctx) }
+            fun mb(b: Long) = if (b < 10L * 1048576) "%.1f".format(b / 1048576.0) else (b / 1048576).toString()
+            Text("В облаке: ${mb(used)} МБ" + if (quota >= 0) " из ${mb(quota)} МБ" else " · без лимита",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (quota > 0) androidx.compose.material3.LinearProgressIndicator(
+                progress = { (used.toFloat() / quota).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                color = if (used > quota * 0.9) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+        }
         if (cloud) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Автоматически")

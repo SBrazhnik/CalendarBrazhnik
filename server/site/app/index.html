@@ -104,6 +104,34 @@
   svg.i.emo{width:1.15em;height:1.15em;margin:0 2px 0 0;vertical-align:-.2em;color:inherit}
   svg.i.sm{width:16px;height:16px;margin-right:6px;vertical-align:-3px;color:var(--primary)}
   .nav svg.i{width:22px;height:22px;color:var(--muted)}.nav.on svg.i{color:var(--ink2)}
+  .click{cursor:pointer}.click:hover{box-shadow:inset 0 0 0 1px var(--line)}
+  .sech{display:flex;align-items:center;gap:10px;margin:4px 0 10px}.sech h3{margin:0;flex:1}
+  .row .chip.qk{padding:6px 10px;font-size:13px;white-space:nowrap}
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:6vh 12px;overflow:auto}
+  .dlg{background:var(--bg);border-radius:20px;width:100%;max-width:520px;box-shadow:0 20px 60px rgba(0,0,0,.3)}.dlg.wide{max-width:760px}
+  .dh{display:flex;align-items:center;padding:14px 12px 4px 20px}.dh h3{flex:1;margin:0}
+  .db{padding:8px 20px 20px}
+  .frm{display:flex;flex-direction:column;gap:10px}
+  .fl{display:flex;flex-direction:column;gap:4px}.fl>span{font-size:12px;color:var(--muted)}
+  .fl.chk{flex-direction:row;align-items:center;gap:8px}.fl.chk input{width:auto}.fl.chk span{font-size:14px;color:var(--ink)}
+  .frow{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}.frow .fl:first-child{flex:1;min-width:180px}
+  .fa{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+  .btn.danger{color:var(--red)}
+  .items{display:flex;flex-direction:column;gap:6px}.it{display:flex;gap:8px;align-items:center}.it input[type=checkbox]{width:auto}.it .tx{flex:1;padding:8px 10px}
+  .ibtn.sm{width:30px;height:30px}.ibtn.sm svg.i{width:16px;height:16px}
+  .atts{display:flex;gap:8px;flex-wrap:wrap}.att{position:relative;background:var(--card);border-radius:12px;padding:4px;display:flex;align-items:center;gap:4px}
+  .att img{max-width:160px;max-height:160px;border-radius:9px;display:block}.att audio{max-width:240px}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--chip);color:var(--onchip);padding:12px 18px;border-radius:12px;z-index:60;transition:transform .25s;max-width:90vw;font-size:14px}
+  #toast.show{transform:translateX(-50%)}
+  .board{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:8px}
+  .col{background:var(--card2);border-radius:16px;padding:10px;min-height:120px;display:flex;flex-direction:column;gap:8px}.col.over{box-shadow:inset 0 0 0 2px var(--primary)}
+  .col .ch{font-weight:600;color:var(--ink2);padding:4px 6px}
+  .tcard{background:var(--card);border-radius:12px;padding:10px 12px;cursor:grab}.tcard:hover{box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  .tcard .tk{font-size:11px;color:var(--muted)}.tcard .tt2{font-weight:600;color:var(--ink2);margin:2px 0;overflow-wrap:anywhere}.tcard .tm{font-size:12px;color:var(--muted)}
+  .ngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .ncard{background:var(--card);border-radius:16px;padding:14px 16px;cursor:pointer;overflow:hidden;max-height:340px}.ncard h3{font-size:15px;margin-bottom:6px}
+  .ncard .note{font-size:13px;max-height:150px;overflow:hidden}.ncard img{width:100%;max-height:120px;object-fit:cover;border-radius:10px;margin-top:8px}
+  .ava img{width:100%;height:100%;border-radius:50%;object-fit:cover}
   @media (max-width:900px){
     .app{grid-template-columns:1fr}
     .drawer{position:fixed;left:0;top:0;bottom:0;width:300px;max-width:86vw;z-index:20;transform:translateX(-105%);transition:transform .22s;border-right:0;box-shadow:0 0 40px rgba(0,0,0,.25)}
@@ -122,6 +150,8 @@
     .bottom button.on{color:var(--ink2)}.bottom button.on span.ic{background:var(--pcont)}
     .bottom button span.tx{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .tile .v b{font-size:28px}.tile.S .v b{font-size:22px}
+    .board{grid-template-columns:repeat(4,minmax(240px,82vw))}
+    .ov{padding:0}.dlg{border-radius:0;min-height:100vh}
     .month .d{min-height:54px}.month .ev{display:none}.month .d.has .n::after{content:" •";color:var(--primary)}
   }
 </style>
@@ -216,6 +246,8 @@ async function load() {
     const me = await call('me'); USER = me.user; META = me.data;
     const p = await call('pull'); D = p.data || {}; META = {version: p.version, updated: p.updated, device: p.device};
     const h = location.hash.slice(1); if (h) view = h;
+    if (typeof snapBase === 'function') snapBase();
+    if (typeof loadFiles === 'function') await loadFiles();
     render();
   } catch (e) { if (token) authView('login', e.message); }
 }
@@ -325,6 +357,7 @@ function render() {
   $('#rl').onclick = () => load();
   if (!D || !D.workspace) { if (!SERVICE.includes(view)) { $('#body').innerHTML = USER && USER.storage !== 'cloud' ? `<div class="card"><h3>Данные хранятся только на телефоне</h3><p>Вы выбрали хранение только на телефоне — на сервер они не отправляются, поэтому здесь их не видно. Чтобы смотреть их с компьютера, включите «На телефоне и на сервере» в разделе «Аккаунт» или в приложении (Настройки → «Аккаунт и синхронизация»).</p></div>` : `<div class="card"><h3>Данных пока нет</h3><p>Откройте приложение на телефоне → Настройки → «Аккаунт и синхронизация» и нажмите «Синхронизировать». После этого здесь появятся календарь, финансы, задачи и остальное.</p></div>`; return; } }
   (R[view] || R.home)($('#body'));
+  if (typeof avatarFill === 'function') avatarFill();
 }
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v && v !== view && D) { view = v; render(); } });
 
@@ -406,10 +439,18 @@ const R = {
     el.innerHTML = `<div class="card" style="margin-bottom:16px"><b>Роли</b>
       <div class="muted" style="margin-top:6px">Администратор — видит всё служебное и назначает доступы. Статистика — видит только установки и скачивания. Пользователь — только свои данные.
       Чужие данные (календарь, финансы, заметки) не видит никто, включая администратора.</div></div>
+      <div class="card" style="margin-bottom:16px"><b>Лимит хранения в облаке</b><div class="muted" style="margin:6px 0 10px">Для тех, кто выбрал «На телефоне и на сервере»: данные + фото и файлы. У администратора лимита нет. Пустое поле у пользователя — лимит по умолчанию.</div>
+        <label class="muted">По умолчанию: <input id="dq" type="number" min="1" value="${j.default_quota_mb}" style="width:100px;padding:8px"> МБ</label></div>
       <div class="list">${j.users.map(u => row(esc(u.name || 'Без имени') + (u.id === j.me ? ' (вы)' : ''),
         esc(u.email) + ' · с ' + dt(u.created).split(',')[0] + ' · заходил ' + dt(u.seen) + ' · ' + (u.storage === 'cloud' ? 'данные в облаке, ' + kb(u.size) : 'данные только на телефоне') + (u.thanks ? ' · благодарностей: ' + u.thanks : ''),
+        (u.storage === 'cloud' ? `<span class="muted" style="white-space:nowrap">${(u.used / 1048576).toLocaleString('ru-RU', {maximumFractionDigits: 1})} МБ из </span>` +
+          (u.role === 'admin' ? '<span class="muted">∞</span>' : `<input data-q="${u.id}" type="number" min="0" value="${u.quota_mb ?? ''}" placeholder="${j.default_quota_mb}" title="Лимит, МБ (пусто — по умолчанию)" style="width:90px;padding:8px"><span class="muted">МБ</span>`) : '') +
         `<select data-id="${u.id}" style="width:auto">${Object.entries(j.roles).map(([k, t]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${t}</option>`).join('')}</select>`)).join('')}</div>
       <div class="err" id="aerr" style="margin-top:10px"></div>`;
+    el.querySelectorAll('input[data-q]').forEach(q => q.onchange = async () => {
+      try { await call('quota', {id: +q.dataset.q, mb: q.value === '' ? null : +q.value}); $('#aerr').style.color = 'inherit'; $('#aerr').textContent = 'Лимит сохранён'; } catch (e) { $('#aerr').textContent = e.message; }
+    });
+    $('#dq').onchange = async e => { try { await call('quota', {default: +e.target.value}); R.access(el); } catch (er) { $('#aerr').textContent = er.message; } };
     el.querySelectorAll('select[data-id]').forEach(s => s.onchange = async () => {
       $('#aerr').textContent = '';
       try { await call('role', {id: +s.dataset.id, role: s.value}); if (+s.dataset.id === USER.id) return load(); R.access(el); }
@@ -775,5 +816,6 @@ function spark(vals) {
 
 token ? load() : authView();
 </script>
+<script src="edit.js?v=1"></script>
 </body>
 </html>
