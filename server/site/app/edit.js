@@ -227,6 +227,8 @@ const E = {
   pet: [['VACCINE', 'Прививка'], ['PARASITES', 'От паразитов'], ['VET', 'Ветеринар'], ['GROOMING', 'Груминг'], ['WEIGHT', 'Взвешивание'], ['MEDS', 'Лекарства'], ['OTHER', 'Другое']],
   wish: [['WANTED', 'Хочу'], ['RESERVED', 'Забронировано'], ['BOUGHT', 'Куплено'], ['RECEIVED', 'Подарили']],
   habit: [['DO', 'Делать'], ['QUIT', 'Отказаться']],
+  mkind: [['FILM', 'Фильм'], ['SERIES', 'Сериал'], ['CARTOON', 'Мультфильм'], ['ANIME', 'Аниме'], ['SHOW', 'Шоу']],
+  mstat: [['WANT', 'Хочу посмотреть'], ['WATCHING', 'Смотрю'], ['WATCHED', 'Просмотрено'], ['DROPPED', 'Брошено']],
   msgr: [['tg', 'Telegram'], ['wa', 'WhatsApp'], ['max', 'MAX'], ['sms', 'SMS']],
 };
 const T = (list, v) => ((list.find(x => x[0] === v) || [])[1]) || v || '';
@@ -324,6 +326,11 @@ const SCHEMA = {
     make: () => ({id: uid(), projectId: sub.tp && sub.tp !== 'all' ? sub.tp : (L('projects').find(p => !p.archived) || {}).id || '', number: 0, title: '', description: '', type: 'TASK', status: 'TODO', priority: 'MEDIUM', assigneeId: 'me', reporterId: 'me', labels: [], worklogs: [], comments: []}),
     check: o => !o.projectId ? 'Сначала создайте проект' : need(o, [['title', 'Что сделать?']]),
     onSave: (w, it, isNew) => { if (!isNew || it.number) return; const p = (w.projects || []).find(x => x.id === it.projectId); if (!p) return; const mx = Math.max(0, ...(w.issues || []).filter(x => x.projectId === p.id && x !== it).map(x => x.number || 0)); it.number = Math.max(p.nextNumber || 1, mx + 1); p.nextNumber = it.number + 1; }},
+  movies: {title: 'Фильм или сериал', label: o => o.title, fields: [['title', 'Название', 't'], ['original', 'Оригинальное название', 't'], ['year', 'Год', 'n', {nullable: true}], ['kind', 'Что это', 's', E.mkind], ['status', 'Статус', 's', E.mstat],
+      ['myRating', 'Моя оценка (1–10)', 'n'], ['kpRating', 'Оценка Кинопоиска', 'f', {nullable: true}], ['imdbRating', 'Оценка IMDb', 'f', {nullable: true}], ['genres', 'Жанры', 'tags'], ['description', 'Описание', 'a'], ['note', 'Мой отзыв', 'a'],
+      ['where', 'Где смотреть', 't'], ['advisedBy', 'Кто посоветовал', 't'], ['favorite', 'В избранном', 'b']],
+    make: () => ({id: uid(), title: '', original: '', kind: 'FILM', status: 'WANT', genres: [], countries: [], description: '', poster: '', myRating: 0, note: '', where: '', advisedBy: '', favorite: false, seasons: [], watchedDates: [], tags: [], added: Date.now(), updated: Date.now()}),
+    check: o => need(o, [['title', 'Введите название']]), fix: (o, old) => { o.updated = Date.now(); o.myRating = Math.max(0, Math.min(10, o.myRating || 0)); if (o.status === 'WATCHED' && old.status !== 'WATCHED') o.watchedDates = (old.watchedDates || []).concat([today]); }},
   people: {title: 'Участник', label: o => o.name, fields: [['name', 'Имя', 't'], ['phone', 'Телефон', 't'], ['note', 'Заметка', 't']],
     make: () => ({id: uid(), name: '', color: argbInt(PAL[(L('people').length + 2) % PAL.length]), note: '', phone: ''}), check: o => need(o, [['name', 'Введите имя']])},
   noteFolders: {title: 'Папка', label: o => o.name, fields: [['name', 'Название', 't']], make: () => ({id: uid(), name: '', order: L('noteFolders').length}), check: o => need(o, [['name', 'Введите название']]),
@@ -603,6 +610,19 @@ Object.assign(R, {
       sub: c => esc([c.room, 'каждые ' + (c.everyDays || 7) + ' дн.', c.lastDone ? 'было ' + fmtDate(c.lastDone) : ''].filter(Boolean).join(' · ')),
       right: c => { const l = c.lastDone ? (c.everyDays || 7) - days(c.lastDone, today) : 0; return l <= 0 ? '<span class="minus" style="font-size:13px">пора</span>' : `<span class="muted">через ${l} дн.</span>`; },
       quick: [{label: 'Сделано', run: c => patch('chores', c, t => t.lastDone = today, 'Отмечено')}]}]);
+  },
+  movies(el) {
+    const st = sub.ms || 'WATCHING'; const mv = L('movies');
+    const ep = m => (m.seasons || []).reduce((a, s) => a + Math.min(s.watched || 0, s.episodes), 0), tot = m => (m.seasons || []).reduce((a, s) => a + s.episodes, 0);
+    const nxt = m => { const s = (m.seasons || []).slice().sort((a, b) => a.number - b.number).find(x => (x.watched || 0) < x.episodes); return s ? 'S' + s.number + ' E' + ((s.watched || 0) + 1) : null; };
+    editList(el, [{key: 'movies', title: T(E.mstat, st), add: 'Фильм', filter: m => m.status === st, sort: (a, b) => (b.updated || 0) - (a.updated || 0),
+      left: m => m.poster ? `<img src="${esc(m.poster)}" alt="" referrerpolicy="no-referrer" style="width:46px;height:69px;object-fit:cover;border-radius:8px;flex:none">` : '',
+      label: m => (m.favorite ? '★ ' : '') + esc(m.title), sub: m => esc([m.year, T(E.mkind, m.kind), (m.genres || []).slice(0, 2).join(', '), m.kpRating ? 'КП ' + m.kpRating.toFixed(1) : '', m.imdbRating ? 'IMDb ' + m.imdbRating.toFixed(1) : '', m.myRating ? 'моя ' + m.myRating : ''].filter(Boolean).join(' · ')) +
+        (tot(m) ? `<div class="bar"><i style="width:${ep(m) / tot(m) * 100}%"></i></div>${nxt(m) ? 'дальше ' + nxt(m) + ' · ' : ''}осталось ${tot(m) - ep(m)} из ${tot(m)} серий` : ''),
+      quick: [{label: '+1 серия', show: m => !!nxt(m) && m.status !== 'DROPPED', run: m => patch('movies', m, t => { const s = t.seasons.slice().sort((a, b) => a.number - b.number).find(x => (x.watched || 0) < x.episodes); s.watched = (s.watched || 0) + 1; t.status = t.seasons.every(x => (x.watched || 0) >= x.episodes) ? 'WATCHED' : 'WATCHING'; if (t.status === 'WATCHED') t.watchedDates = (t.watchedDates || []).concat([today]); t.updated = Date.now(); }, 'Серия отмечена')},
+        {label: 'Посмотрел', show: m => !tot(m) && m.status !== 'WATCHED', run: m => patch('movies', m, t => { t.status = 'WATCHED'; t.watchedDates = (t.watchedDates || []).concat([today]); t.updated = Date.now(); }, 'Отмечено')}]}],
+      chips('ms', E.mstat.map(([k, t]) => [k, t + ' ' + mv.filter(m => m.status === k).length]), st) + '<p class="muted" style="margin-top:0">Поиск по названию с постером и оценками Кинопоиска и IMDb — в приложении. Здесь можно добавлять вручную, менять статус, оценки и отмечать серии.</p>');
+    bindChips(el, () => R.movies(el));
   },
   plants(el) {
     editList(el, [{key: 'plants', add: 'Растение', label: p => esc((p.emoji || '') + ' ' + p.name), sub: p => esc([p.place, 'полив каждые ' + (p.waterDays || 7) + ' дн.', p.lastWater ? 'полит ' + fmtDate(p.lastWater) : ''].filter(Boolean).join(' · ')),

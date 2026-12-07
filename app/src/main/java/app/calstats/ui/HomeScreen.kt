@@ -145,6 +145,7 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Tab.PEOPLE -> FriendsTab(vm, snackbar)
                         Tab.PARCELS -> ParcelsTab(vm, snackbar)
                         Tab.DEV -> DevTab(vm, snackbar)
+                        Tab.MOVIES -> MoviesTab(vm, snackbar)
                     }
                 }
                 vm.update?.let { UpdateBar(vm, it, Modifier.align(Alignment.BottomCenter)) }

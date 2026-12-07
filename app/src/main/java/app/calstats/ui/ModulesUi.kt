@@ -95,6 +95,7 @@ fun moduleColor(t: Tab): Color = when (t) {
     Tab.PEOPLE -> Color(0xFFC0606E)
     Tab.PARCELS -> Color(0xFF8A6A3F)
     Tab.DEV -> Color(0xFF5A6B7A)
+    Tab.MOVIES -> Color(0xFF9A4F6A)
 }
 
 /** Значки модулей — единый линейный стиль (одна толщина линии, скругления). */
@@ -131,6 +132,7 @@ fun ModuleIcon(t: Tab, selected: Boolean = false, size: Dp = 24.dp, tint: Color?
         Tab.PEOPLE -> R.drawable.ic_m_people
         Tab.PARCELS -> R.drawable.ic_m_parcels
         Tab.DEV -> R.drawable.ic_m_dev
+        Tab.MOVIES -> R.drawable.ic_m_movies
     }
     Icon(painterResource(res), null, Modifier.size(size), tint = c)
 }

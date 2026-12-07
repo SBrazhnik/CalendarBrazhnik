@@ -389,7 +389,7 @@ private fun LargeCard(vm: MainViewModel, t: Tab) {
         Tab.WISHES -> WishesSummary(vm)
         Tab.NOTES -> NotesSummary(vm)
         Tab.ACCOUNTS, Tab.GUIDE, Tab.SHOPPING, Tab.CARDS, Tab.GOALS, Tab.JOURNAL, Tab.CAR, Tab.HOME_UTIL, Tab.PETS,
-        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV -> MediumTile(vm, t, Modifier.fillMaxWidth())
+        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES -> MediumTile(vm, t, Modifier.fillMaxWidth())
         Tab.HOME -> {}
     }
 }
@@ -588,6 +588,13 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
                 bd?.let { (f, d) -> val n = java.time.temporal.ChronoUnit.DAYS.between(today, d); "🎂 ${f.name}" + if (n == 0L) " — сегодня" else " через $n дн." }
                     ?: if (w.friends.isEmpty()) "добавьте близких" else due.firstOrNull()?.name ?: "со всеми на связи ✓",
                 alert = due.isNotEmpty())
+        }
+        Tab.MOVIES -> {
+            val watching = w.movies.filter { it.status == app.calstats.work.MovieStatus.WATCHING }
+            val want = w.movies.count { it.status == app.calstats.work.MovieStatus.WANT }
+            val nx = watching.firstOrNull { it.next != null }
+            if (watching.isNotEmpty()) TileInfo("${watching.size}", "смотрю", nx?.let { "${it.title}: дальше ${it.next}" } ?: watching.first().title)
+            else TileInfo("$want", "хочу посмотреть", if (want == 0) "добавьте фильмы и сериалы" else w.movies.filter { it.status == app.calstats.work.MovieStatus.WANT }.maxByOrNull { it.kpRating ?: 0.0 }?.title ?: "")
         }
         Tab.DEV -> {
             val ctx = androidx.compose.ui.platform.LocalContext.current
