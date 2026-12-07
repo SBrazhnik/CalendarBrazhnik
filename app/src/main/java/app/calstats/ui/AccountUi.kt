@@ -362,7 +362,7 @@ fun AccountExtras(vm: MainViewModel) {
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { runCatching { Cloud.setStorage(ctx, target) } }
                         busy = false
-                        if (r.isSuccess) { mode = target; vm.cloudVer++; if (target == "cloud") vm.cloudSync() ; vm.message = if (target == "cloud") "Данные будут храниться и на сервере" else "Данные хранятся только на телефоне" }
+                        if (r.isSuccess) { mode = target; vm.cloudChanged(); if (target == "cloud") vm.cloudSync() ; vm.message = if (target == "cloud") "Данные будут храниться и на сервере" else "Данные хранятся только на телефоне" }
                         else vm.message = r.exceptionOrNull()?.message ?: "Нет связи с сервером"
                     }
                 }) { Text("Да") }
