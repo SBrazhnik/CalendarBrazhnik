@@ -184,9 +184,10 @@ object Cloud {
     fun fail(ctx: Context, e: Throwable) = setError(ctx, e.message ?: e.javaClass.simpleName)
 
     /** Дополнительно для веб-кабинета: события календаря, названия направлений, посылки, дни рождения. */
-    fun extras(ctx: Context, events: List<EventInstance>, calendars: List<CalendarInfo>, dirName: (Int) -> String?, birthdays: List<Birthday>): JsonObject {
+    fun extras(ctx: Context, events: List<EventInstance>, calendars: List<CalendarInfo>, dirName: (Int) -> String?, birthdays: List<Birthday>, ui: JsonObject? = null): JsonObject {
         val cal = calendars.associateBy { it.id }
         return buildJsonObject {
+            ui?.let { put("ui", it) }
             put("app", buildJsonObject { put("build", runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode }.getOrDefault(0L)); put("at", System.currentTimeMillis()) })
             put("events", buildJsonArray {
                 events.forEach { e ->

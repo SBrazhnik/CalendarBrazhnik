@@ -6,48 +6,124 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="../img/icon-192.png">
 <link rel="stylesheet" href="../style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
 <style>
-  body{min-height:100vh}
+  /* Цвета — те же, что в приложении: «Светлая», «Тёмная», «Лес» */
+  html[data-scheme=light]{--bg:#F7F6F2;--card:#FFFFFF;--card2:#F0EEE8;--ink:#3A3F47;--ink2:#22262C;--muted:#7A808B;--line:#E7E4DC;--primary:#2F5D45;--onprimary:#fff;--pcont:#E4EFE7;--chip:#3A3F47;--onchip:#fff;--accent:#C9853F;--red:#C93D3D;--green:#2F5D45;--green2:#2F5D45;--cream:#F0EEE8;--orange:#C9853F;color-scheme:light}
+  html[data-scheme=dark]{--bg:#121721;--card:#1D222A;--card2:#262C36;--ink:#E2E4E8;--ink2:#F1F2F5;--muted:#9EA3AB;--line:#2A2F37;--primary:#C9B8FF;--onprimary:#121721;--pcont:#3F3561;--chip:#F1F2F5;--onchip:#121721;--accent:#C9B8FF;--red:#FF8080;--green:#C9B8FF;--green2:#C9B8FF;--cream:#262C36;--orange:#C9B8FF;color-scheme:dark}
+  html[data-scheme=forest]{--bg:#0C1913;--card:#172A20;--card2:#1F3528;--ink:#E2DCCC;--ink2:#EDE6D6;--muted:#A9B3A4;--line:#243A2D;--primary:#D4A960;--onprimary:#1B140A;--pcont:#2A4434;--chip:#EDE6D6;--onchip:#0C1913;--accent:#E0954F;--red:#FF8A80;--green:#D4A960;--green2:#D4A960;--cream:#1F3528;--orange:#E0954F;color-scheme:dark}
+  body{min-height:100vh;margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:15px}
+  h1,h2,h3,.disp,.big{font-family:Manrope,Inter,sans-serif;color:var(--ink2)}
+  h3{font-size:17px;margin:0 0 10px}
+  a{color:var(--primary)}
   .auth{max-width:400px;margin:8vh auto;padding:0 20px}
   .auth .card{display:flex;flex-direction:column;gap:12px}
-  input,select{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+  .card{background:var(--card);border-radius:16px;padding:16px 18px;border:0}
+  input,select{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);width:100%;box-sizing:border-box}
+  .btn{background:var(--primary);color:var(--onprimary);border:0;border-radius:999px;padding:11px 20px;font:600 15px Inter,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+  .btn.ghost{background:transparent;color:var(--primary);box-shadow:inset 0 0 0 1px var(--line)}
   .err{color:var(--red);font-size:14px;min-height:1em}
   .muted{color:var(--muted);font-size:14px}
-  .layout{display:grid;grid-template-columns:220px 1fr;gap:24px;max-width:1240px;margin:0 auto;padding:0 20px 60px}
-  aside{position:sticky;top:0;align-self:start;padding-top:18px;max-height:100vh;overflow:auto}
-  aside .brand{display:flex;gap:10px;align-items:center;margin-bottom:16px}aside .brand img{width:34px}
-  aside button.nav{display:flex;width:100%;gap:10px;align-items:center;padding:9px 12px;border:0;background:none;color:var(--ink);font:inherit;border-radius:12px;cursor:pointer;text-align:left}
-  aside button.nav.on{background:var(--card);font-weight:600;box-shadow:0 0 0 1px var(--line)}
-  main{padding-top:18px;min-width:0}
-  .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}.head h2{margin:0}.head .muted{margin-left:auto}
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-  .card .big{font-family:Manrope,sans-serif;font-size:28px;font-weight:700}
+  /* Каркас как в приложении: боковое меню, верхняя панель, на телефоне — нижняя панель */
+  .app{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:100vh}
+  .drawer{position:sticky;top:0;height:100vh;overflow:auto;background:var(--bg);padding:14px 12px 24px;box-sizing:border-box;border-right:1px solid var(--line)}
+  .prof{display:flex;gap:12px;align-items:center;padding:8px 12px 14px;cursor:pointer}
+  .prof b{display:block;color:var(--ink2)}.prof .muted{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+  .ava{width:40px;height:40px;border-radius:20px;background:var(--primary);color:var(--onprimary);display:grid;place-items:center;font:700 17px Manrope,sans-serif;flex:none}
+  .ava.sm{width:34px;height:34px;font-size:15px;cursor:pointer}
+  .lbl{font-size:11px;letter-spacing:.08em;color:var(--muted);padding:14px 14px 6px}
+  .nav{display:flex;width:100%;gap:14px;align-items:center;padding:0 14px;height:48px;border:0;background:none;color:var(--ink);font:500 15px Inter,sans-serif;border-radius:24px;cursor:pointer;text-align:left}
+  .nav:hover{background:var(--card2)}
+  .nav.on{background:var(--pcont);font-weight:600;color:var(--ink2)}
+  .nav .cnt{margin-left:auto}
+  .sep{height:1px;background:var(--line);margin:10px 14px}
+  .themes{display:flex;gap:4px;padding:10px 12px 0;flex-wrap:wrap}
+  .themes button{flex:1;min-width:60px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 4px;font:500 12px Inter,sans-serif;cursor:pointer}
+  .themes button.on{background:var(--chip);color:var(--onchip);border-color:var(--chip)}
+  main{min-width:0}
+  .appbar{position:sticky;top:0;z-index:4;background:var(--bg);display:flex;align-items:center;gap:8px;padding:10px 20px;height:44px}
+  .appbar .ttl{font:600 20px Manrope,sans-serif;color:var(--ink2)}
+  .appbar .upd{margin-left:auto;font-size:12px;color:var(--muted);text-align:right}
+  .ibtn{border:0;background:none;color:var(--ink);width:40px;height:40px;border-radius:20px;display:grid;place-items:center;cursor:pointer}.ibtn:hover{background:var(--card2)}
+  .ibtn svg.i{width:22px;height:22px}
+  .menu-btn{display:none}
+  .page{max-width:980px;padding:4px 20px 110px;box-sizing:border-box}
+  .disp{font-size:38px;font-weight:700;line-height:1.1;margin:6px 0 2px;letter-spacing:-.01em}
+  .subt{color:var(--muted);font-size:16px;margin-bottom:16px}
+  .bottom{display:none}
+  .scrim{display:none}
+  /* Плитки Главной: ряд из 6 долей — маленькая 2, средняя 3, большая 6 */
+  .tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+  .tile{background:var(--card);border-radius:16px;padding:16px;cursor:pointer;display:flex;flex-direction:column;min-width:0;min-height:118px;box-sizing:border-box;transition:transform .1s}
+  .tile:hover{transform:translateY(-1px)}
+  .tile.S{grid-column:span 2;padding:14px}.tile.M{grid-column:span 3;padding:18px}.tile.L{grid-column:span 6;padding:20px}
+  .tile .tt{display:flex;gap:8px;align-items:center;font-weight:600;font-size:14px;color:var(--ink2);min-width:0}
+  .tile.S .tt{font-size:12px;font-weight:500;gap:6px}
+  .tile .tt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tile .tt svg.i{width:18px;height:18px}.tile.S .tt svg.i{width:16px;height:16px}
+  .tile .v{display:flex;align-items:baseline;gap:6px;margin-top:auto;padding-top:12px;min-width:0}
+  .tile .v b{font:700 34px/1.05 Manrope,sans-serif;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile.S .v b{font-size:26px}
+  .tile .v b.alert{color:var(--red)}
+  .tile .v{flex-wrap:wrap}.tile .v b.long{font-size:26px}.tile.S .v b.long{font-size:19px}
+  .tile .u{font-size:12px;color:var(--muted);white-space:nowrap}
+  .tile.S .v{flex-direction:column;align-items:flex-start;gap:0}
+  .tile .cap{font-size:13px;color:var(--muted);margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .tile .pb{height:5px;border-radius:3px;margin-top:10px;overflow:hidden}.tile .pb i{display:block;height:100%;border-radius:3px}
+  .tile .lst{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+  .tile .lst div{display:flex;gap:10px;font-size:14px;color:var(--ink);min-width:0}.tile .lst div span:first-child{color:var(--muted);min-width:46px}
+  .tile .lst div span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .myday{background:var(--card);border-radius:16px;padding:18px 20px;margin-bottom:12px}
+  .myday .row{background:transparent;padding:6px 0;border:0}
+  /* Списки и карточки модулей */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+  .card .big{font-size:28px;font-weight:700}
   .list{display:flex;flex-direction:column;gap:8px}
-  textarea{font:inherit;width:100%;min-height:90px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-sizing:border-box;resize:vertical}
+  textarea{font:inherit;width:100%;min-height:90px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2);color:var(--ink);box-sizing:border-box;resize:vertical}
   .chat{display:flex;flex-direction:column;gap:8px;max-width:720px}
-  .msg{max-width:78%;padding:10px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
-  .msg.me{align-self:flex-end;background:var(--green2);color:#fff;border-color:var(--green2)}
+  .msg{max-width:78%;padding:10px 14px;border-radius:16px;background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere}
+  .msg.me{align-self:flex-end;background:var(--primary);color:var(--onprimary)}
   .msg small{display:block;opacity:.7;font-size:11px;margin-top:4px}
-  .badge{background:var(--orange,#E07A2E);color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700}
-  .opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+  .badge{background:var(--accent);color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700}
+  .opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:var(--card)}
   .opt input{width:auto;margin-top:3px}
-  .row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center}
-  .row .grow{flex:1;min-width:0}.row .t{font-weight:600;overflow-wrap:anywhere}.row .s{color:var(--muted);font-size:13px}
-  .amt{font-weight:600;white-space:nowrap}.plus{color:#2F8A4E}.minus{color:var(--red)}
+  .row{background:var(--card);border-radius:14px;padding:12px 16px;display:flex;gap:12px;align-items:center}
+  .row .grow{flex:1;min-width:0}.row .t{font-weight:600;overflow-wrap:anywhere;color:var(--ink2)}.row .s{color:var(--muted);font-size:13px;margin-top:2px}
+  .amt{font-weight:600;white-space:nowrap;font-family:Manrope,sans-serif}.plus{color:#3F9A5E}.minus{color:var(--red)}
   .dot{width:10px;height:10px;border-radius:5px;flex:none}
-  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.chip{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font:inherit;color:var(--ink);font-size:14px}.chip.on{background:var(--green);color:#fff;border-color:var(--green)}
-  .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.bar>i{display:block;height:100%;background:var(--green2)}
-  .month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.month .d{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:78px;padding:6px;font-size:12px;cursor:pointer;overflow:hidden}
-  .month .d.o{opacity:.45}.month .d.t{box-shadow:0 0 0 2px var(--green2)}.month .d.sel{background:var(--cream)}.month .d .n{font-weight:700;font-size:13px}.month .ev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid;padding-left:4px;margin-top:2px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font:500 14px Inter,sans-serif;color:var(--ink)}
+  .chip.on{background:var(--chip);color:var(--onchip);border-color:var(--chip)}
+  .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}.bar>i{display:block;height:100%;background:var(--primary)}
+  .month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.month .d{background:var(--card);border-radius:10px;min-height:78px;padding:6px;font-size:12px;cursor:pointer;overflow:hidden}
+  .month .d.o{opacity:.45}.month .d.t{box-shadow:inset 0 0 0 2px var(--primary)}.month .d.sel{background:var(--pcont)}.month .d .n{font-weight:700;font-size:13px}.month .ev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid;padding-left:4px;margin-top:2px}
   .wd{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:12px;color:var(--muted);text-align:center;margin-bottom:4px}
   .note{white-space:pre-wrap;overflow-wrap:anywhere}
-  .menu-btn{display:none}
   svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}
-  svg.i.big{width:26px;height:26px;margin-right:8px;vertical-align:-4px;color:var(--green2)}
+  svg.i.big{width:26px;height:26px;margin-right:8px;vertical-align:-4px}
   svg.i.emo{width:1.15em;height:1.15em;margin:0 2px 0 0;vertical-align:-.2em;color:inherit}
-  svg.i.sm{width:16px;height:16px;margin-right:6px;vertical-align:-3px;color:var(--green2)}
-  aside button.nav svg.i{color:var(--muted)}aside button.nav.on svg.i{color:var(--ink)}
-  @media (max-width:820px){.layout{grid-template-columns:1fr}aside{position:fixed;inset:0 30% 0 0;background:var(--bg);z-index:5;padding:18px;transform:translateX(-105%);transition:transform .2s}aside.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.2)}.menu-btn{display:inline-flex}.month .d{min-height:56px}.month .ev{display:none}.month .d.has::after{content:"•";color:var(--green2)}}
+  svg.i.sm{width:16px;height:16px;margin-right:6px;vertical-align:-3px;color:var(--primary)}
+  .nav svg.i{width:22px;height:22px;color:var(--muted)}.nav.on svg.i{color:var(--ink2)}
+  @media (max-width:900px){
+    .app{grid-template-columns:1fr}
+    .drawer{position:fixed;left:0;top:0;bottom:0;width:300px;max-width:86vw;z-index:20;transform:translateX(-105%);transition:transform .22s;border-right:0;box-shadow:0 0 40px rgba(0,0,0,.25)}
+    .drawer.open{transform:none}
+    .scrim.open{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:15}
+    .menu-btn{display:grid}
+    .appbar{padding:8px 8px 8px 4px}
+    .appbar .upd{display:none}
+    #rl{margin-left:auto}
+    .tile .v b.long{font-size:22px}
+    .page{padding:0 16px 100px}
+    .disp{font-size:32px}
+    .bottom{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -1px 0 var(--line)}
+    .bottom button{flex:1;border:0;background:none;color:var(--muted);font:500 11px Inter,sans-serif;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:4px 0;min-width:0}
+    .bottom button span.ic{width:56px;height:30px;border-radius:15px;display:grid;place-items:center}
+    .bottom button.on{color:var(--ink2)}.bottom button.on span.ic{background:var(--pcont)}
+    .bottom button span.tx{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .tile .v b{font-size:28px}.tile.S .v b{font-size:22px}
+    .month .d{min-height:54px}.month .ev{display:none}.month .d.has .n::after{content:" •";color:var(--primary)}
+  }
 </style>
 </head>
 <body>
@@ -55,6 +131,7 @@
 <script>
 'use strict';
 const IC = {"home": ["M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], "calendar": ["M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M16 2v4", "M8 2v4", "M3 10h18"], "tasks": ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M8.5 12.5l2.5 2.5 4.5-5"], "finance": ["M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1", "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"], "money": ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"], "notes": ["M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z", "M15 3v4a2 2 0 0 0 2 2h4", "M7 13h6", "M7 17h9"], "shopping": ["M7 21a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M18 21a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"], "health": ["M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z", "M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"], "habits": ["M17 2l4 4-4 4", "M3 11v-1a4 4 0 0 1 4-4h14", "M7 22l-4-4 4-4", "M21 13v1a4 4 0 0 1-4 4H3"], "people": ["M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M3 21v-2a4 4 0 0 1 4-4h4", "M20.5 13.5c-.9-.9-2.3-.9-3.2 0l-.6.6-.6-.6c-.9-.9-2.3-.9-3.2 0s-.9 2.3 0 3.2l3.8 3.8 3.8-3.8c.9-.9.9-2.3 0-3.2z"], "parcels": ["M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z", "M3.27 6.96 12 12.01l8.73-5.05", "M12 22.08V12", "M7.5 4.21l9 5.15"], "goals": ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"], "wishes": ["M20 12v10H4V12", "M2 7h20v5H2z", "M12 22V7", "M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z", "M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"], "docs": ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M16 13H8", "M16 17H8", "M10 9H8"], "reading": ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"], "settings": ["M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"], "cake": ["M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8", "M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1", "M2 21h20", "M7 8v3", "M12 8v3", "M17 8v3", "M7 4h.01", "M12 4h.01", "M17 4h.01"], "pin": ["M12 17v5", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"], "menu": ["M4 6h16", "M4 12h16", "M4 18h16"], "refresh": ["M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5"], "voice": ["M4 10.5v3", "M8.5 7v10", "M12.75 3.5v17", "M17 8v8", "M21.25 10.5v3"], "phone": ["M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"], "party": ["M5.8 11.3 2 22l10.7-3.79", "M4 3h.01", "M22 8h.01", "M15 2h.01", "M22 20h.01", "M22 2l-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10", "M22 13l-.82-.33c-.86-.34-1.82.2-1.98 1.11-.11.7-.72 1.22-1.43 1.22H17", "M11 2l.33.82c.34.86-.2 1.82-1.11 1.98-.7.1-1.22.72-1.22 1.43V7", "M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2z"], "cloud": ["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z", "M12 13v6", "M9 16l3-3 3 3"], "breath": ["M12.8 19.6A2 2 0 1 0 14 16H2", "M17.5 8a2.5 2.5 0 1 1 2 4H2", "M9.8 4.4A2 2 0 1 1 11 8H2"], "analysis": ["M3 3v18h18", "M18 17V9", "M13 17V5", "M8 17v-3"], "check": ["M20 6 9 17l-5-5"]};
+Object.assign(IC, {"home": ["M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], "calendar": ["M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M16 2v4", "M8 2v4", "M3 10h18"], "tasks": ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M8.5 12.5l2.5 2.5 4.5-5"], "finance": ["M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1", "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"], "habits": ["M17 2l4 4-4 4", "M3 11v-1a4 4 0 0 1 4-4h14", "M7 22l-4-4 4-4", "M21 13v1a4 4 0 0 1-4 4H3"], "health": ["M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z", "M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"], "docs": ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M16 13H8", "M16 17H8", "M10 9H8"], "shopping": ["M7 21a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M18 21a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"], "cards": ["M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M2 10h20", "M6 15h4"], "goals": ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"], "journal": ["M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4", "M2 6h4", "M2 10h4", "M2 14h4", "M2 18h4", "M21.38 5.63a2.12 2.12 0 0 0-3-3l-5 5-1 4 4-1z"], "car": ["M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2", "M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M9 17h6", "M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"], "home_util": ["M13 2 3 14h9l-1 8 10-12h-9z"], "pets": ["M9 4a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M18 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.05Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10z"], "money": ["M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M6 12h.01", "M18 12h.01"], "analysis": ["M3 3v18h18", "M18 17V9", "M13 17V5", "M8 17v-3"], "wishes": ["M20 12v10H4V12", "M2 7h20v5H2z", "M12 22V7", "M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z", "M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"], "notes": ["M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z", "M15 3v4a2 2 0 0 0 2 2h4", "M7 13h6", "M7 17h9"], "meals": ["M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2", "M7 2v20", "M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"], "workouts": ["M6.5 6.5l11 11", "M21 21l-1-1", "M3 3l1 1", "M18 22l4-4", "M2 6l4-4", "M3 10l7-7", "M14 21l7-7"], "trips": ["M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"], "reading": ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"], "chores": ["M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"], "plants": ["M7 20h10", "M10 20c5.5-2.5.8-6.4 3-10", "M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z", "M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"], "people": ["M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M3 21v-2a4 4 0 0 1 4-4h4", "M20.5 13.5c-.9-.9-2.3-.9-3.2 0l-.6.6-.6-.6c-.9-.9-2.3-.9-3.2 0s-.9 2.3 0 3.2l3.8 3.8 3.8-3.8c.9-.9.9-2.3 0-3.2z"], "parcels": ["M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z", "M3.27 6.96 12 12.01l8.73-5.05", "M12 22.08V12", "M7.5 4.21l9 5.15"], "dev": ["M16 18l6-6-6-6", "M8 6l-6 6 6 6"], "menu": ["M4 6h16", "M4 12h16", "M4 18h16"], "refresh": ["M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5"], "message": ["M7.9 20A9 9 0 1 0 4 16.1L2 22z"], "bell": ["M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a1.94 1.94 0 0 0 3.4 0"], "lock": ["M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z", "M7 11V7a5 5 0 0 1 10 0v4"], "heart": ["M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"], "settings": ["M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"], "user": ["M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M20 21a8 8 0 0 0-16 0"], "chev_r": ["M9 18l6-6-6-6"], "search": ["M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0", "M21 21l-4.3-4.3"], "sun": ["M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M12 2v2", "M12 20v2", "m4.93 4.93 1.41 1.41", "m17.66 17.66 1.41 1.41", "M2 12h2", "M20 12h2", "m6.34 17.66-1.41 1.41", "m19.07 4.93-1.41 1.41"], "moon": ["M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"], "close": ["M18 6 6 18", "M6 6l12 12"]});
 const icon = (k, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${(IC[k] || []).map(d => `<path d="${d}"/>`).join("")}</svg>`;
 const API = '../api/index.php?r=';
 const $ = (s, el = document) => el.querySelector(s);
@@ -138,6 +215,7 @@ async function load() {
   try {
     const me = await call('me'); USER = me.user; META = me.data;
     const p = await call('pull'); D = p.data || {}; META = {version: p.version, updated: p.updated, device: p.device};
+    const h = location.hash.slice(1); if (h) view = h;
     render();
   } catch (e) { if (token) authView('login', e.message); }
 }
@@ -165,34 +243,90 @@ function eventsOn(day) {
   }).sort((a, b) => (b.a - a.a) || a.b - b.b);
 }
 
-// ---------- разделы ----------
-const SECTIONS = [
-  ['home', 'home', 'Обзор'], ['cal', 'calendar', 'Календарь'], ['tasks', 'tasks', 'Задачи'], ['fin', 'finance', 'Финансы'], ['debts', 'money', 'Долги'],
-  ['notes', 'notes', 'Заметки'], ['shop', 'shopping', 'Покупки'], ['health', 'health', 'Здоровье'], ['habits', 'habits', 'Привычки'],
-  ['people', 'people', 'Близкие'], ['parcels', 'parcels', 'Посылки'], ['goals', 'goals', 'Цели'], ['wishes', 'wishes', 'Желания'],
-  ['docs', 'docs', 'Документы'], ['books', 'reading', 'Чтение'], ['settings', 'settings', 'Аккаунт'],
-];
-
-const STATS = ['stats', 'analysis', 'Установки'], ACCESS = ['access', 'lock', 'Доступы'], THANKS = ['thanks', 'heart', 'Благодарности'],
-  CHAT = ['chat', 'message', 'Обратная связь'], NEWS = ['news', 'bell', 'Сообщения'];
+// ---------- разделы: как в приложении ----------
+// Модули приложения → раздел кабинета, значок, название, цвет модуля
+const TABS = {
+  CALENDAR: ['cal', 'calendar', 'Календарь', '#4A6A8A'], TASKS: ['tasks', 'tasks', 'Задачи', '#2F5D46'], FINANCE: ['fin', 'finance', 'Финансы', '#B08A4E'],
+  HABITS: ['habits', 'habits', 'Привычки', '#B5653A'], HEALTH: ['health', 'health', 'Здоровье', '#6E8B3D'], DOCS: ['docs', 'docs', 'Документы', '#5A6B7D'],
+  SHOPPING: ['shop', 'shopping', 'Покупки', '#3F8A5A'], CARDS: ['cards', 'cards', 'Карты', '#B0656B'], GOALS: ['goals', 'goals', 'Цели', '#C27B44'],
+  JOURNAL: ['journal', 'journal', 'Дневник', '#7A5C8C'], CAR: ['car', 'car', 'Авто', '#4A5A6A'], HOME_UTIL: ['util', 'home_util', 'Дом', '#3F7C9A'],
+  PETS: ['pets', 'pets', 'Питомцы', '#A0683F'], MONEY: ['money', 'money', 'Расходы', '#8C5A3C'], ANALYSIS: ['analysis', 'analysis', 'Анализ', '#6C4F7A'],
+  WISHES: ['wishes', 'wishes', 'Желания', '#B0656B'], NOTES: ['notes', 'notes', 'Заметки', '#3F7C7A'], MEALS: ['meals', 'meals', 'Меню', '#B5743A'],
+  WORKOUTS: ['workouts', 'workouts', 'Тренировки', '#9A4A4A'], TRIPS: ['trips', 'trips', 'Поездки', '#3F6E9A'], READING: ['books', 'reading', 'Чтение', '#6A5A8C'],
+  CHORES: ['chores', 'chores', 'Дела по дому', '#4F7C6A'], PLANTS: ['plants', 'plants', 'Растения', '#4F8A3F'], PEOPLE: ['people', 'people', 'Близкие', '#C0606E'],
+  PARCELS: ['parcels', 'parcels', 'Посылки', '#8A6A3F'], DEV: ['chat', 'dev', 'Доработка', '#5A6B7A'],
+};
+const DEFAULT_MENU = ['CALENDAR', 'TASKS', 'FINANCE', 'NOTES', 'SHOPPING', 'HEALTH', 'HABITS', 'PEOPLE', 'PARCELS', 'GOALS', 'WISHES', 'DOCS', 'READING'];
+const UI = () => (D && D.ui) || {};
+const menuTabs = () => (UI().menu || DEFAULT_MENU).filter(t => TABS[t]);
+const tabOfView = v => Object.keys(TABS).find(t => TABS[t][0] === v);
+const VIEWS = {home: ['home', 'Главная'], settings: ['settings', 'Аккаунт'], stats: ['analysis', 'Установки'], access: ['lock', 'Доступы'],
+  thanks: ['heart', 'Благодарности'], chat: ['message', 'Обратная связь'], news: ['bell', 'Сообщения']};
+const viewTitle = v => { const t = tabOfView(v); return t ? [TABS[t][1], TABS[t][2]] : (VIEWS[v] || VIEWS.home); };
 const SERVICE = ['settings', 'stats', 'access', 'thanks', 'chat', 'news'];
+
+// Тема: как выбрано в приложении, можно поменять здесь (только в этом браузере)
+function scheme() {
+  let t = null; try { t = localStorage.getItem('zr_theme'); } catch (e) {}
+  t = t || UI().theme || 'SYSTEM';
+  if (t === 'SYSTEM') return matchMedia('(prefers-color-scheme: dark)').matches ? 'forest' : 'light';
+  return {LIGHT: 'light', DARK: 'dark', FOREST: 'forest'}[t] || 'light';
+}
+function applyTheme() { document.documentElement.dataset.scheme = scheme(); }
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+function greeting() { const h = new Date().getHours(); return h >= 5 && h < 12 ? 'доброе утро' : h < 18 && h >= 12 ? 'добрый день' : h >= 18 && h < 23 ? 'добрый вечер' : 'доброй ночи'; }
+function meName() { const n = (W().meName && W().meName !== 'Я') ? W().meName : (USER && USER.name) || ''; return n; }
+
 function render() {
-  const extra = [NEWS, CHAT, USER && USER.stats ? STATS : null, USER && USER.admin ? ACCESS : null, USER && USER.admin ? THANKS : null].filter(Boolean);
-  const secs = [...SECTIONS.slice(0, -1), ...extra, SECTIONS[SECTIONS.length - 1]];
-  const sec = secs.find(s => s[0] === view) || secs[0];
-  $('#root').innerHTML = `<div class="layout">
-    <aside id="side"><div class="brand"><img src="../img/mark.svg" alt=""><b>Зелёный ритм</b></div>
-      ${secs.map(s => `<button class="nav ${s[0] === view ? 'on' : ''}" data-v="${s[0]}">${icon(s[1])}${s[2]}</button>`).join('')}
+  const [ik, title] = viewTitle(view);
+  const name = meName();
+  const nav = (v, ic, t, extra = '') => `<button class="nav ${v === view ? 'on' : ''}" data-v="${v}">${icon(ic)}<span>${t}</span>${extra}</button>`;
+  const bottom = (UI().bottom || ['HOME', ...menuTabs().slice(0, 4)]).map(t => t === 'HOME' ? ['home', 'home', 'Главная'] : TABS[t] ? TABS[t] : null).filter(Boolean);
+  let theme = null; try { theme = localStorage.getItem('zr_theme'); } catch (e) {}
+  theme = theme || UI().theme || 'SYSTEM';
+  $('#root').innerHTML = `<div class="app">
+    <aside class="drawer" id="side">
+      <div class="prof" data-v="settings"><div class="ava">${esc((name || USER.email || '?')[0].toUpperCase())}</div><div style="min-width:0"><b>${esc(name || 'Профиль')}</b><div class="muted">${esc(USER.email)}</div></div></div>
+      ${nav('home', 'home', 'Главная')}
+      <div class="lbl">МОДУЛИ</div>
+      ${menuTabs().map(t => nav(TABS[t][0], TABS[t][1], TABS[t][2])).join('')}
+      <div class="sep"></div>
+      ${nav('news', 'bell', 'Сообщения')}${nav('chat', 'message', 'Обратная связь')}
+      ${USER.stats ? nav('stats', 'analysis', 'Установки') : ''}${USER.admin ? nav('access', 'lock', 'Доступы') + nav('thanks', 'heart', 'Благодарности') : ''}
+      ${nav('settings', 'settings', 'Аккаунт')}
+      <div class="lbl">ТЕМА</div>
+      <div class="themes">${[['SYSTEM', 'Авто'], ['LIGHT', 'Светлая'], ['DARK', 'Тёмная'], ['FOREST', 'Лес']].map(([k, t]) => `<button data-th="${k}" class="${k === theme ? 'on' : ''}">${t}</button>`).join('')}</div>
     </aside>
-    <main><div class="head"><button class="chip menu-btn" id="mb" aria-label="Меню">${icon('menu')}</button><h2>${icon(sec[1], 'i big')}${sec[2]}</h2>
-      <span class="muted">${META && META.updated ? 'обновлено ' + new Date(META.updated).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + (META.device ? ' · ' + esc(META.device) : '') : 'данных пока нет'} · <a href="#" id="rl">обновить</a></span></div>
-      <div id="body"></div></main></div>`;
-  document.querySelectorAll('button.nav').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
-  $('#mb').onclick = () => $('#side').classList.toggle('open');
-  $('#rl').onclick = e => { e.preventDefault(); load(); };
-  if (!D || !D.workspace) { if (!SERVICE.includes(view)) { $('#body').innerHTML = USER && USER.storage !== 'cloud' ? `<div class="card"><h3>Данные хранятся только на телефоне</h3><p>Вы выбрали хранение только на телефоне — на сервер они не отправляются, поэтому здесь их не видно. Чтобы смотреть их с компьютера, включите «На телефоне и на сервере» в разделе «Аккаунт» или в приложении (Настройки → «Аккаунт и синхронизация»).</p></div>` : `<div class="card"><h3>Данных пока нет</h3><p>Откройте приложение на телефоне → Настройки → «Аккаунт и синхронизация», войдите под этим же email и нажмите «Синхронизировать». После этого здесь появятся календарь, финансы, задачи и остальное.</p></div>`; return; } }
+    <div class="scrim" id="scrim"></div>
+    <main>
+      <header class="appbar">
+        <button class="ibtn menu-btn" id="mb" aria-label="Меню">${icon('menu')}</button>
+        <span class="ttl">Зелёный ритм</span>
+        <span class="upd">${META && META.updated ? 'с телефона ' + new Date(META.updated).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : ''}</span>
+        <button class="ibtn" id="rl" title="Обновить" aria-label="Обновить">${icon('refresh')}</button>
+        <div class="ava sm" data-v="settings" title="Аккаунт">${esc((name || USER.email || '?')[0].toUpperCase())}</div>
+      </header>
+      <div class="page">
+        <h1 class="disp">${esc(title)}</h1>
+        ${view === 'home' ? `<div class="subt">✦ ${new Date().toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'})} · ${greeting()}${name ? ', ' + esc(name) : ''}</div>` : '<div style="height:12px"></div>'}
+        <div id="body"></div>
+      </div>
+    </main>
+    <nav class="bottom">${bottom.map(([v, ic, t]) => `<button class="${v === view ? 'on' : ''}" data-v="${v}"><span class="ic">${icon(ic)}</span><span class="tx">${t}</span></button>`).join('')}</nav>
+  </div>`;
+  const go = v => { view = v; sub = {}; try { history.replaceState(null, '', '#' + v); } catch (e) {} render(); window.scrollTo(0, 0); };
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
+  document.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { try { localStorage.setItem('zr_theme', b.dataset.th); } catch (e) {} applyTheme(); render(); });
+  const side = $('#side'), scrim = $('#scrim');
+  $('#mb').onclick = () => { side.classList.add('open'); scrim.classList.add('open'); };
+  scrim.onclick = () => { side.classList.remove('open'); scrim.classList.remove('open'); };
+  $('#rl').onclick = () => load();
+  if (!D || !D.workspace) { if (!SERVICE.includes(view)) { $('#body').innerHTML = USER && USER.storage !== 'cloud' ? `<div class="card"><h3>Данные хранятся только на телефоне</h3><p>Вы выбрали хранение только на телефоне — на сервер они не отправляются, поэтому здесь их не видно. Чтобы смотреть их с компьютера, включите «На телефоне и на сервере» в разделе «Аккаунт» или в приложении (Настройки → «Аккаунт и синхронизация»).</p></div>` : `<div class="card"><h3>Данных пока нет</h3><p>Откройте приложение на телефоне → Настройки → «Аккаунт и синхронизация» и нажмите «Синхронизировать». После этого здесь появятся календарь, финансы, задачи и остальное.</p></div>`; return; } }
   (R[view] || R.home)($('#body'));
 }
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v && v !== view && D) { view = v; render(); } });
 
 const row = (t, s, right = '', left = '') => `<div class="row">${left}<div class="grow"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</div>${right}</div>`;
 const empty = t => `<div class="muted">${t}</div>`;
@@ -304,21 +438,24 @@ const R = {
     <h3 style="margin-top:22px">По версиям</h3><div class="list">${s.versions.map(v => row('Сборка ' + v.ver, '', `<span class="amt">${v.count}</span>`)).join('') || empty('—')}</div>
     ${rel.length ? `<h3 style="margin-top:22px">Скачивания по сборкам</h3><div class="list">${rel.slice(0, 15).map(r => row(esc(r.tag_name), dt(Date.parse(r.published_at)), `<span class="amt">${dl(r)}</span>`)).join('')}</div>` : ''}`;
   },
+  // Главная — плитки как в приложении (порядок и размеры берутся из телефона)
   home(el) {
-    const bal = balances(); const total = L('accounts').filter(a => !a.archived && a.includeInTotal !== false).reduce((s, a) => s + (bal[a.id] || 0), 0);
-    const m = month(today); const spent = L('transactions').filter(t => t.type === 'EXPENSE' && month(t.date) === m).reduce((s, t) => s + t.amount, 0);
-    const ev = eventsOn(today); const open = L('issues').filter(i => i.status !== 'DONE');
-    const due = open.filter(i => i.due && i.due <= today);
+    const ev = eventsOn(today).filter(e => e.a || e.e > Date.now());
+    const due = L('issues').filter(i => i.status !== 'DONE' && i.due && i.due <= today);
+    const bds = (D.birthdays || []).filter(b => (nextBd(b.md) || '') === today);
     const parcels = (D.parcels || []).filter(p => p.status === 'READY');
-    const bds = (D.birthdays || []).map(b => ({...b, next: nextBd(b.md)})).filter(b => b.next).sort((a, b) => a.next.localeCompare(b.next)).slice(0, 5);
-    el.innerHTML = `<div class="cards">
-      <div class="card"><div class="muted">На счетах</div><div class="big">${money(total)}</div><div class="muted">потрачено в этом месяце ${money(spent)}</div></div>
-      <div class="card"><div class="muted">Сегодня в календаре</div><div class="big">${ev.length}</div><div class="muted">${ev.slice(0, 3).map(e => esc(e.t)).join(' · ') || 'свободный день'}</div></div>
-      <div class="card"><div class="muted">Задачи</div><div class="big">${open.length}</div><div class="muted">${due.length ? 'на сегодня и просрочено: ' + due.length : 'без просрочек'}</div></div>
-      ${parcels.length ? `<div class="card"><div class="muted">Посылки</div><div class="big">${parcels.length}</div><div class="muted">можно забрать: ${parcels.map(p => esc(p.title) + (p.code ? ' (код ' + esc(p.code) + ')' : '')).join(', ')}</div></div>` : ''}
-    </div>
-    <h3 style="margin-top:24px">Сегодня</h3><div class="list">${ev.map(evRow).join('') || empty('Событий нет')}</div>
-    ${bds.length ? `<h3 style="margin-top:24px">Ближайшие дни рождения</h3><div class="list">${bds.map(b => row(icon('cake', 'i sm') + esc(b.name), fmtDate(b.next) + (b.next === today ? ' — сегодня!' : ' · через ' + days(today, b.next) + ' дн.'))).join('')}</div>` : ''}`;
+    const lines = [
+      ...bds.map(b => ['cake', 'День рождения: ' + esc(b.name)]),
+      ...ev.slice(0, 5).map(e => ['calendar', (e.a ? '' : fmtTime(e.b) + ' ') + esc(e.t)]),
+      ...due.slice(0, 4).map(i => ['tasks', esc(i.title) + (i.due < today ? ' <span class="minus">просрочено</span>' : '')]),
+      ...parcels.map(p => ['parcels', 'Можно забрать: ' + esc(p.title) + (p.code ? ' · код ' + esc(p.code) : '')]),
+    ];
+    const tiles = (UI().tiles || menuTabs().map(t => ({t, z: 'MEDIUM'}))).filter(x => TABS[x.t] && TABS[x.t][0] !== 'chat');
+    el.innerHTML = `<div class="myday"><div class="tt" style="display:flex;gap:8px;align-items:center;font-weight:600;color:var(--ink2)">${icon('sun')}Мой день</div>
+        <div class="list" style="gap:0;margin-top:6px">${lines.map(([ic, t]) => `<div class="row">${icon(ic, 'i sm')}<div class="grow">${t}</div></div>`).join('') || '<div class="muted" style="margin-top:6px">Сегодня свободно — ни событий, ни сроков</div>'}</div></div>
+      <div class="tiles">${tiles.map(x => tileHtml(x.t, (x.z || 'MEDIUM')[0], x.v)).join('')}</div>
+      <p class="muted" style="margin-top:18px">Плитки, их порядок и размер — как на Главной в приложении. Поменять: в приложении нажмите карандаш на Главной.</p>`;
+    el.querySelectorAll('.tile[data-go]').forEach(t => t.onclick = () => { view = t.dataset.go; sub = {}; render(); window.scrollTo(0, 0); });
   },
 
   cal(el) {
@@ -356,6 +493,15 @@ const R = {
   },
 
   fin(el) {
+    if (L('debts').length) {
+      el.innerHTML = chips('ft', [['ops', 'Операции'], ['debts', 'Долги']], sub.ft || 'ops') + '<div id="fb"></div>';
+      bindChips(el, () => R.fin(el));
+      const box = $('#fb', el);
+      return (sub.ft === 'debts' ? R.debts : R.finOps)(box);
+    }
+    return R.finOps(el);
+  },
+  finOps(el) {
     const bal = balances(); const months = [...new Set(L('transactions').map(t => month(t.date)))].sort().reverse();
     const m = sub.fm || months[0] || month(today);
     const tx = L('transactions').filter(t => month(t.date) === m).sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
@@ -478,6 +624,141 @@ const R = {
     $('#da').onclick = async () => { if (!confirm('Удалить аккаунт и все данные на сервере? Это нельзя отменить.')) return; try { await call('delete', {password: $('#dp').value}); saveToken(null); authView('login', 'Аккаунт удалён'); } catch (e) { alert(e.message); } };
   },
 };
+
+// ---------- плитки Главной: число, подпись, строка, прогресс — как в приложении ----------
+const plural = (n, a, b, c) => { n = Math.abs(n) % 100; const k = n % 10; return n > 10 && n < 20 ? c : k > 1 && k < 5 ? b : k === 1 ? a : c; };
+const bigMoney = k => { const r = Math.abs(k) >= 100000 ? Math.round(k / 10000) * 100 : k / 100; return Math.round(r).toLocaleString('ru-RU') + ' ₽'; };
+const weekStart = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
+function tileInfo(t) {
+  const m = month(today);
+  switch (t) {
+    case 'CALENDAR': { const ev = eventsOn(today).filter(e => e.a || e.e > Date.now()); const nx = ev.find(e => !e.a) || ev[0];
+      return {v: ev.length, u: plural(ev.length, 'событие', 'события', 'событий'), c: nx ? (nx.a ? '' : fmtTime(nx.b) + ' ') + nx.t : 'сегодня свободно',
+        list: ev.slice(0, 4).map(e => [e.a ? 'весь день' : fmtTime(e.b), e.t])}; }
+    case 'TASKS': { const op = L('issues').filter(i => i.status !== 'DONE'); const od = op.filter(i => i.due && i.due < today); const td = op.filter(i => i.due === today);
+      return {v: op.length, u: 'открыто', c: od.length ? 'просрочено: ' + od.length : td.length ? 'на сегодня: ' + td.length : 'без просрочек', alert: od.length > 0,
+        list: [...od, ...td, ...op.filter(i => !i.due || i.due > today)].slice(0, 4).map(i => [i.due ? fmtDate(i.due) : '—', i.title])}; }
+    case 'FINANCE': { const tx = L('transactions').filter(x => month(x.date) === m); const sp = tx.filter(x => x.type === 'EXPENSE').reduce((a, x) => a + x.amount, 0);
+      const inc = tx.filter(x => x.type === 'INCOME').reduce((a, x) => a + x.amount, 0);
+      return {v: bigMoney(sp), u: 'за месяц', c: inc ? 'доход ' + bigMoney(inc) : 'расходы в этом месяце',
+        list: tx.filter(x => x.type === 'EXPENSE').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4).map(x => [fmtDate(x.date), (x.note || (cat(x.categoryId) || {}).name || 'Трата') + ' · ' + money(x.amount)])}; }
+    case 'HABITS': { const hs = L('habits').filter(h => !h.archived && h.kind !== 'QUIT'); const lg = L('habitLogs').filter(l => l.date === today);
+      const done = hs.filter(h => (lg.find(l => l.habitId === h.id) || {}).value >= (h.target || 1)).length;
+      return {v: done + '/' + hs.length, u: 'сегодня', c: hs.length ? (hs.length - done ? 'осталось: ' + (hs.length - done) : 'всё отмечено') : 'привычек нет', p: hs.length ? done / hs.length : null}; }
+    case 'HEALTH': { const w = L('waterLog').filter(x => x.date === today).reduce((a, x) => a + x.ml, 0); const kc = L('foodLog').filter(x => x.date === today).reduce((a, x) => a + (x.kcal || 0), 0);
+      const wl = L('weightLog').slice().sort((a, b) => a.date.localeCompare(b.date)).pop();
+      return {v: (w / 1000).toLocaleString('ru-RU', {maximumFractionDigits: 1}), u: 'л воды', c: [kc ? Math.round(kc) + ' ккал' : '', wl ? 'вес ' + wl.kg + ' кг' : ''].filter(Boolean).join(' · ') || 'сегодня', p: Math.min(1, w / 2000)}; }
+    case 'DOCS': { const ds = L('documents').filter(d => !d.archived); const soon = ds.filter(d => d.expires && days(today, d.expires) <= 60);
+      return {v: ds.length, u: plural(ds.length, 'документ', 'документа', 'документов'), c: soon.length ? 'скоро истекает: ' + soon.length : 'сроки в порядке', alert: soon.some(d => d.expires < today)}; }
+    case 'SHOPPING': { const it = L('shopItems').filter(i => !i.done); return {v: it.length, u: 'купить', c: it.slice(0, 4).map(i => i.name).join(', ') || 'списки пусты'}; }
+    case 'CARDS': { const c = L('cards'); return {v: c.length, u: plural(c.length, 'карта', 'карты', 'карт'), c: c.slice().sort((a, b) => (b.uses || 0) - (a.uses || 0)).slice(0, 3).map(x => x.store).join(', ') || 'добавьте карты в приложении'}; }
+    case 'GOALS': { const g = L('lifeGoals').filter(x => !x.done); const st = g.flatMap(x => x.steps || []); const dn = st.filter(x => x.done).length;
+      return {v: g.length, u: plural(g.length, 'цель', 'цели', 'целей'), c: g.slice(0, 2).map(x => x.title).join(', ') || 'целей пока нет', p: st.length ? dn / st.length : null}; }
+    case 'JOURNAL': { const j = L('journal').slice().sort((a, b) => b.date.localeCompare(a.date)); const wk = j.filter(x => x.date >= weekStart()).length;
+      return {v: wk, u: 'за неделю', c: j[0] ? 'последняя запись ' + fmtDate(j[0].date) : 'записей нет'}; }
+    case 'CAR': { const ev = L('carEvents').slice().sort((a, b) => b.date.localeCompare(a.date)); const sp = ev.filter(e => month(e.date) === m).reduce((a, e) => a + (e.cost || 0), 0);
+      return {v: bigMoney(sp), u: 'за месяц', c: ev[0] ? fmtDate(ev[0].date) + (ev[0].km ? ' · ' + ev[0].km.toLocaleString('ru-RU') + ' км' : '') : (L('cars')[0] || {}).name || 'добавьте авто'}; }
+    case 'HOME_UTIL': { const ms = L('meters'); const rd = L('meterReadings').filter(r => month(r.date) === m).length;
+      return {v: rd + '/' + ms.length, u: 'показаний', c: rd >= ms.length && ms.length ? 'всё передано' : 'передайте показания', p: ms.length ? rd / ms.length : null}; }
+    case 'PETS': { const ev = L('petEvents').filter(e => e.next).sort((a, b) => a.next.localeCompare(b.next)); const ps = L('pets');
+      return {v: ps.length, u: plural(ps.length, 'питомец', 'питомца', 'питомцев'), c: ev[0] ? 'дальше: ' + fmtDate(ev[0].next) : ps.map(p => p.name).join(', ') || 'добавьте питомца'}; }
+    case 'MONEY': { const ex = L('expenses').filter(e => month(e.date) === m); return {v: bigMoney(ex.reduce((a, e) => a + e.amount, 0)), u: 'за месяц', c: L('books').filter(b => !b.archived).map(b => b.name).slice(0, 2).join(', ') || 'общих чеков нет'}; }
+    case 'ANALYSIS': { const ws = weekStart(); let min = 0; events().filter(e => !e.a && e.day >= ws && e.day <= today).forEach(e => min += (e.e - e.b) / 60000);
+      return {v: Math.round(min / 60), u: 'ч за неделю', c: 'время по направлениям'}; }
+    case 'WISHES': { const w = L('wishes').filter(x => !x.done && !x.bought); return {v: w.length, u: plural(w.length, 'желание', 'желания', 'желаний'), c: w.slice(0, 3).map(x => x.title || x.name).join(', ') || 'список пуст'}; }
+    case 'NOTES': { const n = L('notes').filter(x => !x.deleted).sort((a, b) => b.updated - a.updated); return {v: n.length, u: plural(n.length, 'заметка', 'заметки', 'заметок'), c: n[0] ? n[0].title || (n[0].body || '').slice(0, 60) : 'заметок нет',
+      list: n.slice(0, 4).map(x => [new Date(x.updated).toLocaleDateString('ru-RU', {day: 'numeric', month: 'short'}), x.title || (x.body || '').slice(0, 60)])}; }
+    case 'MEALS': { const pl = L('mealPlans').filter(x => x.date === today); const rc = L('recipes'); const nm = p => p.text || ((rc.find(r => r.id === p.recipeId) || {}).title) || '';
+      return {v: pl.length, u: 'блюд сегодня', c: pl.map(nm).filter(Boolean).join(', ') || 'рецептов: ' + rc.length}; }
+    case 'WORKOUTS': { const w = L('workouts').filter(x => x.date >= weekStart()); return {v: w.length, u: 'за неделю', c: w.reduce((a, x) => a + (x.minutes || 0), 0) + ' мин'}; }
+    case 'TRIPS': { const tr = L('trips').filter(x => x.end >= today).sort((a, b) => a.start.localeCompare(b.start)); const n = tr[0];
+      return n ? {v: n.start <= today ? 'в пути' : days(today, n.start), u: n.start <= today ? '' : 'дн. до поездки', c: n.title + (n.place ? ' · ' + n.place : '')} : {v: '—', u: '', c: 'поездок нет'}; }
+    case 'READING': { const y = String(new Date().getFullYear()); const rd = L('readBooks').filter(b => b.status === 'DONE' && (b.finished || '').startsWith(y)).length; const goal = W().readingGoal || 12;
+      const cur = L('readBooks').find(b => b.status === 'READING'); return {v: rd + '/' + goal, u: 'книг в году', c: cur ? 'читаю: ' + cur.title : 'цель на год', p: Math.min(1, rd / goal)}; }
+    case 'CHORES': { const due = L('chores').filter(c => !c.lastDone || days(c.lastDone, today) >= (c.everyDays || 7)); return {v: due.length, u: 'пора сделать', c: due.slice(0, 3).map(c => c.title).join(', ') || 'всё сделано'}; }
+    case 'PLANTS': { const due = L('plants').filter(p => !p.lastWater || days(p.lastWater, today) >= (p.waterDays || 7)); return {v: due.length, u: 'полить', c: due.slice(0, 3).map(p => p.name).join(', ') || 'все политы'}; }
+    case 'PEOPLE': { const fr = L('friends'); const call = fr.filter(f => !f.lastContact || days(f.lastContact, today) >= (f.everyDays || 14));
+      const bd = (D.birthdays || []).map(b => ({...b, n: nextBd(b.md)})).filter(b => b.n).sort((a, b) => a.n.localeCompare(b.n))[0];
+      return {v: call.length, u: 'пора позвонить', c: bd ? 'ДР: ' + bd.name + ' · ' + (bd.n === today ? 'сегодня' : fmtDate(bd.n)) : call.slice(0, 3).map(f => f.name).join(', ')}; }
+    case 'PARCELS': { const p = D.parcels || []; const rd = p.filter(x => x.status === 'READY'); return {v: rd.length, u: 'можно забрать', c: rd.map(x => x.title + (x.code ? ' · код ' + x.code : '')).join(', ') || 'в пути: ' + p.filter(x => x.status !== 'DONE' && x.status !== 'READY').length}; }
+  }
+  return {v: '', u: '', c: ''};
+}
+function tileHtml(t, z, variant) {
+  const [v, ic, title, color] = TABS[t]; const i = tileInfo(t);
+  const big = z === 'L' && i.list && i.list.length;
+  return `<div class="tile ${z}" data-go="${v}"><div class="tt"><span style="color:${color};display:flex">${icon(ic)}</span><span>${esc(title)}</span></div>
+    ${big ? `<div class="lst">${i.list.map(([a, b]) => `<div><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>` : ''}
+    <div class="v"><b class="${i.alert ? 'alert' : ''} ${String(i.v).length > 6 ? 'long' : ''}">${esc(String(i.v))}</b><span class="u">${esc(i.u)}</span></div>
+    ${i.p != null ? `<div class="pb" style="background:${color}29"><i style="width:${Math.round(Math.max(0, Math.min(1, i.p)) * 100)}%;background:${color}"></i></div>` : ''}
+    ${z !== 'S' && i.c ? `<div class="cap">${esc(i.c)}</div>` : ''}</div>`;
+}
+
+// ---------- модули, которых раньше не было в кабинете ----------
+Object.assign(R, {
+  cards(el) {
+    el.innerHTML = `<div class="cards">${L('cards').slice().sort((a, b) => (b.uses || 0) - (a.uses || 0)).map(c => `<div class="card" style="background:${argb(c.color ?? 0xFF2F5D46)};color:#fff"><div style="font:700 18px Manrope,sans-serif">${esc(c.store)}</div><div style="opacity:.85;margin-top:18px;letter-spacing:2px">${esc(c.number)}</div>${c.note ? `<div style="opacity:.75;font-size:13px">${esc(c.note)}</div>` : ''}</div>`).join('') || empty('Карт нет')}</div>
+      <p class="muted">Штрихкод для кассы показывается в приложении.</p>`;
+  },
+  journal(el) {
+    el.innerHTML = `<div class="list">${L('journal').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 120).map(j => `<div class="card"><h3>${fmtDate(j.date)}</h3>${j.text ? `<div class="note">${esc(j.text)}</div>` : ''}${(j.gratitude || []).length ? `<div class="muted" style="margin-top:8px">Благодарен: ${(j.gratitude || []).map(esc).join(' · ')}</div>` : ''}${j.best ? `<div class="muted">Лучшее за день: ${esc(j.best)}</div>` : ''}${(j.tags || []).length ? `<div class="muted">${j.tags.map(esc).join(' · ')}</div>` : ''}</div>`).join('') || empty('Записей нет')}</div>`;
+  },
+  car(el) {
+    const cars = L('cars'); const ev = L('carEvents').slice().sort((a, b) => b.date.localeCompare(a.date));
+    const T = {FUEL: 'Заправка', SERVICE: 'ТО', REPAIR: 'Ремонт', TIRES: 'Шины', WASH: 'Мойка', INSURANCE: 'Страховка', FINE: 'Штраф', PARKING: 'Парковка', OTHER: 'Другое'};
+    el.innerHTML = cars.map(c => `<div class="card" style="margin-bottom:12px"><h3>${esc(c.name)}${c.plate ? ' · ' + esc(c.plate) : ''}</h3><div class="muted">${[c.year, c.osagoUntil ? 'ОСАГО до ' + fmtDate(c.osagoUntil) : '', c.kaskoUntil ? 'КАСКО до ' + fmtDate(c.kaskoUntil) : ''].filter(Boolean).join(' · ')}</div></div>
+      <div class="list" style="margin-bottom:20px">${ev.filter(e => e.carId === c.id).slice(0, 60).map(e => row(esc(T[e.type] || e.type) + (e.unpaid ? ' <span class="minus">не оплачен</span>' : ''), fmtDate(e.date) + (e.km ? ' · ' + e.km.toLocaleString('ru-RU') + ' км' : '') + (e.liters ? ' · ' + e.liters + ' л' : '') + (e.note ? ' · ' + esc(e.note) : ''), e.cost ? `<span class="amt">${money(e.cost)}</span>` : '')).join('') || empty('Записей нет')}</div>`).join('') || empty('Автомобилей нет');
+  },
+  util(el) {
+    const rd = L('meterReadings');
+    el.innerHTML = `<div class="list">${L('meters').map(mt => { const r = rd.filter(x => x.meterId === mt.id).sort((a, b) => b.date.localeCompare(a.date));
+      return row(esc((mt.emoji || '') + ' ' + mt.name), r[0] ? 'последнее ' + r[0].value + ' ' + esc(mt.unit || '') + ' · ' + fmtDate(r[0].date) + (r[1] ? ' · расход ' + +(r[0].value - r[1].value).toFixed(2) + ' ' + esc(mt.unit || '') : '') : 'показаний нет',
+        mt.verifyUntil ? `<span class="muted">поверка до ${fmtDate(mt.verifyUntil)}</span>` : ''); }).join('') || empty('Счётчиков нет')}</div>`;
+  },
+  pets(el) {
+    const ev = L('petEvents');
+    el.innerHTML = L('pets').map(p => `<div class="card" style="margin-bottom:12px"><h3>${esc((p.kind || '') + ' ' + p.name)}</h3><div class="muted">${[p.breed, p.birth ? 'родился ' + fmtDate(p.birth) : '', p.chip ? 'чип ' + esc(p.chip) : ''].filter(Boolean).join(' · ')}</div>
+      <div class="list" style="margin-top:10px">${ev.filter(e => e.petId === p.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20).map(e => row(esc(e.type), fmtDate(e.date) + (e.next ? ' · следующий раз ' + fmtDate(e.next) : '') + (e.weight ? ' · ' + e.weight + ' кг' : '') + (e.note ? ' · ' + esc(e.note) : ''))).join('') || empty('Записей нет')}</div></div>`).join('') || empty('Питомцев нет');
+  },
+  money(el) {
+    const ppl = Object.fromEntries([['me', W().meName || 'Я'], ...L('people').map(p => [p.id, p.name])]);
+    el.innerHTML = L('books').filter(b => !b.archived).map(b => { const ex = L('expenses').filter(e => e.bookId === b.id).sort((a, c) => c.date.localeCompare(a.date));
+      return `<h3 style="margin-top:6px">${esc(b.name)}</h3><div class="list" style="margin-bottom:18px">${ex.slice(0, 50).map(e => row(esc(e.title), fmtDate(e.date) + ' · платил ' + esc(ppl[e.payerId] || '—'), `<span class="amt">${money(e.amount)}</span>`)).join('') || empty('Чеков нет')}</div>`; }).join('') || empty('Общих расходов нет');
+  },
+  analysis(el) {
+    const per = sub.ap || 'week';
+    const from = per === 'week' ? weekStart() : per === 'month' ? month(today) + '-01' : today.slice(0, 4) + '-01-01';
+    const agg = {}; events().filter(e => !e.a && e.day >= from && e.day <= today).forEach(e => agg[e.c] = (agg[e.c] || 0) + (e.e - e.b) / 60000);
+    const list = Object.entries(agg).sort((a, b) => b[1] - a[1]); const mx = list[0] ? list[0][1] : 1; const tot = list.reduce((a, x) => a + x[1], 0);
+    el.innerHTML = chips('ap', [['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год']], per) +
+      `<div class="card" style="margin-bottom:12px"><div class="muted">Всего в календаре</div><div class="big">${Math.round(tot / 60)} ч</div></div>
+      <div class="list">${list.map(([c, mn]) => `<div class="row"><span class="dot" style="background:${argb(+c)}"></span><div class="grow"><div class="t">${esc(dirName(c) || 'Без названия')}</div><div class="bar"><i style="width:${mn / mx * 100}%;background:${argb(+c)}"></i></div></div><span class="amt">${(mn / 60).toFixed(1)} ч</span></div>`).join('') || empty('Нет событий со временем')}</div>
+      <p class="muted">Веб-кабинет видит события за последний месяц и 3 месяца вперёд.</p>`;
+    bindChips(el, () => R.analysis(el));
+  },
+  meals(el) {
+    const rc = L('recipes'); const pl = L('mealPlans').filter(p => p.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+    el.innerHTML = `${pl.length ? `<h3>План</h3><div class="list" style="margin-bottom:18px">${pl.slice(0, 21).map(p => row(esc(p.text || (rc.find(r => r.id === p.recipeId) || {}).title || '—'), fmtDate(p.date) + ' · ' + esc({BREAKFAST: 'завтрак', LUNCH: 'обед', DINNER: 'ужин', SNACK: 'перекус'}[p.slot] || p.slot))).join('')}</div>` : ''}
+      <h3>Рецепты</h3><div class="cards">${rc.map(r => `<div class="card"><h3>${esc((r.emoji || '') + ' ' + r.title)}</h3><div class="muted">${[r.minutes ? r.minutes + ' мин' : '', (r.servings || 2) + ' порц.', r.kcal ? r.kcal + ' ккал' : ''].filter(Boolean).join(' · ')}</div>${(r.ingredients || []).length ? `<div class="muted" style="margin-top:8px">${r.ingredients.map(i => esc(i.name + (i.qty ? ' ' + i.qty : ''))).join(', ')}</div>` : ''}${r.steps ? `<div class="note" style="margin-top:8px;font-size:14px">${esc(r.steps)}</div>` : ''}</div>`).join('') || empty('Рецептов нет')}</div>`;
+  },
+  workouts(el) {
+    el.innerHTML = `<div class="list">${L('workouts').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 100).map(w => row(esc(w.title || 'Тренировка'), fmtDate(w.date) + (w.minutes ? ' · ' + w.minutes + ' мин' : '') + ((w.sets || []).length ? ' · подходов: ' + w.sets.length : '') + (w.note ? ' · ' + esc(w.note) : ''))).join('') || empty('Тренировок нет')}</div>`;
+  },
+  trips(el) {
+    el.innerHTML = `<div class="list">${L('trips').slice().sort((a, b) => b.start.localeCompare(a.start)).map(t => { const pk = t.packing || []; const spent = (t.costs || []).reduce((a, c) => a + (c.amount || 0), 0);
+      return `<div class="card"><h3>${esc(t.title)}</h3><div class="muted">${esc(t.place || '')} ${fmtDate(t.start)} — ${fmtDate(t.end)}${t.start > today ? ' · через ' + days(today, t.start) + ' дн.' : ''}</div>
+        <div class="muted" style="margin-top:6px">${pk.length ? 'собрано ' + pk.filter(i => i.done).length + ' из ' + pk.length : ''}${t.budget ? ' · бюджет ' + money(t.budget) + ', потрачено ' + money(spent) : ''}</div>
+        ${(t.bookings || []).length ? `<div style="margin-top:8px">${t.bookings.map(b => '• ' + esc(b.text || b.name || '')).join('<br>')}</div>` : ''}</div>`; }).join('') || empty('Поездок нет')}</div>`;
+  },
+  chores(el) {
+    el.innerHTML = `<div class="list">${L('chores').map(c => ({...c, left: c.lastDone ? (c.everyDays || 7) - days(c.lastDone, today) : 0})).sort((a, b) => a.left - b.left).map(c => row(esc(c.title), [c.room, 'каждые ' + (c.everyDays || 7) + ' дн.', c.lastDone ? 'было ' + fmtDate(c.lastDone) : ''].filter(Boolean).map(esc).join(' · '),
+      c.left <= 0 ? '<span class="minus">пора</span>' : `<span class="muted">через ${c.left} дн.</span>`)).join('') || empty('Дел нет')}</div>`;
+  },
+  plants(el) {
+    el.innerHTML = `<div class="list">${L('plants').map(p => ({...p, left: p.lastWater ? (p.waterDays || 7) - days(p.lastWater, today) : 0})).sort((a, b) => a.left - b.left).map(p => row(esc((p.emoji || '') + ' ' + p.name), [p.place, 'полив каждые ' + (p.waterDays || 7) + ' дн.', p.lastWater ? 'полит ' + fmtDate(p.lastWater) : ''].filter(Boolean).map(esc).join(' · '),
+      p.left <= 0 ? '<span class="minus">полить</span>' : `<span class="muted">через ${p.left} дн.</span>`)).join('') || empty('Растений нет')}</div>`;
+  },
+});
 
 function evRow(e) {
   return row(esc(e.t), (e.a ? 'весь день' : fmtTime(e.b) + '–' + fmtTime(e.e)) + (dirName(e.c) ? ' · ' + esc(dirName(e.c)) : '') + (e.cal ? ' · ' + esc(e.cal) : ''), '', `<span class="dot" style="background:${argb(e.c)}"></span>`);

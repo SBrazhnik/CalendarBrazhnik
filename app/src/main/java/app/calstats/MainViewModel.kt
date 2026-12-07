@@ -287,6 +287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     fun tileSize(t: Tab): TileSize = tileSizes[t] ?: TileSize.MEDIUM
     fun setTileSize(t: Tab, z: TileSize) {
+        uiChanged()
         tileSizes = tileSizes + (t to z)
         uiPrefs.edit().putString("tile_sizes", tileSizes.entries.joinToString(",") { "${it.key.name}:${it.value.name}" }).apply()
     }
@@ -300,6 +301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val homeTiles: List<Tab> get() = homeOrder.filter { isEnabled(it) && it !in homeHidden }
 
     fun moveTile(t: Tab, delta: Int) {
+        uiChanged()
         val vis = homeTiles
         val i = vis.indexOf(t)
         val j = i + delta
@@ -316,6 +318,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Перетаскивание: поставить плитку [t] на место плитки [target]. */
     fun moveTileTo(t: Tab, target: Tab) {
+        uiChanged()
         if (t == target) return
         val list = homeOrder.toMutableList()
         val from = list.indexOf(t)
@@ -328,6 +331,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setTileHidden(t: Tab, hidden: Boolean) {
+        uiChanged()
         homeHidden = if (hidden) homeHidden + t else homeHidden - t
         uiPrefs.edit().putString("home_hidden", homeHidden.joinToString(",") { it.name }).apply()
     }
@@ -341,6 +345,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     fun tileVariant(t: Tab): String? = tileVariants[t.name]
     fun setTileVariant(t: Tab, key: String) {
+        uiChanged()
         tileVariants = tileVariants + (t.name to key)
         uiPrefs.edit().putString("tile_var", tileVariants.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
     }
@@ -597,6 +602,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setModuleEnabled(t: Tab, on: Boolean) {
+        uiChanged()
         disabledModules = if (on) disabledModules - t else disabledModules + t
         if (!on && tabState == t) tabState = Tab.HOME
         saveModules()
@@ -620,6 +626,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Сдвиг среди модулей меню (пропуская выключенные и служебные), чтобы каждое нажатие было заметно. */
     fun moveInMenu(t: Tab, delta: Int, visible: List<Tab>) {
+        uiChanged()
         val i = visible.indexOf(t)
         val target = visible.getOrNull(i + delta) ?: return
         val list = moduleOrder.toMutableList()
@@ -789,6 +796,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var cloudVer by mutableStateOf(0)
         private set
     fun cloudChanged() { cloudVer++ }
+    /** Вид поменялся — отправить в веб-кабинет при следующей синхронизации. */
+    private fun uiChanged() { Cloud.markDirty(getApplication()); scheduleCloud() }
+
+    /** Вид приложения для веб-кабинета: тема, меню, нижняя панель, плитки Главной — чтобы на сайте было «как в телефоне». */
+    fun uiJson(): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {
+        put("theme", kotlinx.serialization.json.JsonPrimitive(themeMode.name))
+        put("menu", kotlinx.serialization.json.JsonArray(enabledModules.filter { it != Tab.HOME }.map { kotlinx.serialization.json.JsonPrimitive(it.name) }))
+        put("bottom", kotlinx.serialization.json.JsonArray(bottomTabs.map { kotlinx.serialization.json.JsonPrimitive(it.name) }))
+        put("tiles", kotlinx.serialization.json.JsonArray(homeTiles.map { t ->
+            kotlinx.serialization.json.buildJsonObject {
+                put("t", kotlinx.serialization.json.JsonPrimitive(t.name))
+                put("z", kotlinx.serialization.json.JsonPrimitive(tileSize(t).name))
+                tileVariant(t)?.let { put("v", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }
+        }))
+    }
     private var cloudJob: kotlinx.coroutines.Job? = null
 
     private fun scheduleCloud() {
@@ -810,7 +833,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val ids = calendars.filter { it.visible }.map { it.id }.toSet()
                     val evs = runCatching { CalendarRepository(ctx).instances(now - 31L * 86_400_000, now + 92L * 86_400_000) }.getOrDefault(instances)
                         .filter { it.calendarId in ids }.distinctEvents()
-                    Cloud.extras(ctx, evs, calendars, { directionName(it) }, birthdays)
+                    Cloud.extras(ctx, evs, calendars, { directionName(it) }, birthdays, uiJson())
                 }, force)
                 withContext(Dispatchers.Main) {
                     when (r) {
@@ -1283,6 +1306,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
         private set
     fun changeTheme(t: ThemeMode) {
+        uiChanged()
         themeMode = t
         uiPrefs.edit().putString("theme", t.name).apply()
     }
