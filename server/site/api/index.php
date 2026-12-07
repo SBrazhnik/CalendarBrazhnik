@@ -11,7 +11,9 @@
  *   POST password   {old, new}
  *   POST delete     {password} — удалить аккаунт и все данные
  *   POST hello      {iid, ver, model, sdk}           → {new}  — отметка установки (без входа)
- *   GET  stats      [since]                          → статистика установок (только администратор)
+ *   GET  stats      [since]                          → статистика установок (роли admin и analyst)
+ *   GET  users                                       → пользователи и роли (admin)
+ *   POST role       {id, role}                       → сменить роль (admin): admin / analyst / user
  */
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
@@ -99,7 +101,9 @@ switch ($route) {
 
     case 'me': {
         $u = auth();
-        out(['ok' => true, 'user' => user_out($u) + ['admin' => is_admin($u)], 'data' => meta((int) $u['id'])]);
+        $role = role_of($u);
+        out(['ok' => true, 'user' => user_out($u) + ['role' => $role, 'roleName' => ROLES[$role], 'admin' => $role === 'admin', 'stats' => can_stats($u)],
+            'data' => meta((int) $u['id'])]);
     }
 
     case 'hello': {
@@ -128,7 +132,7 @@ switch ($route) {
 
     case 'stats': {
         $u = auth();
-        if (!is_admin($u)) fail(403, 'Только для администратора');
+        if (!can_stats($u)) fail(403, 'Нет доступа к статистике');
         $pdo = db();
         $n = now();
         $cnt = function (string $where, array $a = []) use ($pdo): int {
@@ -232,8 +236,42 @@ switch ($route) {
         $st = db()->prepare('SELECT pass FROM zr_users WHERE id = ?');
         $st->execute([$u['id']]);
         if (!password_verify((string) ($b['password'] ?? ''), (string) $st->fetchColumn())) fail(401, 'Неверный пароль');
+        if (is_admin($u) && (int) db()->query("SELECT COUNT(*) FROM zr_users WHERE role = 'admin'")->fetchColumn() <= 1)
+            fail(400, 'Вы единственный администратор — сначала назначьте другого');
         foreach (['zr_tokens', 'zr_data', 'zr_history'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
         db()->prepare('DELETE FROM zr_users WHERE id = ?')->execute([$u['id']]);
+        out(['ok' => true]);
+    }
+
+    case 'users': {
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $rows = db()->query('SELECT u.id, u.email, u.name, u.role, u.created, d.size, d.updated,
+            (SELECT MAX(t.used) FROM zr_tokens t WHERE t.user_id = u.id) AS seen
+            FROM zr_users u LEFT JOIN zr_data d ON d.user_id = u.id ORDER BY u.id')->fetchAll();
+        out(['ok' => true, 'roles' => ROLES, 'me' => (int) $u['id'], 'users' => array_map(fn($r) => [
+            'id' => (int) $r['id'], 'email' => $r['email'], 'name' => $r['name'], 'role' => isset(ROLES[$r['role']]) ? $r['role'] : 'user',
+            'created' => (int) $r['created'], 'seen' => $r['seen'] === null ? null : (int) $r['seen'],
+            'size' => (int) ($r['size'] ?? 0), 'synced' => $r['updated'] === null ? null : (int) $r['updated'],
+        ], $rows)]);
+    }
+
+    case 'role': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $b = body();
+        $id = (int) ($b['id'] ?? 0);
+        $role = (string) ($b['role'] ?? '');
+        if (!isset(ROLES[$role])) fail(400, 'Нет такой роли');
+        $pdo = db();
+        $st = $pdo->prepare('SELECT role FROM zr_users WHERE id = ?');
+        $st->execute([$id]);
+        $cur = $st->fetchColumn();
+        if ($cur === false) fail(404, 'Пользователь не найден');
+        if ($cur === 'admin' && $role !== 'admin' && (int) $pdo->query("SELECT COUNT(*) FROM zr_users WHERE role = 'admin'")->fetchColumn() <= 1)
+            fail(400, 'Нельзя убрать последнего администратора');
+        $pdo->prepare('UPDATE zr_users SET role = ? WHERE id = ?')->execute([$role, $id]);
         out(['ok' => true]);
     }
 

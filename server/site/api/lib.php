@@ -64,7 +64,22 @@ function migrate(PDO $pdo): void {
         iid VARCHAR(64) PRIMARY KEY, first_at BIGINT NOT NULL, last_at BIGINT NOT NULL,
         ver INT NOT NULL DEFAULT 0, model VARCHAR(80) NOT NULL DEFAULT '', sdk INT NOT NULL DEFAULT 0,
         user_id INT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_meta (k VARCHAR(64) PRIMARY KEY, v VARCHAR(255) NOT NULL)$eng");
+    // Роли доступа: admin — всё и управление доступами, analyst — статистика установок, user — только свои данные
+    try { $pdo->query('SELECT role FROM zr_users LIMIT 1'); }
+    catch (Throwable $e) { $pdo->exec("ALTER TABLE zr_users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'user'"); }
+    // Один раз: первый зарегистрированный аккаунт становится администратором
+    $done = $pdo->query("SELECT v FROM zr_meta WHERE k = 'admin_bootstrap'")->fetchColumn();
+    if ($done === false) {
+        $first = $pdo->query('SELECT MIN(id) FROM zr_users')->fetchColumn();
+        if ($first) {
+            $pdo->prepare("UPDATE zr_users SET role = 'admin' WHERE id = ?")->execute([(int) $first]);
+            $pdo->prepare("INSERT INTO zr_meta (k, v) VALUES ('admin_bootstrap', ?)")->execute([(string) $first]);
+        }
+    }
 }
+
+const ROLES = ['admin' => 'Администратор', 'analyst' => 'Статистика', 'user' => 'Пользователь'];
 
 function now(): int { return (int) round(microtime(true) * 1000); }
 
@@ -134,12 +149,16 @@ function new_token(int $userId, string $device): string {
 
 function valid_email(string $e): bool { return (bool) filter_var($e, FILTER_VALIDATE_EMAIL) && strlen($e) <= 190; }
 
-/** Администратор — первый зарегистрированный аккаунт (или id из config.php: 'admins' => [1, 5]). */
-function is_admin(array $u): bool {
-    $ids = cfg()['admins'] ?? null;
-    if (is_array($ids) && $ids) return in_array((int) $u['id'], array_map('intval', $ids), true);
-    return (int) $u['id'] === (int) db()->query('SELECT MIN(id) FROM zr_users')->fetchColumn();
+function role_of(array $u): string {
+    $st = db()->prepare('SELECT role FROM zr_users WHERE id = ?');
+    $st->execute([(int) $u['id']]);
+    $r = (string) $st->fetchColumn();
+    return isset(ROLES[$r]) ? $r : 'user';
 }
+/** Управление доступами и пользователями. */
+function is_admin(array $u): bool { return role_of($u) === 'admin'; }
+/** Просмотр статистики установок и скачиваний. */
+function can_stats(array $u): bool { return in_array(role_of($u), ['admin', 'analyst'], true); }
 
 /** Без токена — null (а не 401): для запросов, где вход необязателен. */
 function auth_optional(): ?array {
