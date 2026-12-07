@@ -71,7 +71,14 @@ class QuickWidget : GlanceAppWidget() {
                     GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(16.dp).background(QCHIP).clickable(actionStartActivity(text)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("✏️ Написать", style = TextStyle(color = QFG, fontSize = 15.sp, textAlign = TextAlign.Center))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.glance.Image(
+                            androidx.glance.ImageProvider(app.calstats.R.drawable.ic_x_edit), "Написать",
+                            GlanceModifier.size(18.dp), colorFilter = androidx.glance.ColorFilter.tint(QFG),
+                        )
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text("Написать", style = TextStyle(color = QFG, fontSize = 15.sp, textAlign = TextAlign.Center))
+                    }
                 }
             }
         }

@@ -78,9 +78,9 @@ fun AnalysisTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = { Text("Анализ", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 actions = {
-                    IconButton(onClick = { vm.syncNow() }) { Icon(Icons.Filled.Refresh, "Синхронизировать") }
-                    IconButton(onClick = { vm.push(Screen.Colors) }) { Icon(Icons.Filled.Edit, "Названия направлений") }
-                    IconButton(onClick = { vm.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Настройки") }
+                    IconButton(onClick = { vm.syncNow() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_refresh), "Синхронизировать") }
+                    IconButton(onClick = { vm.push(Screen.Colors) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_edit), "Названия направлений") }
+                    IconButton(onClick = { vm.push(Screen.Settings) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), "Настройки") }
                 },
             )
         },

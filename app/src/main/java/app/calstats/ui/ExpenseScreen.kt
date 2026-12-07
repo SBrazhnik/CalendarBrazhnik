@@ -164,10 +164,10 @@ fun ExpenseScreen(vm: MainViewModel, bookId: String, expenseId: String?, snackba
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.Filled.Close, "Закрыть") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Закрыть") } },
                 title = { Text(if (isTransfer) "Перевод" else if (existing == null) "Новый чек" else "Чек") },
                 actions = {
-                    if (existing != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Удалить") }
+                    if (existing != null) IconButton(onClick = { confirmDelete = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), "Удалить") }
                     Button(
                         enabled = draft != null,
                         onClick = {
@@ -318,7 +318,7 @@ fun ExpenseScreen(vm: MainViewModel, bookId: String, expenseId: String?, snackba
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                             modifier = Modifier.width(100.dp),
                                         )
-                                        IconButton(onClick = { items.remove(d) }) { Icon(Icons.Filled.Close, "Убрать") }
+                                        IconButton(onClick = { items.remove(d) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Убрать") }
                                     }
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         members.forEach { p ->
@@ -333,7 +333,7 @@ fun ExpenseScreen(vm: MainViewModel, bookId: String, expenseId: String?, snackba
                             }
                         }
                         OutlinedButton(onClick = { items.add(ItemDraft(newId(), "", "", book.memberIds.toSet())) }) {
-                            Icon(Icons.Filled.Add, null)
+                            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null)
                             Spacer(Modifier.width(6.dp))
                             Text("Позиция чека")
                         }

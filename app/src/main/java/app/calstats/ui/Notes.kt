@@ -251,9 +251,9 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     else Text(if (archive) "Архив заметок" else "Заметки", style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 },
                 actions = {
-                    IconButton(onClick = { search = !search; if (!search) query = "" }) { Icon(if (search) Icons.Filled.Close else Icons.Filled.Search, "Поиск") }
+                    IconButton(onClick = { search = !search; if (!search) query = "" }) { Icon(if (search) androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close) else androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_search), "Поиск") }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Ещё") }
+                        IconButton(onClick = { menu = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Новая папка") }, onClick = { menu = false; editFolder = NoteFolder(newId(), "", order = folders.size) })
                             DropdownMenuItem(text = { Text(if (archive) "Все заметки" else "Архив") }, onClick = { menu = false; archive = !archive })
@@ -275,10 +275,10 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     SmallFloatingActionButton(onClick = {
                         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) newRecordingNote(vm, ctx)
                         else micPerm.launch(Manifest.permission.RECORD_AUDIO)
-                    }) { Text("🎙") }
-                    SmallFloatingActionButton(onClick = { newNote(true) }) { Icon(Icons.AutoMirrored.Filled.List, "Новый список") }
-                    ExtendedFloatingActionButton(onClick = { newNote(false) }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Заметка") })
-                } else ExtendedFloatingActionButton(onClick = { quickReminder = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Напоминание") })
+                    }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_record), "Запись совещания") }
+                    SmallFloatingActionButton(onClick = { newNote(true) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_list), "Новый список") }
+                    ExtendedFloatingActionButton(onClick = { newNote(false) }, icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) }, text = { Text("Заметка") })
+                } else ExtendedFloatingActionButton(onClick = { quickReminder = true }, icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) }, text = { Text("Напоминание") })
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -721,7 +721,7 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
                 title = {},
                 actions = {
                     IconButton(onClick = { reminder = true }) { Text("⏰", fontSize = 20.sp) }
@@ -735,9 +735,9 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                             DropdownMenuItem(text = { Text("🗣 Надиктовать текст") }, onClick = { attachMenu = false; dictate() })
                         }
                     }
-                    IconButton(onClick = { pinned = !pinned }) { Icon(if (pinned) Icons.Filled.Star else Icons.Outlined.Star, if (pinned) "Открепить" else "Закрепить") }
+                    IconButton(onClick = { pinned = !pinned }) { Icon(if (pinned) androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_star) else androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_star), if (pinned) "Открепить" else "Закрепить") }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Ещё") }
+                        IconButton(onClick = { menu = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("✨ Умные функции") }, onClick = { menu = false; smart = true })
                             DropdownMenuItem(text = { Text("🎨 Цвет заметки") }, onClick = { menu = false; colorDialog = true })
@@ -758,12 +758,12 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                                 }
                                 isChecklist = !isChecklist
                             })
-                            DropdownMenuItem(text = { Text("Поделиться") }, leadingIcon = { Icon(Icons.Filled.Share, null) }, onClick = { menu = false; shareText(ctx, latest.asText(), latest.title.ifBlank { null }) })
+                            DropdownMenuItem(text = { Text("Поделиться") }, leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_share), null) }, onClick = { menu = false; shareText(ctx, latest.asText(), latest.title.ifBlank { null }) })
                             DropdownMenuItem(text = { Text(if (archived) "Вернуть из архива" else "В архив") }, onClick = {
                                 menu = false; archived = !archived; persist(build())
                                 vm.message = if (archived) "Заметка в архиве" else "Заметка возвращена"; vm.pop()
                             })
-                            DropdownMenuItem(text = { Text("Удалить") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = false; confirmDelete = true })
+                            DropdownMenuItem(text = { Text("Удалить") }, leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), null) }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
                 },
@@ -804,7 +804,7 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                     val done = items.filter { it.checked }
                     open.forEach { d -> CheckRow(d, onDelete = { items.remove(d) }, onEnter = { items.add(items.indexOf(d) + 1, CheckDraft(newId(), "", false)) }) }
                     TextButton(onClick = { items.add(items.count { !it.checked }.coerceAtMost(items.size), CheckDraft(newId(), "", false)) }) {
-                        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Пункт")
+                        Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null); Spacer(Modifier.width(6.dp)); Text("Пункт")
                     }
                     if (done.isNotEmpty()) {
                         HorizontalDivider()
@@ -1176,7 +1176,7 @@ private fun CheckRow(d: CheckDraft, onDelete: () -> Unit, onEnter: () -> Unit) {
             keyboardActions = KeyboardActions(onNext = { onEnter() }),
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, "Удалить пункт", Modifier.size(16.dp)) }
+        IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Удалить пункт", Modifier.size(16.dp)) }
     }
 }
 

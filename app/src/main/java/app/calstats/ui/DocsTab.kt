@@ -142,7 +142,7 @@ fun DocsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             if (!locked) {
                 ExtendedFloatingActionButton(
                     onClick = { if (view == DView.DOCS) vm.push(Screen.DocEdit(null)) else addSub = true },
-                    icon = { Icon(Icons.Filled.Add, null) },
+                    icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
                     text = { Text(if (view == DView.DOCS) "Документ" else "Подписка") },
                 )
             }
@@ -208,7 +208,7 @@ private fun LockedView(vm: MainViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Filled.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_lock), null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(12.dp))
         Text("Документы защищены", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
@@ -454,7 +454,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
     if (vm.docsLock && !vm.docsUnlocked) {
         LaunchedEffect(Unit) { unlock(ctx) { vm.docsUnlocked = true } }
         Scaffold(topBar = {
-            TopAppBar(title = { Text("Документ") }, navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } })
+            TopAppBar(title = { Text("Документ") }, navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } })
         }) { pad -> Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { Button(onClick = { unlock(ctx) { vm.docsUnlocked = true } }) { Text("Открыть") } } }
         return
     }
@@ -507,9 +507,9 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
         topBar = {
             TopAppBar(
                 title = { Text(if (original == null) "Новый документ" else kind.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
                 actions = {
-                    if (original != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Удалить") }
+                    if (original != null) IconButton(onClick = { confirmDelete = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), "Удалить") }
                 },
             )
         },
@@ -602,7 +602,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
                         IconButton(
                             onClick = { photos = photos - p },
                             modifier = Modifier.align(Alignment.TopEnd).size(28.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)),
-                        ) { Icon(Icons.Filled.Close, "Убрать", Modifier.size(16.dp), tint = Color.White) }
+                        ) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Убрать", Modifier.size(16.dp), tint = Color.White) }
                     }
                 }
                 Box(

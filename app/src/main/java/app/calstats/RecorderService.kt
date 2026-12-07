@@ -65,7 +65,7 @@ class RecorderService : Service() {
         val openPi = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_QUICK, "note:$note")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
         val n: Notification = NotificationCompat.Builder(this, "rec")
-            .setSmallIcon(R.drawable.ic_mic_tile).setContentTitle("🎙 Идёт запись в заметку")
+            .setSmallIcon(R.drawable.ic_x_record).setContentTitle("🎙 Идёт запись в заметку")
             .setContentText("Нажмите, чтобы открыть заметку").setUsesChronometer(true).setWhen(System.currentTimeMillis())
             .setOngoing(true).setContentIntent(openPi).addAction(0, "Остановить", stopPi).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(77, n)

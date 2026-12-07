@@ -178,7 +178,7 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 title = { Text("Финансы", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 actions = {
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Ещё") }
+                        IconButton(onClick = { menu = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("🏦 Банки: автоучёт операций") }, onClick = { menu = false; banks = true })
                             DropdownMenuItem(text = { Text("🧾 Сканировать QR-код чека") }, onClick = { menu = false; vm.scanReceipt(ctx) })
@@ -205,10 +205,10 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             if (view == "DEBTS") {
                 ExtendedFloatingActionButton(
                     onClick = { debtDialog = app.calstats.work.Debt(newId(), "", date = vm.today.toString()) },
-                    icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Долг") },
+                    icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) }, text = { Text("Долг") },
                 )
             } else {
-                ExtendedFloatingActionButton(onClick = { newTx() }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Операция") })
+                ExtendedFloatingActionButton(onClick = { newTx() }, icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) }, text = { Text("Операция") })
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -217,14 +217,14 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             SubTabs("fin", FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { view = it }
             if (view in listOf("OVERVIEW", "TXS", "BUDGETS")) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Назад") }
+                    IconButton(onClick = { month = month.minusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
                     Text(
                         Fmt.monthName(month.monthValue) + if (month.year != vm.today.year) " ${month.year}" else "",
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
-                    IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Вперёд") }
+                    IconButton(onClick = { month = month.plusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), "Вперёд") }
                 }
             }
             LazyColumn(
@@ -1084,7 +1084,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                     done = true
                     vm.updateWork { FinanceOps.deleteTx(it, t.id) }
                     onDismiss()
-                }, modifier = Modifier.height(52.dp)) { Icon(Icons.Filled.Delete, "Удалить") }
+                }, modifier = Modifier.height(52.dp)) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), "Удалить") }
                 Button(onClick = { if (save()) onDismiss() }, enabled = (SplitMath.parse(amount) ?: 0) > 0, modifier = Modifier.weight(1f).height(52.dp)) {
                     Text(if (exists) "Сохранить" else "Добавить")
                 }

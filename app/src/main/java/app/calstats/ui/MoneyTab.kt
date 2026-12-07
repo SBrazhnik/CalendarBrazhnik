@@ -118,7 +118,7 @@ fun MoneyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Новый счёт") })
+            ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) }, text = { Text("Новый счёт") })
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
@@ -293,12 +293,12 @@ fun BookScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
                 title = { Text(book.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
                     IconButton(onClick = { share(ctx, summary(w, book, expenses)) }) { Icon(painterResource(R.drawable.ic_share), "Поделиться") }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Ещё") }
+                        IconButton(onClick = { menu = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Название и участники") }, onClick = {
                                 menu = false
@@ -320,7 +320,7 @@ fun BookScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { vm.push(Screen.ExpenseEdit(id, null)) },
-                icon = { Icon(Icons.Filled.Add, null) },
+                icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
                 text = { Text("Чек") },
             )
         },

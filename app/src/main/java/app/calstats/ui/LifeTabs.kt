@@ -142,7 +142,7 @@ internal fun ModuleScaffold(
                 scrollBehavior = scroll,
             )
         },
-        floatingActionButton = { fab?.let { (t, a) -> ExtendedFloatingActionButton(onClick = a, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(t) }) } },
+        floatingActionButton = { fab?.let { (t, a) -> ExtendedFloatingActionButton(onClick = a, icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) }, text = { Text(t) }) } },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         LazyColumn(
@@ -192,7 +192,7 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             if (cur != null) IconButton(onClick = {
                 val t = Shop.shareText(cur, w.shopItems.filter { it.listId == cur.id })
                 ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "Отправить список"))
-            }) { Icon(Icons.Filled.Share, "Поделиться") }
+            }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_share), "Поделиться") }
         },
     ) {
         item {
@@ -212,7 +212,7 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { add() }),
-                    trailingIcon = { if (input.isNotBlank()) IconButton(onClick = { add() }) { Icon(Icons.Filled.Add, "Добавить") } },
+                    trailingIcon = { if (input.isNotBlank()) IconButton(onClick = { add() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Добавить") } },
                 )
             }
             val all = w.shopItems.filter { it.listId == cur.id }
@@ -343,9 +343,9 @@ fun GoalsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     ModuleScaffold("Цели", snackbar, fab = "Цель" to { edit = LifeGoal(newId(), "", year = year) }) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { year-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null) }
+                IconButton(onClick = { year-- }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), null) }
                 Text("$year", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton(onClick = { year++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                IconButton(onClick = { year++ }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), null) }
             }
         }
         item(key = "goals_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.GOALS) }
@@ -495,7 +495,7 @@ private fun GoalDialog(vm: MainViewModel, g: LifeGoal, onDismiss: () -> Unit) {
                     step, { step = it }, label = { Text("+ шаг") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (step.isNotBlank()) { steps = steps + GoalStep(newId(), step.trim()); step = "" } }),
-                    trailingIcon = { if (step.isNotBlank()) IconButton(onClick = { steps = steps + GoalStep(newId(), step.trim()); step = "" }) { Icon(Icons.Filled.Add, null) } },
+                    trailingIcon = { if (step.isNotBlank()) IconButton(onClick = { steps = steps + GoalStep(newId(), step.trim()); step = "" }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) } },
                 )
                 OutlinedButton(onClick = { pickDate(ctx, deadline ?: LocalDate.of(g.year, 12, 31)) { deadline = it } }) { Text(deadline?.let { "Срок: ${Fmt.date(it)}" } ?: "Срок") }
                 if (exists) {
@@ -557,14 +557,14 @@ fun JournalTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     ModuleScaffold("Дневник", snackbar) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (changed) save(); day = d.minusDays(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null) }
+                IconButton(onClick = { if (changed) save(); day = d.minusDays(1).toString() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), null) }
                 Text(
                     "📅 " + Fmt.dayTitle(d, vm.today),
                     Modifier.weight(1f).clickable { pickDate(ctx, d) { if (changed) save(); day = it.toString() } },
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                IconButton(onClick = { if (changed) save(); day = d.plusDays(1).toString() }, enabled = d < vm.today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                IconButton(onClick = { if (changed) save(); day = d.plusDays(1).toString() }, enabled = d < vm.today) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), null) }
             }
         }
         if (streak > 0) item { Hint("✍ Записи $streak ${Fmt.plural(streak.toLong(), "день", "дня", "дней")} подряд") }

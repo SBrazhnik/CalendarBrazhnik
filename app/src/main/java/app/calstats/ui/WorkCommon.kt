@@ -44,7 +44,7 @@ fun Avatar(p: Person?, size: Dp = 24.dp) {
             Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Person, "Не назначено", Modifier.size(size * 0.7f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_user), "Не назначено", Modifier.size(size * 0.7f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
@@ -123,7 +123,7 @@ fun TaskCheck(done: Boolean, color: Int?, onToggle: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         AnimatedVisibility(visible = done) {
-            Icon(Icons.Filled.Check, "Выполнено", tint = Color.White, modifier = Modifier.size(15.dp))
+            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_check), "Выполнено", tint = Color.White, modifier = Modifier.size(15.dp))
         }
     }
 }

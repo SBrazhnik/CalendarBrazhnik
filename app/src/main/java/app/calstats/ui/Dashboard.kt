@@ -122,8 +122,8 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     if (vm.editHome) {
                         TextButton(onClick = { vm.editHome = false }) { Text("Готово", fontWeight = FontWeight.Bold) }
                     } else {
-                        IconButton(onClick = { vm.push(Screen.Search) }) { Icon(Icons.Filled.Search, "Поиск") }
-                        IconButton(onClick = { vm.editHome = true }) { Icon(Icons.Filled.Edit, "Настроить Главную") }
+                        IconButton(onClick = { vm.push(Screen.Search) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_search), "Поиск") }
+                        IconButton(onClick = { vm.editHome = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_edit), "Настроить Главную") }
                         Box(Modifier.padding(end = 8.dp).clip(CircleShape).clickable { vm.push(Screen.Profile) }) { Avatar(vm, 34.dp) }
                     }
                 },
@@ -304,7 +304,7 @@ private fun TileControls(vm: MainViewModel, t: Tab) {
     val z = vm.tileSize(t)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { vm.moveTile(t, -1) }, enabled = i > 0, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Раньше", Modifier.size(20.dp))
+            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Раньше", Modifier.size(20.dp))
         }
         Box(
             Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
@@ -314,7 +314,7 @@ private fun TileControls(vm: MainViewModel, t: Tab) {
             Text("⚙ " + when (z) { TileSize.SMALL -> "S"; TileSize.MEDIUM -> "M"; TileSize.LARGE -> "L" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         IconButton(onClick = { vm.moveTile(t, 1) }, enabled = i in 0 until vis.lastIndex, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Позже", Modifier.size(20.dp))
+            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), "Позже", Modifier.size(20.dp))
         }
     }
 }

@@ -207,7 +207,7 @@ fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     IconButton(onClick = {
                         vm.updateWork { it.copy(meName = name.trim().ifBlank { "Я" }) }
                         vm.pop()
-                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                    }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") }
                 },
             )
         },

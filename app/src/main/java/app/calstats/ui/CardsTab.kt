@@ -211,7 +211,7 @@ fun CardsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         },
         floatingActionButton = {
             Box {
-                ExtendedFloatingActionButton(onClick = { addMenu = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Карта") })
+                ExtendedFloatingActionButton(onClick = { addMenu = true }, icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) }, text = { Text("Карта") })
                 DropdownMenu(addMenu, { addMenu = false }) {
                     DropdownMenuItem(text = { Text("📷 Сканировать штрихкод") }, onClick = { addMenu = false; scan() })
                     DropdownMenuItem(text = { Text("🖼 С фото карты") }, onClick = { addMenu = false; photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
@@ -237,7 +237,7 @@ fun CardsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { GridItemSpan(2) }) {
-                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Найти магазин") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true)
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Найти магазин") }, leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_search), null) }, singleLine = true)
             }
             if (vm.work.cards.isEmpty()) {
                 item(span = { GridItemSpan(2) }) {

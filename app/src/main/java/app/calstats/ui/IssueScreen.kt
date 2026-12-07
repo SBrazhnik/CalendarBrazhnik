@@ -134,7 +134,7 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TypeIcon(issue.type, 18.dp)
@@ -144,11 +144,11 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                 },
                 actions = {
                     Box {
-                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Filled.MoreVert, "Ещё") }
+                        IconButton(onClick = { topMenu = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё") }
                         DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text("Запланировать в календаре") },
-                                leadingIcon = { Icon(Icons.Filled.DateRange, null) },
+                                leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_m_calendar), null) },
                                 onClick = {
                                     topMenu = false
                                     save()
@@ -163,7 +163,7 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                                     })
                                 }
                             }
-                            DropdownMenuItem(text = { Text("Удалить") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = {
+                            DropdownMenuItem(text = { Text("Удалить") }, leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), null) }, onClick = {
                                 topMenu = false
                                 confirmDelete = true
                             })
@@ -214,7 +214,7 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(issue.status.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Filled.ArrowDropDown, null, tint = Color.White)
+                    Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), null, tint = Color.White)
                 }
                 DropdownMenu(expanded = statusMenu, onDismissRequest = { statusMenu = false }) {
                     Status.entries.forEach { s ->
@@ -340,7 +340,7 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                                     selected = false,
                                     onClick = { save { it.copy(labels = it.labels - l) } },
                                     label = { Text(l, fontSize = 12.sp) },
-                                    trailingIcon = { Icon(Icons.Filled.Close, "Убрать", Modifier.size(14.dp)) },
+                                    trailingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Убрать", Modifier.size(14.dp)) },
                                 )
                             }
                             TextButton(onClick = { labelDialog = true }) { Text("+ метка") }
@@ -365,7 +365,7 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Подзадачи", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     if (subs.isNotEmpty()) Text("${subs.count { it.done }} из ${subs.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    IconButton(onClick = { addSub = true }) { Icon(Icons.Filled.Add, "Добавить подзадачу") }
+                    IconButton(onClick = { addSub = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Добавить подзадачу") }
                 }
                 if (subs.isNotEmpty()) {
                     LinearProgressIndicator(
@@ -433,7 +433,7 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                     }
                     Text(Durations.format(l.minutes), fontWeight = FontWeight.SemiBold)
                     IconButton(onClick = { vm.updateWork { WorkOps.removeWorklog(it, id, l.id) } }) {
-                        Icon(Icons.Filled.Close, "Удалить запись", Modifier.size(18.dp))
+                        Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Удалить запись", Modifier.size(18.dp))
                     }
                 }
             }
@@ -474,7 +474,7 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                             comment = ""
                         }
                     },
-                ) { Icon(Icons.AutoMirrored.Filled.Send, "Отправить") }
+                ) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_send), "Отправить") }
             }
             Text(
                 "Создана ${Fmt.date(Fmt.dayOfMillis(issue.created))} · обновлена ${Fmt.date(Fmt.dayOfMillis(issue.updated))}",
@@ -621,7 +621,7 @@ private fun DateField(date: LocalDate?, overdue: Boolean = false, onChange: (Loc
         )
         if (date != null) {
             IconButton(onClick = { onChange(null) }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.Close, "Очистить", Modifier.size(16.dp))
+                Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Очистить", Modifier.size(16.dp))
             }
         }
     }

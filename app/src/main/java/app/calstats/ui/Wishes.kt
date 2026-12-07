@@ -125,7 +125,7 @@ fun WishesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { editing = WishList(newId(), "", color = PALETTE[lists.size % PALETTE.size]) },
-                icon = { Icon(Icons.Filled.Add, null) },
+                icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
                 text = { Text("Список") },
             )
         },
@@ -330,12 +330,12 @@ fun WishListScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
                 title = { Text("${list.emoji} ${list.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
-                    IconButton(onClick = { shareText(ctx, wishListText(vm, list, items)) }) { Icon(Icons.Filled.Share, "Поделиться") }
+                    IconButton(onClick = { shareText(ctx, wishListText(vm, list, items)) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_share), "Поделиться") }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.Edit, "Изменить") }
+                        IconButton(onClick = { menu = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_edit), "Изменить") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Название, повод, дата") }, onClick = {
                                 menu = false
@@ -357,7 +357,7 @@ fun WishListScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { editWish = Wish(newId(), id, "") },
-                icon = { Icon(Icons.Filled.Add, null) },
+                icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
                 text = { Text("Желание") },
             )
         },
@@ -464,7 +464,7 @@ private fun WishCard(vm: MainViewModel, x: Wish, onClick: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         repeat(3) { k ->
                             Icon(
-                                Icons.Filled.Star, null,
+                                androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_star), null,
                                 Modifier.size(14.dp),
                                 tint = if (k < x.priority) Color(0xFFFFB400) else MaterialTheme.colorScheme.outlineVariant,
                             )
@@ -590,7 +590,7 @@ private fun WishSheet(vm: MainViewModel, x: Wish, onDismiss: () -> Unit) {
             Row {
                 (1..3).forEach { k ->
                     IconButton(onClick = { priority = k }) {
-                        Icon(Icons.Filled.Star, "$k", tint = if (k <= priority) Color(0xFFFFB400) else MaterialTheme.colorScheme.outlineVariant)
+                        Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_star), "$k", tint = if (k <= priority) Color(0xFFFFB400) else MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -614,7 +614,7 @@ private fun WishSheet(vm: MainViewModel, x: Wish, onDismiss: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (exists) {
                     OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.height(52.dp)) {
-                        Icon(Icons.Filled.Delete, null)
+                        Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), null)
                     }
                 }
                 Button(

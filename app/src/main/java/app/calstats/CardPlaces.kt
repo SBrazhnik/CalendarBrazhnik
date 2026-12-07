@@ -110,7 +110,7 @@ class CardPlaceReceiver : BroadcastReceiver() {
             val open = Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_QUICK, "card:${c.id}")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val pi = PendingIntent.getActivity(ctx, c.id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val n = NotificationCompat.Builder(ctx, "cards").setSmallIcon(R.drawable.ic_card_tile)
+            val n = NotificationCompat.Builder(ctx, "cards").setSmallIcon(R.drawable.ic_m_cards)
                 .setContentTitle("💳 Вы рядом: ${c.store}").setContentText("Нажмите, чтобы открыть карту").setContentIntent(pi).setAutoCancel(true).build()
             runCatching { nm.notify(9000 + (c.id.hashCode() and 0xfff), n) }
         }

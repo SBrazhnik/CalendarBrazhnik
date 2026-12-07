@@ -77,7 +77,7 @@ fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             TopAppBar(
                 title = { Text("Цвета и направления") },
                 navigationIcon = {
-                    IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                    IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") }
                 },
             )
         },

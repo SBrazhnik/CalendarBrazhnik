@@ -52,7 +52,7 @@ fun TrashScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         topBar = {
             TopAppBar(
                 title = { Text("Корзина") },
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
                 actions = { if (list.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text("Очистить") } },
             )
         },

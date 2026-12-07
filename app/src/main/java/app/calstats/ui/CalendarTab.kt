@@ -149,20 +149,20 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(title, style = MaterialTheme.typography.titleLarge)
-                        Icon(Icons.Filled.ArrowDropDown, "Перейти к дате")
+                        Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), "Перейти к дате")
                     }
                 },
                 actions = {
                     TodayButton(vm.today.dayOfMonth) { vm.selectedDate = vm.today }
                     IconButton(onClick = { vm.changeMonthCollapsed(!collapsed) }) {
-                        Icon(if (collapsed) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, if (collapsed) "Развернуть месяц" else "Свернуть месяц")
+                        Icon(if (collapsed) androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d) else androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_u), if (collapsed) "Развернуть месяц" else "Свернуть месяц")
                     }
                     Box {
-                        IconButton(onClick = { moreMenu = true }) { Icon(Icons.Filled.MoreVert, "Ещё") }
+                        IconButton(onClick = { moreMenu = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё") }
                         DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text("Синхронизировать") },
-                                leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                                leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_refresh), null) },
                                 onClick = {
                                     moreMenu = false
                                     vm.syncNow()
@@ -170,7 +170,7 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             )
                             DropdownMenuItem(
                                 text = { Text("Настройки") },
-                                leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                                leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), null) },
                                 onClick = {
                                     moreMenu = false
                                     vm.push(Screen.Settings)
@@ -192,7 +192,7 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 FloatingActionButton(
                     onClick = { vm.push(Screen.Edit(presetDate = vm.selectedDate)) },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
-                ) { Icon(Icons.Filled.Add, "Новое событие") }
+                ) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Новое событие") }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -315,7 +315,7 @@ private fun DayList(vm: MainViewModel, date: LocalDate, events: List<EventInstan
                         // нажатие на имя — карточка контакта в телефоне
                         Text("🎂  $b", Modifier.weight(1f).clickable { app.calstats.Birthdays.open(ctxB, bd) }.padding(vertical = 14.dp),
                             style = MaterialTheme.typography.bodyMedium)
-                        androidx.compose.material3.TextButton(onClick = { greet = true }) { Text("🎉 Поздравить") }
+                        androidx.compose.material3.TextButton(onClick = { greet = true }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_party), "Поздравить") }
                     }
                 }
                 if (greet) GreetingDialog("День рождения ${bd.name}", contactId = bd.contactId) { greet = false }

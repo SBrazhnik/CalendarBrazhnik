@@ -83,7 +83,7 @@ fun PeopleScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         topBar = {
             TopAppBar(
                 title = { Text("Люди и группы") },
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -252,7 +252,7 @@ fun PeopleScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
 private fun SectionTitle(title: String, onAdd: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "Добавить") }
+        IconButton(onClick = onAdd) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Добавить") }
     }
 }
 
@@ -273,7 +273,7 @@ private fun PersonCard(p: Person, subtitle: String, onClick: () -> Unit) {
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Icon(Icons.Filled.Edit, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_edit), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -332,9 +332,9 @@ fun ProjectEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostStat
         topBar = {
             TopAppBar(
                 title = { Text(if (existing == null) "Новый проект" else "Проект") },
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
                 actions = {
-                    if (existing != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Удалить") }
+                    if (existing != null) IconButton(onClick = { confirmDelete = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), "Удалить") }
                 },
             )
         },

@@ -654,7 +654,7 @@ fun GuideTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 OutlinedTextField(
                     q, { q = it }, Modifier.fillMaxWidth(),
                     placeholder = { Text("Поиск: долг, штрихкод, уведомления…") },
-                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_search), null) },
                     singleLine = true,
                 )
             }
@@ -673,7 +673,7 @@ fun GuideTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                 Text(g.title, style = MaterialTheme.typography.titleMedium)
                                 Text(g.intro, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (expanded) 4 else 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null)
+                            Icon(if (expanded) androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_u) else androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), null)
                         }
                         if (expanded) {
                             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

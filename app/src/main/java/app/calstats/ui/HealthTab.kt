@@ -138,7 +138,7 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     if (vm.healthGranted > 0) {
                         IconButton(onClick = { vm.refreshHealth(true) }) {
                             if (vm.healthLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else Icon(Icons.Filled.Refresh, "Обновить")
+                            else Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_refresh), "Обновить")
                         }
                     }
                 },
@@ -472,7 +472,7 @@ private fun FoodView(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> Un
                         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${m.emoji} ${m.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             if (list.isNotEmpty()) Text("${list.sumOf { it.kcal }.roundToInt()} ккал", style = MaterialTheme.typography.labelLarge)
-                            IconButton(onClick = { onAdd(m) }) { Icon(Icons.Filled.Add, "Добавить") }
+                            IconButton(onClick = { onAdd(m) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Добавить") }
                         }
                         list.forEach { e ->
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -487,7 +487,7 @@ private fun FoodView(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> Un
                                 }
                                 Text("${e.kcal.roundToInt()}", style = MaterialTheme.typography.labelLarge)
                                 IconButton(onClick = { vm.updateWork { HealthOps.deleteFood(it, e.id) } }) {
-                                    Icon(Icons.Filled.Close, "Удалить", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Удалить", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -565,7 +565,7 @@ private fun FoodSheet(vm: MainViewModel, date: LocalDate, meal0: Meal, onDismiss
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 placeholder = { Text("Продукт или блюдо") },
                 singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_search), null) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -862,7 +862,7 @@ private fun DayPicker(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> U
     val ctx = LocalContext.current
     Column {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onDay(day.minusDays(1)) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Раньше") }
+        IconButton(onClick = { onDay(day.minusDays(1)) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Раньше") }
         Box(
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable {
                 pickDate(ctx, day) { if (!it.isAfter(vm.today)) onDay(it) }
@@ -871,7 +871,7 @@ private fun DayPicker(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> U
         ) {
             Text("📅 " + Fmt.dayTitle(day, vm.today), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         }
-        IconButton(onClick = { onDay(day.plusDays(1)) }, enabled = day < vm.today) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Позже") }
+        IconButton(onClick = { onDay(day.plusDays(1)) }, enabled = day < vm.today) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), "Позже") }
     }
     if (day != vm.today) {
         TextButton(onClick = { onDay(vm.today) }, modifier = Modifier.fillMaxWidth()) { Text("Вернуться к сегодня") }

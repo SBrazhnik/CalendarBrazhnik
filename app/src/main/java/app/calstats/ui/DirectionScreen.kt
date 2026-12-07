@@ -75,14 +75,14 @@ fun DirectionScreen(vm: MainViewModel, key: String, snackbar: SnackbarHostState)
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                    IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") }
                 },
             )
         },
         floatingActionButton = {
             if (group != null) {
                 FloatingActionButton(onClick = { vm.push(Screen.Edit(presetColor = group.color)) }) {
-                    Icon(Icons.Filled.Add, "Новое событие")
+                    Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), "Новое событие")
                 }
             }
         },

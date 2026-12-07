@@ -109,10 +109,10 @@ fun MealsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         if (part == "WEEK") {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { week-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null) }
+                    IconButton(onClick = { week-- }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), null) }
                     Text("${Fmt.date(monday).substringBeforeLast(' ')} – ${Fmt.date(monday.plusDays(6)).substringBeforeLast(' ')}",
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    IconButton(onClick = { week++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                    IconButton(onClick = { week++ }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), null) }
                 }
             }
             item {
@@ -1159,10 +1159,10 @@ fun FriendsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         if (f.phone.isNotBlank()) TextButton(onClick = {
                             runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + f.phone)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                             touched(f)
-                        }) { Text("📞 Позвонить") }
-                        TextButton(onClick = { openChat(ctx, f); touched(f) }) { Text("💬 Написать") }
-                        if (bdIn != null && bdIn <= 7) TextButton(onClick = { greet = f }) { Text("🎉") }
-                        TextButton(onClick = { touched(f); vm.message = "Отмечено: на связи с ${f.name}" }) { Text("✓") }
+                        }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_phone), "Позвонить") }
+                        TextButton(onClick = { openChat(ctx, f); touched(f) }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_message), "Написать") }
+                        if (bdIn != null && bdIn <= 7) TextButton(onClick = { greet = f }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_party), "") }
+                        TextButton(onClick = { touched(f); vm.message = "Отмечено: на связи с ${f.name}" }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_check), "") }
                     }
                     if (f.gifts.isNotBlank() && bdIn != null && bdIn <= 30) Text("🎁 Идеи: ${f.gifts}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
                 }
@@ -1192,7 +1192,7 @@ private fun FriendDialog(vm: MainViewModel, f: app.calstats.work.Friend, onDismi
         title = { Text(if (exists) f.name else "Близкий человек") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = pick, modifier = Modifier.fillMaxWidth()) { Text("📇 Выбрать из контактов") }
+                OutlinedButton(onClick = pick, modifier = Modifier.fillMaxWidth()) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_contact), "Выбрать из контактов") }
                 OutlinedTextField(name, { name = it }, label = { Text("Имя") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("🙂", "❤️", "👩", "👨", "👵", "👴", "🧒", "🤝", "💼").forEach { e -> FilterChip(emoji == e, { emoji = e }, label = { Text(e) }) }
@@ -1258,8 +1258,8 @@ fun ParcelsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             TextButton(onClick = {
                                 runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(app.calstats.Parcels.trackUrl(p))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            }) { Text("🔎 Отследить") }
-                            if (p.status != "DONE") TextButton(onClick = { save(p.copy(status = "DONE")); vm.message = "📦 Получено: ${p.title}" }) { Text("✓ Получил") }
+                            }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_search), "Отследить") }
+                            if (p.status != "DONE") TextButton(onClick = { save(p.copy(status = "DONE")); vm.message = "📦 Получено: ${p.title}" }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_check), "Получил") }
                             if (p.status == "TRANSIT") TextButton(onClick = { save(p.copy(status = "READY", readyAt = vm.today.toString())) }) { Text("Пришла") }
                         }
                     }

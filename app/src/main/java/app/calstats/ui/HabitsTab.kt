@@ -118,7 +118,7 @@ fun HabitsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { edit = Habit(newId(), "", color = PALETTE[w.habits.size % PALETTE.size], created = today.toString()) },
-                icon = { Icon(Icons.Filled.Add, null) },
+                icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
                 text = { Text("Привычка") },
             )
         },
@@ -254,7 +254,7 @@ private fun DayDot(fill: Float?, color: Color, isToday: Boolean, bad: Boolean = 
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (fill != null && fill >= 1f && !bad) Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint = Color.White)
+        if (fill != null && fill >= 1f && !bad) Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_check), null, Modifier.size(14.dp), tint = Color.White)
     }
 }
 
@@ -437,9 +437,9 @@ private fun HabitDetailSheet(vm: MainViewModel, id: String, onEdit: (Habit) -> U
             }
             // Календарь месяца
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Назад") }
+                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
                 Text("${Fmt.monthName(month.monthValue)} ${month.year}", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Вперёд") }
+                IconButton(onClick = { month = month.plusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), "Вперёд") }
             }
             Row(Modifier.fillMaxWidth()) {
                 (0..6).forEach { k -> Text(Fmt.weekdayShort(k), Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }

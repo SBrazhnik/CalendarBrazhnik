@@ -223,15 +223,15 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = { vm.pop() }) { Icon(Icons.Filled.Close, "Закрыть") }
+                    IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Закрыть") }
                 },
                 actions = {
                     // День рождения или праздник — поздравить в мессенджере, с открыткой
                     if (!isNew && loaded && Greeting.suits(title, allDay)) {
-                        TextButton(onClick = { greet = true }) { Text("🎉 Поздравить") }
+                        TextButton(onClick = { greet = true }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_party), "Поздравить") }
                     }
                     if (!isNew && loaded) {
-                        IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Удалить") }
+                        IconButton(onClick = { confirmDelete = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), "Удалить") }
                     }
                     Button(onClick = { save() }, enabled = loaded, modifier = Modifier.padding(end = 8.dp)) {
                         Text("Сохранить")
@@ -342,7 +342,7 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
             val writable = vm.calendars.filter { it.writable }
             Box {
                 EditRow(
-                    rememberVectorPainter(Icons.Filled.DateRange),
+                    androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_m_calendar),
                     onClick = if (isNew) ({ calendarMenu = true }) else null,
                 ) {
                     calendar?.let { ColorDot(it.color, 12.dp) }
@@ -393,13 +393,13 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
 
             // Напоминания
             reminders.sorted().forEachIndexed { i, m ->
-                EditRow(if (i == 0) rememberVectorPainter(Icons.Filled.Notifications) else null) {
+                EditRow(if (i == 0) androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_bell) else null) {
                     Text(ReminderOptions.label(m), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    IconButton(onClick = { reminders = reminders - m }) { Icon(Icons.Filled.Close, "Убрать") }
+                    IconButton(onClick = { reminders = reminders - m }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Убрать") }
                 }
             }
             EditRow(
-                if (reminders.isEmpty()) rememberVectorPainter(Icons.Filled.Notifications) else null,
+                if (reminders.isEmpty()) androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_bell) else null,
                 onClick = { reminderDialog = true },
             ) {
                 Text(

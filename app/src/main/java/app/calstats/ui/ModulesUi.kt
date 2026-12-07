@@ -155,7 +155,7 @@ fun ModulesScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         topBar = {
             TopAppBar(
                 title = { Text("Модули") },
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -203,10 +203,10 @@ fun ModulesScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                                     label = { Text(z.title) },
                                 )
                                 IconButton(onClick = { vm.moveModule(t, -1) }, enabled = idx > 0) {
-                                    Icon(Icons.Filled.KeyboardArrowUp, "Выше")
+                                    Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_u), "Выше")
                                 }
                                 IconButton(onClick = { vm.moveModule(t, 1) }, enabled = idx < vm.moduleOrder.lastIndex) {
-                                    Icon(Icons.Filled.KeyboardArrowDown, "Ниже")
+                                    Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), "Ниже")
                                 }
                             }
                         }

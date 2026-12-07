@@ -83,7 +83,7 @@ val LocalOpenDrawer = compositionLocalOf<(() -> Unit)?> { null }
 @Composable
 fun MenuButton() {
     val open = LocalOpenDrawer.current ?: return
-    IconButton(onClick = open) { Icon(Icons.Filled.Menu, "Меню") }
+    IconButton(onClick = open) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_menu), "Меню") }
 }
 
 /** Оболочка приложения: боковое меню со всеми модулями (как в corpdance.ru) и текущий модуль. */
@@ -212,10 +212,10 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
                         Text(t.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         androidx.compose.material3.IconButton(onClick = { vm.moveInMenu(t, -1, shown) }, enabled = on && i > 0, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Filled.KeyboardArrowUp, "Выше")
+                            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_u), "Выше")
                         }
                         androidx.compose.material3.IconButton(onClick = { vm.moveInMenu(t, 1, shown) }, enabled = on && i in 0 until shown.lastIndex, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Filled.KeyboardArrowDown, "Ниже")
+                            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), "Ниже")
                         }
                         androidx.compose.material3.Switch(checked = on, onCheckedChange = { vm.setModuleEnabled(t, it) }, modifier = Modifier.scale(0.75f))
                     }
@@ -229,13 +229,13 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
             if (vm.isEnabled(Tab.ACCOUNTS)) {
                 DrawerItem({ ModuleIcon(Tab.ACCOUNTS, false, 22.dp) }, Tab.ACCOUNTS.title, vm.tab == Tab.ACCOUNTS) { go { vm.tab = Tab.ACCOUNTS } }
             }
-            DrawerItem({ Icon(Icons.Outlined.AccountCircle, null, Modifier.size(22.dp)) }, "Профиль", false) { go { vm.push(Screen.Profile) } }
+            DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_user), null, Modifier.size(22.dp)) }, "Профиль", false) { go { vm.push(Screen.Profile) } }
             if (vm.isEnabled(Tab.GUIDE)) {
                 DrawerItem({ ModuleIcon(Tab.GUIDE, false, 22.dp) }, Tab.GUIDE.title, vm.tab == Tab.GUIDE) { go { vm.tab = Tab.GUIDE } }
             }
-            DrawerItem({ Icon(Icons.Outlined.Info, null, Modifier.size(22.dp)) }, "О приложении", false) { go { vm.push(Screen.About) } }
+            DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_info), null, Modifier.size(22.dp)) }, "О приложении", false) { go { vm.push(Screen.About) } }
             DrawerItem({ Icon(painterResource(R.drawable.ic_apps), null, Modifier.size(22.dp)) }, "Модули", false) { go { vm.push(Screen.Modules) } }
-            DrawerItem({ Icon(Icons.Outlined.Settings, null, Modifier.size(22.dp)) }, "Настройки", false) { go { vm.push(Screen.Settings) } }
+            DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), null, Modifier.size(22.dp)) }, "Настройки", false) { go { vm.push(Screen.Settings) } }
             DrawerDivider()
             DrawerItem(
                 { Icon(painterResource(R.drawable.ic_download), null, Modifier.size(22.dp)) },
@@ -243,7 +243,7 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
                 false,
                 badge = vm.update != null,
             ) { go { vm.push(Screen.Profile) } }
-            DrawerItem({ Icon(Icons.Outlined.Share, null, Modifier.size(22.dp)) }, "Скачать приложение", false) { go { Updater.shareDownloadLink(ctx) } }
+            DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_share), null, Modifier.size(22.dp)) }, "Скачать приложение", false) { go { Updater.shareDownloadLink(ctx) } }
             Spacer(Modifier.height(18.dp))
             // Декоративный знак внизу, как танцоры в меню corpdance
             Image(

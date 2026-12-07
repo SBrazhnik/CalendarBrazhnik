@@ -79,7 +79,7 @@ fun MyDayCard(vm: MainViewModel) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null)
+                Icon(if (expanded) androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_u) else androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), null)
             }
             if (!expanded) return@Column
             birthdays.forEach { b -> Line("🎂", b, null) {} }

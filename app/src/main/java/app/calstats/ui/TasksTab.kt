@@ -126,7 +126,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                 Spacer(Modifier.width(8.dp))
                             }
                             Text(project?.name ?: "Все проекты", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Icon(Icons.Filled.ArrowDropDown, null)
+                            Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), null)
                         }
                         DropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
                             DropdownMenuItem(text = { Text("Все проекты") }, onClick = {
@@ -144,7 +144,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                 )
                             }
                             HorizontalDivider()
-                            DropdownMenuItem(text = { Text("Новый проект") }, leadingIcon = { Icon(Icons.Filled.Add, null) }, onClick = {
+                            DropdownMenuItem(text = { Text("Новый проект") }, leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) }, onClick = {
                                 projectMenu = false
                                 vm.push(Screen.ProjectEdit(null))
                             })
@@ -166,7 +166,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             if (w.projects.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = { creating = true },
-                    icon = { Icon(Icons.Filled.Add, null) },
+                    icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
                     text = { Text("Создать") },
                 )
             }
@@ -502,7 +502,7 @@ private fun SprintCard(vm: MainViewModel, s: Sprint, list: List<Issue>, onComple
                     SprintState.CLOSED -> {}
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Ещё") }
+                    IconButton(onClick = { menu = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Изменить") }, onClick = {
                             menu = false
@@ -588,7 +588,7 @@ fun IssueRow(vm: MainViewModel, i: Issue) {
             Spacer(Modifier.width(6.dp))
             Avatar(w.person(i.assigneeId), 20.dp)
             Box {
-                IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.MoreVert, "Ещё", Modifier.size(18.dp)) }
+                IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё", Modifier.size(18.dp)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     val sprints = w.sprints.filter { it.projectId == i.projectId && it.state != SprintState.CLOSED && it.id != i.sprintId }
                     sprints.forEach { s ->

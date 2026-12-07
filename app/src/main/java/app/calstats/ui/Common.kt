@@ -274,7 +274,7 @@ fun PeriodSelector(period: Period, loadStart: LocalDate, onChange: (Period) -> U
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (period.navigable) {
                 IconButton(onClick = { onChange(period.shift(-1)) }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Назад")
+                    Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад")
                 }
             } else {
                 Spacer(Modifier.width(48.dp))
@@ -287,7 +287,7 @@ fun PeriodSelector(period: Period, loadStart: LocalDate, onChange: (Period) -> U
             )
             if (period.navigable) {
                 IconButton(onClick = { onChange(period.shift(1)) }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Вперёд")
+                    Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), "Вперёд")
                 }
             } else {
                 Spacer(Modifier.width(48.dp))
@@ -312,4 +312,14 @@ private fun periodContainsToday(p: Period): Boolean {
     val s = p.start(today)
     val e = p.endExclusive(today)
     return !today.isBefore(s) && today.isBefore(e)
+}
+
+
+/** Значок + подпись в кнопке — единый вид вместо эмодзи. */
+@Composable
+fun IconText(icon: androidx.compose.ui.graphics.painter.Painter, text: String) {
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Icon(icon, null, Modifier.size(18.dp))
+        if (text.isNotEmpty()) { androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp)); Text(text) }
+    }
 }
