@@ -95,39 +95,40 @@ fun moduleColor(t: Tab): Color = when (t) {
     Tab.DEV -> Color(0xFF5A6B7A)
 }
 
+/** Значки модулей — единый линейный стиль (одна толщина линии, скругления). */
 @Composable
 fun ModuleIcon(t: Tab, selected: Boolean = false, size: Dp = 24.dp, tint: Color? = null) {
-    val m = Modifier.size(size)
     val c = tint ?: androidx.compose.material3.LocalContentColor.current
-    when (t) {
-        Tab.HOME -> Icon(if (selected) Icons.Filled.Home else Icons.Outlined.Home, null, m, tint = c)
-        Tab.CALENDAR -> Icon(if (selected) Icons.Filled.DateRange else Icons.Outlined.DateRange, null, m, tint = c)
-        Tab.TASKS -> Icon(if (selected) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle, null, m, tint = c)
-        Tab.FINANCE -> Icon(painterResource(R.drawable.ic_tab_money), null, m, tint = c)
-        Tab.HABITS -> Icon(painterResource(R.drawable.ic_repeat), null, m, tint = c)
-        Tab.HEALTH -> Icon(painterResource(R.drawable.ic_health), null, m, tint = c)
-        Tab.DOCS -> Icon(painterResource(R.drawable.ic_docs), null, m, tint = c)
-        Tab.ACCOUNTS -> Icon(painterResource(R.drawable.ic_link), null, m, tint = c)
-        Tab.GUIDE -> Icon(painterResource(R.drawable.ic_book), null, m, tint = c)
-        Tab.SHOPPING -> Icon(painterResource(R.drawable.ic_cart), null, m, tint = c)
-        Tab.CARDS -> Icon(painterResource(R.drawable.ic_cards), null, m, tint = c)
-        Tab.GOALS -> Icon(painterResource(R.drawable.ic_flag), null, m, tint = c)
-        Tab.JOURNAL -> Icon(painterResource(R.drawable.ic_journal), null, m, tint = c)
-        Tab.CAR -> Icon(painterResource(R.drawable.ic_car), null, m, tint = c)
-        Tab.HOME_UTIL -> Icon(painterResource(R.drawable.ic_house), null, m, tint = c)
-        Tab.PETS -> Icon(painterResource(R.drawable.ic_paw), null, m, tint = c)
-        Tab.MONEY -> Icon(painterResource(R.drawable.ic_group), null, m, tint = c)
-        Tab.ANALYSIS -> Icon(painterResource(R.drawable.ic_tab_stats), null, m, tint = c)
-        Tab.WISHES -> Icon(painterResource(R.drawable.ic_tab_gift), null, m, tint = c)
-        Tab.NOTES -> Icon(painterResource(R.drawable.ic_tab_notes), null, m, tint = c)
-        Tab.MEALS -> Icon(painterResource(R.drawable.ic_meals), null, m, tint = c)
-        Tab.WORKOUTS -> Icon(painterResource(R.drawable.ic_workout), null, m, tint = c)
-        Tab.TRIPS -> Icon(painterResource(R.drawable.ic_trip), null, m, tint = c)
-        Tab.READING -> Icon(painterResource(R.drawable.ic_reading), null, m, tint = c)
-        Tab.CHORES -> Icon(painterResource(R.drawable.ic_chores), null, m, tint = c)
-        Tab.PLANTS -> Icon(painterResource(R.drawable.ic_plant), null, m, tint = c)
-        Tab.DEV -> Icon(painterResource(R.drawable.ic_dev), null, m, tint = c)
+    val res = when (t) {
+        Tab.HOME -> R.drawable.ic_m_home
+        Tab.CALENDAR -> R.drawable.ic_m_calendar
+        Tab.TASKS -> R.drawable.ic_m_tasks
+        Tab.FINANCE -> R.drawable.ic_m_finance
+        Tab.HABITS -> R.drawable.ic_m_habits
+        Tab.HEALTH -> R.drawable.ic_m_health
+        Tab.DOCS -> R.drawable.ic_m_docs
+        Tab.ACCOUNTS -> R.drawable.ic_m_accounts
+        Tab.GUIDE -> R.drawable.ic_m_guide
+        Tab.SHOPPING -> R.drawable.ic_m_shopping
+        Tab.CARDS -> R.drawable.ic_m_cards
+        Tab.GOALS -> R.drawable.ic_m_goals
+        Tab.JOURNAL -> R.drawable.ic_m_journal
+        Tab.CAR -> R.drawable.ic_m_car
+        Tab.HOME_UTIL -> R.drawable.ic_m_home_util
+        Tab.PETS -> R.drawable.ic_m_pets
+        Tab.MONEY -> R.drawable.ic_m_money
+        Tab.ANALYSIS -> R.drawable.ic_m_analysis
+        Tab.WISHES -> R.drawable.ic_m_wishes
+        Tab.NOTES -> R.drawable.ic_m_notes
+        Tab.MEALS -> R.drawable.ic_m_meals
+        Tab.WORKOUTS -> R.drawable.ic_m_workouts
+        Tab.TRIPS -> R.drawable.ic_m_trips
+        Tab.READING -> R.drawable.ic_m_reading
+        Tab.CHORES -> R.drawable.ic_m_chores
+        Tab.PLANTS -> R.drawable.ic_m_plants
+        Tab.DEV -> R.drawable.ic_m_dev
     }
+    Icon(painterResource(res), null, Modifier.size(size), tint = c)
 }
 
 /** Значок модуля в заголовке карточки: просто цветной символ, без подложки. */
