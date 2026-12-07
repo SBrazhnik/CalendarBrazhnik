@@ -124,6 +124,8 @@ sealed interface Screen {
     data object Modules : Screen
     data class NoteEdit(val id: String) : Screen
     data class WishListDetail(val id: String) : Screen
+    /** Связь с разработчиком: обратная связь (чат) и сообщения. */
+    data class Feedback(val news: Boolean = false) : Screen
 }
 
 /** Тема оформления. */
@@ -790,7 +792,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun scheduleCloud() {
         val ctx = getApplication<android.app.Application>()
-        if (!Cloud.loggedIn(ctx) || !Cloud.auto(ctx)) return
+        if (!Cloud.loggedIn(ctx) || !Cloud.auto(ctx) || !Cloud.isCloud(ctx)) return
         cloudJob?.cancel()
         cloudJob = viewModelScope.launch { kotlinx.coroutines.delay(60_000); cloudSync(quiet = true) }
     }
@@ -826,15 +828,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun cloudLogin(email: String, password: String, name: String?, register: Boolean, done: (String?) -> Unit) {
+    /** Регистрация обязательна; если сервер недоступен — можно продолжить, спросим при следующем запуске. */
+    var regSkipped by mutableStateOf(false)
+    /** Непрочитанное сообщение от разработчика — показывается окном. */
+    var newsShow by mutableStateOf<Account.News?>(null)
+    var thanksOpen by mutableStateOf(false)
+
+    fun checkInbox() {
+        val ctx = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(ctx)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val unread = runCatching { Account.news(ctx) }.getOrNull()?.filter { !it.read }?.minByOrNull { it.id }
+            withContext(Dispatchers.Main) { if (newsShow == null) newsShow = unread }
+        }
+    }
+
+    fun newsRead(n: Account.News) {
+        val ctx = getApplication<android.app.Application>()
+        newsShow = null
+        viewModelScope.launch(Dispatchers.IO) { runCatching { Account.markRead(ctx, listOf(n.id)) }; checkInbox() }
+    }
+
+    fun cloudLogin(email: String, password: String, name: String?, register: Boolean, storage: String = "local", done: (String?) -> Unit) {
         val ctx = getApplication<android.app.Application>()
         cloudBusy = true
         viewModelScope.launch(Dispatchers.IO) {
-            val err = runCatching { Cloud.login(ctx, email, password, name, register) }.exceptionOrNull()?.message
+            val err = runCatching { Cloud.login(ctx, email, password, name, register, storage) }.exceptionOrNull()?.let { e ->
+                if (e is Cloud.ApiError) e.message else "Нет связи с сервером zritm.ru — проверьте интернет"
+            }
             withContext(Dispatchers.Main) {
                 cloudBusy = false; cloudVer++
                 done(err)
-                if (err == null) { cloudSync(); Installs.check(ctx) }
+                if (err == null) { cloudSync(); Installs.check(ctx); Installs.helloIfDue(ctx); checkInbox() }
             }
         }
     }
@@ -856,6 +881,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         checkUpdate()
         pullTelegram()
         runCatching { Installs.helloIfDue(getApplication()) }
+        checkInbox()
         drinks = sobrietyStore.load()
         // Готовая запись совещания добавляется в заметку через модель, пока приложение открыто
         RecorderService.onSaved = { note, f ->

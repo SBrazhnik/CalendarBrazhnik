@@ -42,17 +42,21 @@ object Cloud {
     fun lastSync(ctx: Context) = sp(ctx).getLong("last", 0)
     fun dirty(ctx: Context) = sp(ctx).getBoolean("dirty", true)
     fun clearDirty(ctx: Context) = sp(ctx).edit().putBoolean("dirty", false).apply()
-    fun markDirty(ctx: Context) { if (loggedIn(ctx)) sp(ctx).edit().putBoolean("dirty", true).apply() }
+    fun markDirty(ctx: Context) { if (loggedIn(ctx) && isCloud(ctx)) sp(ctx).edit().putBoolean("dirty", true).apply() }
     fun auto(ctx: Context) = sp(ctx).getBoolean("auto", true)
     fun setAuto(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("auto", v).apply()
     fun lastError(ctx: Context): String? = sp(ctx).getString("err", null)
+    /** Где хранятся данные: local — только на телефоне (по умолчанию), cloud — ещё и на сервере. */
+    fun storage(ctx: Context): String = sp(ctx).getString("storage", "local") ?: "local"
+    fun isCloud(ctx: Context) = storage(ctx) == "cloud"
+    internal fun saveStorage(ctx: Context, mode: String) = sp(ctx).edit().putString("storage", if (mode == "cloud") "cloud" else "local").apply()
     private fun setError(ctx: Context, e: String?) = sp(ctx).edit().putString("err", e).apply()
 
     class ApiError(val code: Int, msg: String) : Exception(msg)
 
     private val device: String get() = (Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + Build.MODEL).trim()
 
-    private fun request(ctx: Context, route: String, body: String? = null, gzip: Boolean = false): JsonObject {
+    internal fun request(ctx: Context, route: String, body: String? = null, gzip: Boolean = false): JsonObject {
         val c = URL(API + route).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15_000
@@ -88,14 +92,23 @@ object Cloud {
     private fun body(vararg p: Pair<String, String>) = buildJsonObject { p.forEach { (k, v) -> put(k, v) } }.toString()
 
     /** Вход или регистрация. Возвращает версию данных на сервере (0 — данных нет). */
-    fun login(ctx: Context, email: String, password: String, name: String?, register: Boolean): Int {
+    fun login(ctx: Context, email: String, password: String, name: String?, register: Boolean, storage: String = "local"): Int {
         val o = request(ctx, if (register) "register" else "login",
-            body("email" to email.trim(), "password" to password, "name" to (name ?: ""), "device" to device))
+            body("email" to email.trim(), "password" to password, "name" to (name ?: ""), "device" to device, "storage" to storage))
         val u = o["user"]?.jsonObject
         sp(ctx).edit().putString("token", o.str("token")).putString("email", u?.str("email") ?: email)
             .putString("name", u?.str("name") ?: name.orEmpty()).putInt("version", 0).putBoolean("dirty", true).apply()
         setError(ctx, null)
+        // Где хранить — как выбрано при регистрации (или ранее на сервере)
+        runCatching { request(ctx, "me")["user"]?.jsonObject?.str("storage")?.let { saveStorage(ctx, it) } }
         return (o["data"] as? JsonObject)?.int("version") ?: 0
+    }
+
+    /** Сменить место хранения. «Только на телефоне» удаляет копию на сервере. */
+    fun setStorage(ctx: Context, mode: String) {
+        val o = request(ctx, "storage", body("mode" to mode))
+        saveStorage(ctx, o.str("storage") ?: mode)
+        if (mode == "cloud") sp(ctx).edit().putInt("version", 0).putBoolean("dirty", true).apply()
     }
 
     fun logout(ctx: Context) {
@@ -117,6 +130,9 @@ object Cloud {
      */
     fun sync(ctx: Context, w: Workspace, extras: () -> JsonObject, force: Force = Force.NONE): Result {
         val me = request(ctx, "me")
+        (me["user"] as? JsonObject)?.str("storage")?.let { saveStorage(ctx, it) }
+        // Только на телефоне — ничего не отправляем и не забираем
+        if (!isCloud(ctx)) { clearDirty(ctx); setError(ctx, null); return Result.Same }
         val server = (me["data"] as? JsonObject)?.int("version") ?: 0
         val local = version(ctx)
         val changed = dirty(ctx)

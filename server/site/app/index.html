@@ -23,6 +23,14 @@
   .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
   .card .big{font-family:Manrope,sans-serif;font-size:28px;font-weight:700}
   .list{display:flex;flex-direction:column;gap:8px}
+  textarea{font:inherit;width:100%;min-height:90px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-sizing:border-box;resize:vertical}
+  .chat{display:flex;flex-direction:column;gap:8px;max-width:720px}
+  .msg{max-width:78%;padding:10px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+  .msg.me{align-self:flex-end;background:var(--green2);color:#fff;border-color:var(--green2)}
+  .msg small{display:block;opacity:.7;font-size:11px;margin-top:4px}
+  .badge{background:var(--orange,#E07A2E);color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700}
+  .opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+  .opt input{width:auto;margin-top:3px}
   .row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center}
   .row .grow{flex:1;min-width:0}.row .t{font-weight:600;overflow-wrap:anywhere}.row .s{color:var(--muted);font-size:13px}
   .amt{font-weight:600;white-space:nowrap}.plus{color:#2F8A4E}.minus{color:var(--red)}
@@ -106,6 +114,9 @@ function authView(mode = 'login', msg = '') {
       ${mode === 'reg' ? '<input name="name" placeholder="Имя" autocomplete="name">' : ''}
       <input name="email" type="email" placeholder="Email" required autocomplete="email">
       <input name="password" type="password" placeholder="Пароль${mode === 'reg' ? ' (не короче 8 символов)' : ''}" required autocomplete="${mode === 'reg' ? 'new-password' : 'current-password'}">
+      ${mode === 'reg' ? `<div class="muted">Где хранить данные</div>
+        <label class="opt"><input type="radio" name="storage" value="local" checked><span><b>Только на телефоне</b><br><span class="muted">На сервере — только аккаунт. Данные не покидают телефон.</span></span></label>
+        <label class="opt"><input type="radio" name="storage" value="cloud"><span><b>На телефоне и на сервере</b><br><span class="muted">Синхронизация, восстановление на новом телефоне и просмотр здесь, в веб-кабинете.</span></span></label>` : ''}
       ${location.protocol === 'http:' && location.hostname !== '127.0.0.1' ? '<div class="err">⚠ Соединение пока без шифрования (сертификат SSL ещё выпускается). Лучше не входить с общественного Wi-Fi.</div>' : ''}
       <div class="err" id="err">${esc(msg)}</div>
       <button class="btn" type="submit">${mode === 'login' ? 'Войти' : 'Создать аккаунт'}</button>
@@ -162,9 +173,11 @@ const SECTIONS = [
   ['docs', 'docs', 'Документы'], ['books', 'reading', 'Чтение'], ['settings', 'settings', 'Аккаунт'],
 ];
 
-const STATS = ['stats', 'analysis', 'Установки'], ACCESS = ['access', 'lock', 'Доступы'];
+const STATS = ['stats', 'analysis', 'Установки'], ACCESS = ['access', 'lock', 'Доступы'], THANKS = ['thanks', 'heart', 'Благодарности'],
+  CHAT = ['chat', 'message', 'Обратная связь'], NEWS = ['news', 'bell', 'Сообщения'];
+const SERVICE = ['settings', 'stats', 'access', 'thanks', 'chat', 'news'];
 function render() {
-  const extra = [USER && USER.stats ? STATS : null, USER && USER.admin ? ACCESS : null].filter(Boolean);
+  const extra = [NEWS, CHAT, USER && USER.stats ? STATS : null, USER && USER.admin ? ACCESS : null, USER && USER.admin ? THANKS : null].filter(Boolean);
   const secs = [...SECTIONS.slice(0, -1), ...extra, SECTIONS[SECTIONS.length - 1]];
   const sec = secs.find(s => s[0] === view) || secs[0];
   $('#root').innerHTML = `<div class="layout">
@@ -177,7 +190,7 @@ function render() {
   document.querySelectorAll('button.nav').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
   $('#mb').onclick = () => $('#side').classList.toggle('open');
   $('#rl').onclick = e => { e.preventDefault(); load(); };
-  if (!D || !D.workspace) { if (!['settings', 'stats', 'access'].includes(view)) { $('#body').innerHTML = `<div class="card"><h3>Данных пока нет</h3><p>Откройте приложение на телефоне → Настройки → «Аккаунт и синхронизация», войдите под этим же email и нажмите «Синхронизировать». После этого здесь появятся календарь, финансы, задачи и остальное.</p></div>`; return; } }
+  if (!D || !D.workspace) { if (!SERVICE.includes(view)) { $('#body').innerHTML = USER && USER.storage !== 'cloud' ? `<div class="card"><h3>Данные хранятся только на телефоне</h3><p>Вы выбрали хранение только на телефоне — на сервер они не отправляются, поэтому здесь их не видно. Чтобы смотреть их с компьютера, включите «На телефоне и на сервере» в разделе «Аккаунт» или в приложении (Настройки → «Аккаунт и синхронизация»).</p></div>` : `<div class="card"><h3>Данных пока нет</h3><p>Откройте приложение на телефоне → Настройки → «Аккаунт и синхронизация», войдите под этим же email и нажмите «Синхронизировать». После этого здесь появятся календарь, финансы, задачи и остальное.</p></div>`; return; } }
   (R[view] || R.home)($('#body'));
 }
 
@@ -186,7 +199,69 @@ const empty = t => `<div class="muted">${t}</div>`;
 const chips = (key, opts, cur) => `<div class="tabs">${opts.map(([v, t]) => `<button class="chip ${v === cur ? 'on' : ''}" data-k="${key}" data-v="${v}">${t}</button>`).join('')}</div>`;
 function bindChips(el, rerender) { el.querySelectorAll('.chip[data-k]').forEach(b => b.onclick = () => { sub[b.dataset.k] = b.dataset.v; rerender(); }); }
 
+async function thanksBox(box) {
+  let i; try { i = await call('info'); } catch (e) { box.textContent = e.message; return; }
+  box.innerHTML = `<p>${esc(i.text)}</p>${i.phone ? `<p>Номер для перевода (СБП): <b style="font-size:18px;color:var(--ink)">${esc(i.phone)}</b></p>` : ''}
+    <input id="ta" type="number" min="0" placeholder="Сумма, ₽ (необязательно)"><input id="tn" placeholder="Пару слов (необязательно)" style="margin-top:8px">
+    <button class="btn" id="tb" style="margin-top:8px">Я отправил благодарность</button><div class="err" id="te"></div>`;
+  $('#tb').onclick = async () => { try { await call('thanks', {amount: $('#ta').value, note: $('#tn').value}); box.innerHTML = '<p><b>Спасибо!</b> Благодарность отмечена.</p>'; } catch (e) { $('#te').textContent = e.message; } };
+}
+const rub = n => (n || 0).toLocaleString('ru-RU') + ' ₽';
+const when = ms => new Date(ms).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+
 const R = {
+  // Сообщения от администратора (у администратора — ещё и отправка)
+  async news(el) {
+    el.innerHTML = empty('Загрузка…');
+    let j, a = null;
+    try { j = await call('news'); if (USER.admin) a = await call('news_admin'); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+    const unread = j.items.filter(n => !n.read).map(n => n.id);
+    el.innerHTML = (a ? `<div class="card" style="max-width:720px;display:flex;flex-direction:column;gap:8px;margin-bottom:18px"><b>Отправить сообщение всем пользователям</b>
+        <div class="muted">Появится в приложении окном при следующем открытии и придёт уведомлением. Пользователей: ${a.users}.</div>
+        <input id="nt" placeholder="Заголовок" maxlength="200"><textarea id="nb" placeholder="Текст сообщения" maxlength="5000"></textarea>
+        <button class="btn" id="ns">Отправить</button><div class="err" id="ne"></div></div>
+        <h3>Отправленные</h3><div class="list">${a.items.map(n => row(esc(n.title), when(n.at) + ' · прочитали ' + n.read + ' из ' + a.users + '<br>' + esc(n.body.slice(0, 300)), `<button class="chip" data-del="${n.id}">Удалить</button>`)).join('') || empty('Пока не отправляли')}</div>`
+      : `<div class="list">${j.items.map(n => `<div class="card"><h3>${esc(n.title)}</h3><div class="muted" style="margin-bottom:8px">${when(n.at)}</div><div style="white-space:pre-wrap">${esc(n.body)}</div></div>`).join('') || empty('Сообщений нет')}</div>`);
+    if (unread.length) call('news', {read: unread}).catch(() => {});
+    if (a) {
+      $('#ns').onclick = async () => { if (!confirm('Отправить сообщение всем пользователям приложения?')) return;
+        try { await call('news_admin', {title: $('#nt').value, body: $('#nb').value}); R.news(el); } catch (e) { $('#ne').textContent = e.message; } };
+      el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Удалить сообщение? У тех, кто не открыл, оно не появится.')) return; await call('news_admin', {delete: +b.dataset.del}); R.news(el); });
+    }
+  },
+  // Обратная связь: пользователь — своя переписка, администратор — все обращения
+  async chat(el, userId) {
+    if (USER.admin && !userId) {
+      el.innerHTML = empty('Загрузка…');
+      let j; try { j = await call('chats'); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+      el.innerHTML = `<div class="muted" style="margin-bottom:12px">Предложения и вопросы пользователей из приложения. Ответ придёт им в приложение уведомлением.</div>
+        <div class="list">${j.items.map(t => `<div class="row" data-u="${t.user.id}" style="cursor:pointer"><div class="grow"><div class="t">${esc(t.user.name || 'Без имени')} <span class="muted" style="font-weight:400">${esc(t.user.email)}</span></div><div class="s">${esc(t.text)}</div></div><span class="muted">${when(t.last)}</span>${t.unread ? `<span class="badge">${t.unread}</span>` : ''}</div>`).join('') || empty('Обращений пока нет')}</div>`;
+      el.querySelectorAll('[data-u]').forEach(r => r.onclick = () => R.chat(el, +r.dataset.u));
+      return;
+    }
+    const q = userId ? '&user=' + userId : '';
+    const draw = j => {
+      el.innerHTML = `${userId ? '<a href="#" id="bk">← Все обращения</a>' : '<div class="muted" style="margin-bottom:12px">Предложения по доработке, вопросы и ошибки — пишите, ответ придёт сюда и в приложение.</div>'}
+        <div class="chat" style="margin-top:12px">${j.items.map(m => `<div class="msg ${m.admin === !!userId ? 'me' : ''}">${esc(m.text)}<small>${m.admin && !userId ? 'Разработчик · ' : ''}${when(m.at)}</small></div>`).join('') || empty('Сообщений пока нет')}
+        <textarea id="ct" placeholder="${userId ? 'Ответ' : 'Ваше предложение или вопрос'}" maxlength="4000"></textarea><button class="btn" id="cs" style="align-self:flex-start">Отправить</button><div class="err" id="ce"></div></div>`;
+      if (userId) $('#bk').onclick = e => { e.preventDefault(); R.chat(el); };
+      $('#cs').onclick = async () => { try { draw(await call('chat' + q, Object.assign({text: $('#ct').value}, userId ? {user: userId} : {}))); } catch (e) { $('#ce').textContent = e.message; } };
+    };
+    try { draw(await call('chat' + q)); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  },
+  // Только администратор: номер для благодарностей и кто их отправлял
+  async thanks(el) {
+    el.innerHTML = empty('Загрузка…');
+    let i, j; try { i = await call('info'); j = await call('thanks'); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+    const sum = j.items.reduce((a, t) => a + (t.amount || 0), 0);
+    el.innerHTML = `<div class="card" style="max-width:720px;display:flex;flex-direction:column;gap:8px;margin-bottom:18px"><b>Окно «Приложение бесплатное»</b>
+        <div class="muted">Показывается пользователям в приложении. Номер виден всем пользователям.</div>
+        <input id="tp" placeholder="Номер телефона для перевода, например +7 900 000-00-00" value="${esc(i.phone)}" maxlength="40">
+        <textarea id="tx" maxlength="250">${esc(i.text)}</textarea><button class="btn" id="tsv" style="align-self:flex-start">Сохранить</button><div class="err" id="tse"></div></div>
+      <div class="cards"><div class="card"><div class="muted">Благодарностей</div><div class="big">${j.items.length}</div></div><div class="card"><div class="muted">Сумма (со слов отправивших)</div><div class="big">${rub(sum)}</div></div></div>
+      <h3 style="margin-top:22px">Кто отправлял</h3><div class="list">${j.items.map(t => row(esc(t.user.name || 'Без имени') + ' <span class="muted" style="font-weight:400">' + esc(t.user.email) + '</span>', when(t.at) + (t.note ? ' · ' + esc(t.note) : ''), t.amount ? `<span class="amt plus">${rub(t.amount)}</span>` : '')).join('') || empty('Пока никто не отмечал')}</div>`;
+    $('#tsv').onclick = async () => { try { await call('settings', {thanks_phone: $('#tp').value, thanks_text: $('#tx').value}); $('#tse').style.color = 'inherit'; $('#tse').textContent = 'Сохранено'; } catch (e) { $('#tse').textContent = e.message; } };
+  },
   // Только администратор: кто зарегистрирован и у кого какой доступ
   async access(el) {
     el.innerHTML = empty('Загрузка…');
@@ -198,7 +273,7 @@ const R = {
       <div class="muted" style="margin-top:6px">Администратор — видит всё служебное и назначает доступы. Статистика — видит только установки и скачивания. Пользователь — только свои данные.
       Чужие данные (календарь, финансы, заметки) не видит никто, включая администратора.</div></div>
       <div class="list">${j.users.map(u => row(esc(u.name || 'Без имени') + (u.id === j.me ? ' (вы)' : ''),
-        esc(u.email) + ' · с ' + dt(u.created).split(',')[0] + ' · заходил ' + dt(u.seen) + ' · ' + kb(u.size),
+        esc(u.email) + ' · с ' + dt(u.created).split(',')[0] + ' · заходил ' + dt(u.seen) + ' · ' + (u.storage === 'cloud' ? 'данные в облаке, ' + kb(u.size) : 'данные только на телефоне') + (u.thanks ? ' · благодарностей: ' + u.thanks : ''),
         `<select data-id="${u.id}" style="width:auto">${Object.entries(j.roles).map(([k, t]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${t}</option>`).join('')}</select>`)).join('')}</div>
       <div class="err" id="aerr" style="margin-top:10px"></div>`;
     el.querySelectorAll('select[data-id]').forEach(s => s.onchange = async () => {
@@ -381,12 +456,24 @@ const R = {
       <div><b>${esc(USER.name || 'Без имени')}</b><div class="muted">${esc(USER.email)}${USER.roleName ? ' · ' + esc(USER.roleName) : ''}</div></div>
       <div class="muted">Данные: ${META && META.version ? 'версия ' + META.version + ', обновлены ' + new Date(META.updated).toLocaleString('ru-RU') + (META.device ? ' с устройства ' + esc(META.device) : '') : 'ещё не синхронизировались'}</div>
       <button class="btn ghost" id="lo">Выйти</button>
+      <h3 style="margin-top:12px">Где хранятся данные</h3>
+      <label class="opt"><input type="radio" name="st" value="local" ${USER.storage !== 'cloud' ? 'checked' : ''}><span><b>Только на телефоне</b><br><span class="muted">Копия на сервере удаляется</span></span></label>
+      <label class="opt"><input type="radio" name="st" value="cloud" ${USER.storage === 'cloud' ? 'checked' : ''}><span><b>На телефоне и на сервере</b><br><span class="muted">Синхронизация и просмотр в веб-кабинете</span></span></label>
+      <div class="err" id="se"></div>
+      <h3 style="margin-top:12px">Поддержать приложение</h3><div id="ty" class="muted">Загрузка…</div>
       <h3 style="margin-top:12px">Сменить пароль</h3>
       <input id="op" type="password" placeholder="Текущий пароль" autocomplete="current-password"><input id="np" type="password" placeholder="Новый пароль (от 8 символов)" autocomplete="new-password">
       <button class="btn" id="cp">Сменить пароль</button><div class="err" id="pe"></div>
       <h3 style="margin-top:12px">Удалить аккаунт</h3><div class="muted">Удалит аккаунт и все данные с сервера. На телефоне данные останутся.</div>
       <input id="dp" type="password" placeholder="Пароль для подтверждения"><button class="btn ghost" id="da" style="color:var(--red)">Удалить аккаунт</button></div>`;
     $('#lo').onclick = () => logout();
+    el.querySelectorAll('input[name=st]').forEach(r => r.onchange = async () => {
+      if (r.value === 'local' && !confirm('Хранить только на телефоне? Копия данных на сервере будет удалена.')) { R.settings(el); return; }
+      try { const j = await call('storage', {mode: r.value}); USER.storage = j.storage; $('#se').style.color = 'inherit';
+        $('#se').textContent = j.storage === 'cloud' ? 'Готово. Данные появятся после синхронизации в приложении.' : 'Готово: данные хранятся только на телефоне.'; }
+      catch (e) { $('#se').textContent = e.message; }
+    });
+    thanksBox($('#ty'));
     $('#cp').onclick = async () => { try { await call('password', {old: $('#op').value, new: $('#np').value}); $('#pe').style.color = 'inherit'; $('#pe').textContent = 'Пароль изменён. На других устройствах нужно войти заново.'; } catch (e) { $('#pe').textContent = e.message; } };
     $('#da').onclick = async () => { if (!confirm('Удалить аккаунт и все данные на сервере? Это нельзя отменить.')) return; try { await call('delete', {password: $('#dp').value}); saveToken(null); authView('login', 'Аккаунт удалён'); } catch (e) { alert(e.message); } };
   },

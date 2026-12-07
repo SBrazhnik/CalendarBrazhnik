@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
@@ -122,6 +123,8 @@ class MainActivity : ComponentActivity() {
                 "text" -> vm.quickInput = false
                 "checkin" -> vm.checkIn = true
                 "settings" -> vm.push(Screen.Settings)
+                "feedback" -> vm.push(Screen.Feedback())
+                "inbox" -> vm.push(Screen.Feedback(news = true))
                 "morning" -> vm.morning = true
                 "water" -> vm.message = "✓ " + vm.applySmart(app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.WATER, "250 мл", ml = 250))
                 "cashback" -> { vm.subViews["cards"] = "CASHBACK"; vm.tab = Tab.CARDS }
@@ -185,6 +188,16 @@ fun App(vm: MainViewModel) {
         app.calstats.ui.LockScreen(onUnlock = { vm.appLocked = false; vm.appLockOn = AppLock.enabled(lockCtx) })
         return
     }
+    // Регистрация обязательна (данные по умолчанию остаются только на телефоне)
+    val logged = remember(vm.cloudVer) { Cloud.loggedIn(lockCtx) }
+    if (!logged && !vm.regSkipped) {
+        app.calstats.ui.RegisterGate(vm)
+        return
+    }
+    var infoShown by remember(vm.cloudVer) { mutableStateOf(Account.infoShown(lockCtx)) }
+    if (logged && !infoShown) app.calstats.ui.ThanksDialog(vm, first = true) { Account.setInfoShown(lockCtx); infoShown = true }
+    else if (vm.thanksOpen) app.calstats.ui.ThanksDialog(vm) { vm.thanksOpen = false }
+    vm.newsShow?.let { n -> app.calstats.ui.NewsDialog(n, onRead = { vm.newsRead(n) }, onAll = { vm.newsRead(n); vm.push(Screen.Feedback(news = true)) }) }
 
     // «Назад»: закрыть экран → вернуться к предыдущему модулю/виду → выйти двойным нажатием.
     val activity = LocalContext.current as? Activity
@@ -228,6 +241,7 @@ fun App(vm: MainViewModel) {
         is Screen.Reader -> app.calstats.ui.ReaderScreen(vm, screen.bookId)
         is Screen.NoteEdit -> app.calstats.ui.NoteEditScreen(vm, screen.id, snackbar)
         is Screen.WishListDetail -> app.calstats.ui.WishListScreen(vm, screen.id, snackbar)
+        is Screen.Feedback -> app.calstats.ui.FeedbackScreen(vm, screen.news)
         is Screen.DocEdit -> app.calstats.ui.DocEditScreen(vm, screen.id, snackbar)
         Screen.Profile -> app.calstats.ui.ProfileScreen(vm, snackbar)
         Screen.About -> app.calstats.ui.AboutScreen(vm, snackbar)

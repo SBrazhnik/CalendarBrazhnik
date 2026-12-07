@@ -72,8 +72,9 @@ switch ($route) {
         $st = db()->prepare('SELECT id FROM zr_users WHERE email = ?');
         $st->execute([$email]);
         if ($st->fetch()) fail(409, 'Такой email уже зарегистрирован — войдите');
-        db()->prepare('INSERT INTO zr_users (email, name, pass, created) VALUES (?, ?, ?, ?)')
-            ->execute([$email, $name, password_hash($pass, PASSWORD_DEFAULT), now()]);
+        $storage = ($b['storage'] ?? '') === 'cloud' ? 'cloud' : 'local';
+        db()->prepare('INSERT INTO zr_users (email, name, pass, created, storage) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$email, $name, password_hash($pass, PASSWORD_DEFAULT), now(), $storage]);
         $id = (int) db()->lastInsertId();
         out(['ok' => true, 'token' => new_token($id, (string) ($b['device'] ?? '')), 'user' => ['id' => $id, 'email' => $email, 'name' => $name]]);
     }
@@ -102,7 +103,8 @@ switch ($route) {
     case 'me': {
         $u = auth();
         $role = role_of($u);
-        out(['ok' => true, 'user' => user_out($u) + ['role' => $role, 'roleName' => ROLES[$role], 'admin' => $role === 'admin', 'stats' => can_stats($u)],
+        out(['ok' => true, 'user' => user_out($u) + ['role' => $role, 'roleName' => ROLES[$role], 'admin' => $role === 'admin', 'stats' => can_stats($u),
+                'storage' => storage_of((int) $u['id'])],
             'data' => meta((int) $u['id'])]);
     }
 
@@ -181,6 +183,7 @@ switch ($route) {
         $uid = (int) $u['id'];
         $b = body();
         if (!isset($b['data']) || !is_array($b['data'])) fail(400, 'Нет данных');
+        if (storage_of($uid) !== 'cloud') fail(403, 'Выбрано хранение только на телефоне — на сервер данные не отправляются');
         $base = (int) ($b['base'] ?? 0);
         $force = !empty($b['force']);
         $m = meta($uid);
@@ -238,7 +241,7 @@ switch ($route) {
         if (!password_verify((string) ($b['password'] ?? ''), (string) $st->fetchColumn())) fail(401, 'Неверный пароль');
         if (is_admin($u) && (int) db()->query("SELECT COUNT(*) FROM zr_users WHERE role = 'admin'")->fetchColumn() <= 1)
             fail(400, 'Вы единственный администратор — сначала назначьте другого');
-        foreach (['zr_tokens', 'zr_data', 'zr_history'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
+        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_news_read'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
         db()->prepare('DELETE FROM zr_users WHERE id = ?')->execute([$u['id']]);
         out(['ok' => true]);
     }
@@ -246,13 +249,15 @@ switch ($route) {
     case 'users': {
         $u = auth();
         if (!is_admin($u)) fail(403, 'Только для администратора');
-        $rows = db()->query('SELECT u.id, u.email, u.name, u.role, u.created, d.size, d.updated,
-            (SELECT MAX(t.used) FROM zr_tokens t WHERE t.user_id = u.id) AS seen
+        $rows = db()->query('SELECT u.id, u.email, u.name, u.role, u.storage, u.created, d.size, d.updated,
+            (SELECT MAX(t.used) FROM zr_tokens t WHERE t.user_id = u.id) AS seen,
+            (SELECT COUNT(*) FROM zr_thanks h WHERE h.user_id = u.id) AS thanks
             FROM zr_users u LEFT JOIN zr_data d ON d.user_id = u.id ORDER BY u.id')->fetchAll();
         out(['ok' => true, 'roles' => ROLES, 'me' => (int) $u['id'], 'users' => array_map(fn($r) => [
             'id' => (int) $r['id'], 'email' => $r['email'], 'name' => $r['name'], 'role' => isset(ROLES[$r['role']]) ? $r['role'] : 'user',
             'created' => (int) $r['created'], 'seen' => $r['seen'] === null ? null : (int) $r['seen'],
             'size' => (int) ($r['size'] ?? 0), 'synced' => $r['updated'] === null ? null : (int) $r['updated'],
+            'storage' => $r['storage'] === 'cloud' ? 'cloud' : 'local', 'thanks' => (int) $r['thanks'],
         ], $rows)]);
     }
 
@@ -273,6 +278,150 @@ switch ($route) {
             fail(400, 'Нельзя убрать последнего администратора');
         $pdo->prepare('UPDATE zr_users SET role = ? WHERE id = ?')->execute([$role, $id]);
         out(['ok' => true]);
+    }
+
+    // ---------- где хранить данные ----------
+    case 'storage': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $mode = (body()['mode'] ?? '') === 'cloud' ? 'cloud' : 'local';
+        db()->prepare('UPDATE zr_users SET storage = ? WHERE id = ?')->execute([$mode, (int) $u['id']]);
+        // Только на телефоне — копию на сервере удаляем
+        if ($mode === 'local') foreach (['zr_data', 'zr_history'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([(int) $u['id']]);
+        out(['ok' => true, 'storage' => $mode]);
+    }
+
+    // ---------- благодарность ----------
+    case 'info': {
+        auth();
+        out(['ok' => true, 'phone' => meta_get('thanks_phone'), 'text' => meta_get('thanks_text', THANKS_TEXT)]);
+    }
+
+    case 'settings': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $b = body();
+        if (isset($b['thanks_phone'])) meta_set('thanks_phone', clean_text($b['thanks_phone'], 40));
+        if (isset($b['thanks_text'])) meta_set('thanks_text', clean_text($b['thanks_text'], 250));
+        out(['ok' => true]);
+    }
+
+    case 'thanks': {
+        $u = auth();
+        if ($method === 'POST') {
+            limit('thanks:' . $u['id'], 10, 60);
+            $b = body();
+            $amount = isset($b['amount']) && $b['amount'] !== '' && $b['amount'] !== null ? max(0, min(10000000, (int) $b['amount'])) : null;
+            db()->prepare('INSERT INTO zr_thanks (user_id, amount, note, created) VALUES (?, ?, ?, ?)')
+                ->execute([(int) $u['id'], $amount, clean_text($b['note'] ?? '', 500), now()]);
+            out(['ok' => true]);
+        }
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $rows = db()->query('SELECT h.id, h.amount, h.note, h.created, h.user_id uid, u.email, u.name FROM zr_thanks h LEFT JOIN zr_users u ON u.id = h.user_id ORDER BY h.id DESC LIMIT 500')->fetchAll();
+        out(['ok' => true, 'items' => array_map(fn($r) => ['id' => (int) $r['id'], 'amount' => $r['amount'] === null ? null : (int) $r['amount'],
+            'note' => $r['note'], 'at' => (int) $r['created'],
+            'user' => ['id' => (int) $r['uid'], 'email' => $r['email'] ?? '', 'name' => $r['name'] ?? 'аккаунт удалён']], $rows)]);
+    }
+
+    // ---------- рассылка сообщений от администратора ----------
+    case 'news': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        if ($method === 'POST') {   // отметить прочитанными
+            $ids = array_slice(array_map('intval', (array) (body()['read'] ?? [])), 0, 200);
+            foreach ($ids as $nid) {
+                $st = db()->prepare('SELECT 1 FROM zr_news_read WHERE news_id = ? AND user_id = ?');
+                $st->execute([$nid, $uid]);
+                if (!$st->fetch()) db()->prepare('INSERT INTO zr_news_read (news_id, user_id, at) VALUES (?, ?, ?)')->execute([$nid, $uid, now()]);
+            }
+            out(['ok' => true]);
+        }
+        $st = db()->prepare('SELECT n.id, n.title, n.body, n.created, (SELECT COUNT(*) FROM zr_news_read r WHERE r.news_id = n.id AND r.user_id = ?) AS rd
+            FROM zr_news n ORDER BY n.id DESC LIMIT 50');
+        $st->execute([$uid]);
+        out(['ok' => true, 'items' => array_map(fn($r) => ['id' => (int) $r['id'], 'title' => $r['title'], 'body' => $r['body'],
+            'at' => (int) $r['created'], 'read' => (int) $r['rd'] > 0], $st->fetchAll())]);
+    }
+
+    case 'news_admin': {
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $pdo = db();
+        if ($method === 'POST') {
+            $b = body();
+            if (!empty($b['delete'])) {
+                $pdo->prepare('DELETE FROM zr_news WHERE id = ?')->execute([(int) $b['delete']]);
+                $pdo->prepare('DELETE FROM zr_news_read WHERE news_id = ?')->execute([(int) $b['delete']]);
+                out(['ok' => true]);
+            }
+            $title = clean_text($b['title'] ?? '', 200);
+            $text = clean_text($b['body'] ?? '', 5000);
+            if ($title === '' || $text === '') fail(400, 'Нужны заголовок и текст');
+            $pdo->prepare('INSERT INTO zr_news (title, body, created, author) VALUES (?, ?, ?, ?)')->execute([$title, $text, now(), (int) $u['id']]);
+            out(['ok' => true]);
+        }
+        $rows = $pdo->query('SELECT n.id, n.title, n.body, n.created, (SELECT COUNT(*) FROM zr_news_read r WHERE r.news_id = n.id) AS rd FROM zr_news n ORDER BY n.id DESC LIMIT 100')->fetchAll();
+        out(['ok' => true, 'users' => (int) $pdo->query('SELECT COUNT(*) FROM zr_users')->fetchColumn(),
+            'items' => array_map(fn($r) => ['id' => (int) $r['id'], 'title' => $r['title'], 'body' => $r['body'], 'at' => (int) $r['created'], 'read' => (int) $r['rd']], $rows)]);
+    }
+
+    // ---------- чат обратной связи ----------
+    case 'chat': {
+        $u = auth();
+        $admin = is_admin($u);
+        $pdo = db();
+        $b = $method === 'POST' ? body() : [];
+        // Администратор отвечает в переписке пользователя (user=ID), пользователь пишет в свою
+        $target = $admin ? (int) ($b['user'] ?? $_GET['user'] ?? 0) : 0;
+        $uid = $target > 0 ? $target : (int) $u['id'];
+        $asAdmin = $admin && $uid !== (int) $u['id'];
+        if ($method === 'POST') {
+            $text = clean_text($b['text'] ?? '', 4000);
+            if ($text === '') fail(400, 'Пустое сообщение');
+            limit('chat:' . $u['id'], 30, 10);
+            $pdo->prepare('INSERT INTO zr_chat (user_id, admin, text, created, seen) VALUES (?, ?, ?, ?, 0)')->execute([$uid, $asAdmin ? 1 : 0, $text, now()]);
+        }
+        // Прочитанными становятся сообщения собеседника
+        $pdo->prepare('UPDATE zr_chat SET seen = 1 WHERE user_id = ? AND admin = ? AND seen = 0')->execute([$uid, $asAdmin ? 0 : 1]);
+        $st = $pdo->prepare('SELECT id, admin, text, created, seen FROM zr_chat WHERE user_id = ? ORDER BY id DESC LIMIT 300');
+        $st->execute([$uid]);
+        $items = array_reverse(array_map(fn($r) => ['id' => (int) $r['id'], 'admin' => (int) $r['admin'] === 1, 'text' => $r['text'],
+            'at' => (int) $r['created'], 'seen' => (int) $r['seen'] === 1], $st->fetchAll()));
+        out(['ok' => true, 'items' => $items]);
+    }
+
+    case 'chats': {
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $rows = db()->query('SELECT c.user_id id, u.email, u.name, MAX(c.created) last,
+            SUM(CASE WHEN c.admin = 0 AND c.seen = 0 THEN 1 ELSE 0 END) unread
+            FROM zr_chat c LEFT JOIN zr_users u ON u.id = c.user_id GROUP BY c.user_id, u.email, u.name ORDER BY last DESC')->fetchAll();
+        $last = db()->prepare('SELECT text, admin FROM zr_chat WHERE user_id = ? ORDER BY id DESC LIMIT 1');
+        out(['ok' => true, 'items' => array_map(function ($r) use ($last) {
+            $last->execute([(int) $r['id']]);
+            $l = $last->fetch() ?: ['text' => '', 'admin' => 0];
+            return ['user' => ['id' => (int) $r['id'], 'email' => $r['email'] ?? '', 'name' => $r['name'] ?? 'аккаунт удалён'],
+                'last' => (int) $r['last'], 'unread' => (int) $r['unread'], 'text' => ((int) $l['admin'] ? 'Вы: ' : '') . mb_substr((string) $l['text'], 0, 140)];
+        }, $rows)]);
+    }
+
+    // Сводка для приложения: новые сообщения рассылки и ответы в чате (у администратора — непрочитанные обращения)
+    case 'inbox': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $pdo = db();
+        $st = $pdo->prepare('SELECT COUNT(*) FROM zr_news n WHERE NOT EXISTS (SELECT 1 FROM zr_news_read r WHERE r.news_id = n.id AND r.user_id = ?)');
+        $st->execute([$uid]);
+        $news = (int) $st->fetchColumn();
+        $st = $pdo->prepare('SELECT COUNT(*) FROM zr_chat WHERE user_id = ? AND admin = 1 AND seen = 0');
+        $st->execute([$uid]);
+        $o = ['ok' => true, 'news' => $news, 'chat' => (int) $st->fetchColumn(), 'storage' => storage_of($uid)];
+        if (is_admin($u)) {
+            $o['adminChat'] = (int) $pdo->query('SELECT COUNT(*) FROM zr_chat WHERE admin = 0 AND seen = 0')->fetchColumn();
+            $o['thanks'] = (int) $pdo->query('SELECT COUNT(*) FROM zr_thanks')->fetchColumn();
+        }
+        out($o);
     }
 
     default:

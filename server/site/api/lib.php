@@ -68,6 +68,22 @@ function migrate(PDO $pdo): void {
     // Роли доступа: admin — всё и управление доступами, analyst — статистика установок, user — только свои данные
     try { $pdo->query('SELECT role FROM zr_users LIMIT 1'); }
     catch (Throwable $e) { $pdo->exec("ALTER TABLE zr_users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'user'"); }
+    // Где хранятся данные: local — только на телефоне (по умолчанию), cloud — ещё и на сервере
+    try { $pdo->query('SELECT storage FROM zr_users LIMIT 1'); }
+    catch (Throwable $e) {
+        $pdo->exec("ALTER TABLE zr_users ADD COLUMN storage VARCHAR(8) NOT NULL DEFAULT 'local'");
+        $pdo->exec("UPDATE zr_users SET storage = 'cloud' WHERE id IN (SELECT user_id FROM zr_data)");
+    }
+    $int = $my ? 'TINYINT' : 'INTEGER';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_thanks (
+        id $id, user_id INT NOT NULL, amount INT NULL, note VARCHAR(500) NOT NULL DEFAULT '', created BIGINT NOT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_news (
+        id $id, title VARCHAR(200) NOT NULL, body TEXT NOT NULL, created BIGINT NOT NULL, author INT NOT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_news_read (
+        news_id INT NOT NULL, user_id INT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (news_id, user_id))$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_chat (
+        id $id, user_id INT NOT NULL, admin $int NOT NULL DEFAULT 0, text TEXT NOT NULL, created BIGINT NOT NULL,
+        seen $int NOT NULL DEFAULT 0)$eng");
     // Один раз: первый зарегистрированный аккаунт становится администратором
     $done = $pdo->query("SELECT v FROM zr_meta WHERE k = 'admin_bootstrap'")->fetchColumn();
     if ($done === false) {
@@ -168,3 +184,22 @@ function auth_optional(): ?array {
     $st->execute([hash('sha256', $t)]);
     return $st->fetch() ?: null;
 }
+
+function meta_get(string $k, string $def = ''): string {
+    $st = db()->prepare('SELECT v FROM zr_meta WHERE k = ?');
+    $st->execute([$k]);
+    $v = $st->fetchColumn();
+    return $v === false ? $def : (string) $v;
+}
+function meta_set(string $k, string $v): void {
+    db()->prepare('DELETE FROM zr_meta WHERE k = ?')->execute([$k]);
+    db()->prepare('INSERT INTO zr_meta (k, v) VALUES (?, ?)')->execute([$k, mb_substr($v, 0, 255)]);
+}
+function storage_of(int $uid): string {
+    $st = db()->prepare('SELECT storage FROM zr_users WHERE id = ?');
+    $st->execute([$uid]);
+    return $st->fetchColumn() === 'cloud' ? 'cloud' : 'local';
+}
+function clean_text($s, int $max): string { return mb_substr(trim(str_replace("\r", '', (string) $s)), 0, $max); }
+
+const THANKS_TEXT = 'Приложение бесплатное и без рекламы. Если оно вам помогает — можно отправить благодарность разработчику переводом по номеру телефона (СБП) в любом банке. Любая сумма — спасибо!';

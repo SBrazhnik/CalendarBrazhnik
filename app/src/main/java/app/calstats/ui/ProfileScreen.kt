@@ -267,6 +267,10 @@ fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                 ProfileLink("Модули", "Включить, выключить, порядок в меню") { vm.push(Screen.Modules) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileLink("О приложении", "Что нового, история версий, статистика") { vm.push(Screen.About) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ProfileLink("Связь с разработчиком", "Предложения, вопросы, сообщения") { vm.push(Screen.Feedback()) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ProfileLink("Поддержать приложение", "Приложение бесплатное — можно отправить благодарность") { vm.thanksOpen = true }
             }
             Spacer(Modifier.height(24.dp))
         }

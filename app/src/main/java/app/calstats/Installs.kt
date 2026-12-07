@@ -38,6 +38,7 @@ import java.util.UUID
 object Installs {
     const val ACTION_CHECK = "app.calstats.N_INSTALLS"
     private const val CH = "installs"
+    private const val CH_DEV = "dev_messages"
     private const val HOST = "zritm.ru"
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -150,7 +151,7 @@ object Installs {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         am.cancel(pi)
         if (!Cloud.loggedIn(ctx)) return
-        val every = if (isAdmin(ctx)) 3600_000L else 24 * 3600_000L
+        val every = if (isAdmin(ctx)) 3600_000L else 3 * 3600_000L
         am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + every, every, pi)
     }
 
@@ -159,6 +160,7 @@ object Installs {
         val app = ctx.applicationContext
         if (!Cloud.loggedIn(app)) return
         CoroutineScope(Dispatchers.IO).launch {
+            runCatching { inboxCheck(app) }
             val p = sp(app)
             val prevInstalls = p.getInt("seen_installs", -1)
             val prevDl = p.getInt("seen_dl", -1)
@@ -179,6 +181,49 @@ object Installs {
             val title = if (newI > 0) "Приложение установили" else "Приложение скачали"
             post(app, title, lines)
             TelegramPush.send(app, "📲 $title\n\n" + lines.joinToString("\n"), "updates")
+        }
+    }
+
+    /** Сообщения от разработчика и ответы в чате; администратору — новые обращения и благодарности. */
+    private fun inboxCheck(app: Context) {
+        val p = sp(app)
+        val n = Account.inbox(app)
+        val first = !p.contains("in_news")
+        val prevNews = p.getInt("in_news", 0); val prevChat = p.getInt("in_chat", 0)
+        val prevAdm = p.getInt("in_adm", 0); val prevThanks = p.getInt("in_thanks", 0)
+        p.edit().putInt("in_news", n.news).putInt("in_chat", n.chat).putInt("in_adm", n.adminChat).putInt("in_thanks", n.thanks).apply()
+        if (first) return
+        if (n.news > prevNews) message(app, 4708, "Сообщение от разработчика", "Откройте приложение, чтобы прочитать", "inbox")
+        if (n.chat > prevChat) message(app, 4709, "Ответ разработчика", "Новый ответ в «Обратной связи»", "feedback")
+        if (n.adminChat > prevAdm) {
+            message(app, 4710, "Новое обращение", "Непрочитанных в «Обратной связи»: ${n.adminChat}", null)
+            TelegramPush.send(app, "💬 Новое обращение в «Обратной связи» — непрочитанных: ${n.adminChat}\nzritm.ru/app", "updates")
+        }
+        if (n.thanks > prevThanks) {
+            message(app, 4711, "Вам отправили благодарность", "Всего отметок: ${n.thanks} — подробности в веб-кабинете", null)
+            TelegramPush.send(app, "💛 Вам отправили благодарность за приложение (всего: ${n.thanks})\nzritm.ru/app", "updates")
+        }
+    }
+
+    /** quick == null — открыть веб-кабинет (для администратора), иначе — экран приложения. */
+    private fun message(ctx: Context, id: Int, title: String, text: String, quick: String?) {
+        if (!DrinkReminder.canNotify(ctx)) return
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CH_DEV) == null) nm.createNotificationChannel(
+                NotificationChannel(CH_DEV, "Сообщения разработчика", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Новости приложения и ответы в «Обратной связи»"
+                })
+        }
+        val intent = if (quick == null) Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Cloud.SITE + "/app/"))
+        else Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(MainActivity.EXTRA_QUICK, quick)
+        val pi = PendingIntent.getActivity(ctx, id, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val nb = NotificationCompat.Builder(ctx, CH_DEV).setSmallIcon(R.drawable.ic_notify).setColor(0xFF1F3A2B.toInt())
+            .setContentTitle(title).setContentText(text).setContentIntent(pi).setAutoCancel(true).build()
+        try {
+            @Suppress("MissingPermission")
+            NotificationManagerCompat.from(ctx).notify(id, nb)
+        } catch (_: SecurityException) {
         }
     }
 

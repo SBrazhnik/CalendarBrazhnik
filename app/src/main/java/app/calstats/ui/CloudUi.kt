@@ -68,11 +68,12 @@ fun CloudAccount(vm: MainViewModel) {
         var auto by remember { mutableStateOf(Cloud.auto(ctx)) }
         Text(Cloud.name(ctx).ifBlank { "Аккаунт" } + " · " + Cloud.email(ctx), style = MaterialTheme.typography.titleSmall)
         Text(
-            if (last == 0L) "Ещё не синхронизировались" else "Синхронизировано: " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date(last)),
+            if (!Cloud.isCloud(ctx)) "Данные хранятся только на телефоне" else if (last == 0L) "Ещё не синхронизировались" else "Синхронизировано: " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date(last)),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         error?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val cloud = remember(ver) { Cloud.isCloud(ctx) }
+        if (cloud) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Автоматически")
                 Text("через минуту после изменений и при открытии", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -80,11 +81,12 @@ fun CloudAccount(vm: MainViewModel) {
             Switch(auto, { auto = it; Cloud.setAuto(ctx, it) })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !vm.cloudBusy, onClick = { vm.cloudSync() }) { Text("Синхронизировать") }
+            if (cloud) Button(enabled = !vm.cloudBusy, onClick = { vm.cloudSync() }) { Text("Синхронизировать") }
             OutlinedButton(onClick = {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Cloud.SITE + "/app/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }) { Text("Веб-кабинет") }
         }
+        AccountExtras(vm)
         TextButton(onClick = { vm.cloudLogout() }) { Text("Выйти из аккаунта") }
         InstallStatsCard(ver)
     }
