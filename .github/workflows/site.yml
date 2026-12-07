@@ -49,9 +49,9 @@ jobs:
         run: |
           if [ -z "$LFTP_PASSWORD" ]; then echo "::error::Не задан секрет FTP_PASS (пароль FTP)"; exit 1; fi
           sudo apt-get -qq update && sudo apt-get -qq install -y lftp >/dev/null
-          lftp -c "set ftp:ssl-allow true; set ssl:verify-certificate no; set net:max-retries 3; set net:timeout 30;
+          lftp -c "set ftp:ssl-allow true; set ssl:verify-certificate no; set net:max-retries 6; set net:timeout 40; set net:reconnect-interval-base 5; set ftp:prefer-epsv false;
                    open --env-password -u \"$FTP_USER\" \"$FTP_HOST\";
-                   mirror -R --verbose --parallel=4 server/site \"${FTP_DIR:-zritm.ru/docs}\""
+                   mirror -R --verbose --parallel=2 server/site \"${FTP_DIR:-zritm.ru/docs}\""
 
       - name: Проверка сайта
         env:
