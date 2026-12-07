@@ -12,11 +12,11 @@ on:
 env:
   # Хостинг RU-CENTER, аккаунт zri8110354
   SITE_FTP_HOST: ftp.zri8110354.nichost.ru
-  SITE_FTP_USER: zri8110354
+  SITE_FTP_USER: zri8110354_ftp
   SITE_FTP_DIR: zritm.ru/docs
   SITE_DB_HOST: zri8110354.mysql
   SITE_DB_NAME: zri8110354_db
-  SITE_DB_USER: zri8110354_db
+  SITE_DB_USER: zri8110354_mysql
 
 jobs:
   deploy:
