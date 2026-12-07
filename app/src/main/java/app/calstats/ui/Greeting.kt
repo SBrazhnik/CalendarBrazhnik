@@ -53,7 +53,7 @@ object Greeting {
 
     /** «День рождения Ивана Петрова», «Иван — ДР», «Ivan's birthday» → «Иван». */
     fun name(title: String): String {
-        var t = title.replace(Regex("(?iu)день рождения|\\bдр\\b|'s birthday|birthday|🎂|🎁|🎉|—|-|:"), " ").replace(Regex("\\s+"), " ").trim()
+        var t = title.replace(Regex("(?iu)день рождения|\\bдр\\b|'s birthday|birthday|🎂|🎁|🎉|—|–|-|:"), " ").replace(Regex("\\s+"), " ").trim()
         if (t.isBlank()) return ""
         return t.split(' ').first().replaceFirstChar { it.uppercase() }
     }
@@ -128,12 +128,16 @@ object Greeting {
 
     /** Полное имя из названия события: «День рождения Ивана Петрова» → «Ивана Петрова». */
     fun fullName(title: String): String =
-        title.replace(Regex("(?iu)день рождения|\\bдр\\b|'s birthday|birthday|🎂|🎁|🎉|—|:"), " ").replace(Regex("\\s+"), " ").trim()
+        title.replace(Regex("(?iu)день рождения|\\bдр\\b|'s birthday|birthday|🎂|🎁|🎉|—|–|:"), " ").replace(Regex("\\s+"), " ").trim()
 
     /** Найти телефон человека в контактах по имени из события (разрешение на контакты уже есть — для дней рождения). */
-    fun findContact(ctx: Context, title: String): Pair<String, String>? {
+    fun findContact(ctx: Context, title: String, contactId: Long = 0): Pair<String, String>? {
         if (!app.calstats.Birthdays.allowed(ctx)) return null
         val full = fullName(title).ifBlank { return null }
+        // 1) Точно: тот самый контакт, из которого день рождения
+        val bd = if (contactId > 0) null else app.calstats.Birthdays.load(ctx).firstOrNull { it.name.equals(full, true) }
+        val id = if (contactId > 0) contactId else bd?.contactId ?: 0
+        app.calstats.Birthdays.phone(ctx, id)?.let { return full to it }
         val words = full.split(' ').filter { it.length >= 2 }
         // Родительный падеж («Ивана») → основа («Иван»)
         fun stem(w: String) = if (w.length > 4) w.dropLast(1) else w
@@ -145,9 +149,10 @@ object Greeting {
                 "${android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?", arrayOf("%" + stem(words.first()) + "%"), null,
             )?.use { cur -> while (cur.moveToNext()) cand += cur.getString(0).orEmpty() to cur.getString(1).orEmpty() }
         }
-        if (cand.isEmpty()) return null
-        // Лучше всего совпадение по всем словам имени; иначе — первый найденный
-        return cand.maxByOrNull { (n, _) -> words.count { w -> n.contains(stem(w), true) } }
+        // 2) По имени — только с начала слова: «Аня» не должна находить «Таню»
+        fun hasWord(n: String, w: String) = Regex("(?iu)(^|[\\s.,-])" + Regex.escape(stem(w))).containsMatchIn(n)
+        val ok = cand.filter { (n, _) -> words.all { w -> hasWord(n, w) } }.ifEmpty { cand.filter { (n, _) -> hasWord(n, words.first()) } }
+        return ok.firstOrNull { it.first.equals(full, true) } ?: ok.maxByOrNull { (n, _) -> words.count { w -> hasWord(n, w) } }
     }
 
     /** Отправить человеку: WhatsApp — сразу в его чат (и с открыткой); остальные — открыть чат, текст в буфере. */
@@ -186,7 +191,7 @@ object Greeting {
 }
 
 @Composable
-fun GreetingDialog(title: String, friend: app.calstats.work.Friend? = null, onDismiss: () -> Unit) {
+fun GreetingDialog(title: String, friend: app.calstats.work.Friend? = null, contactId: Long = 0, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val variants = remember(title) { Greeting.texts(title) }
     var idx by remember { mutableIntStateOf(0) }
@@ -215,7 +220,7 @@ fun GreetingDialog(title: String, friend: app.calstats.work.Friend? = null, onDi
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // Сразу в чат с этим человеком: из «Близких», иначе — найденный в контактах телефона по имени
                     val fr = friend ?: remember(title) { app.calstats.work.Friends.byTitle(ctx, title) }
-                    val contact = remember(title, fr) { if (fr == null || fr.phone.isBlank()) Greeting.findContact(ctx, title) else null }
+                    val contact = remember(title, fr) { if (fr == null || fr.phone.isBlank()) Greeting.findContact(ctx, title, contactId) else null }
                     val person = fr?.takeIf { it.phone.isNotBlank() || it.handle.isNotBlank() } ?: contact?.let { (n, ph) -> app.calstats.work.Friend("c", n, phone = ph) }
                     if (person != null) {
                         val first = person.name.split(' ').first()

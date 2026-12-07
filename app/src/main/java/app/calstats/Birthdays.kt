@@ -9,7 +9,7 @@ import java.time.LocalDate
 import java.time.MonthDay
 
 /** Дни рождения из контактов телефона. */
-data class Birthday(val name: String, val day: MonthDay, val year: Int?) {
+data class Birthday(val name: String, val day: MonthDay, val year: Int?, val contactId: Long = 0, val lookup: String = "") {
     fun ageOn(d: LocalDate): Int? = year?.let { d.year - it }
     fun next(from: LocalDate): LocalDate {
         var d = day.atYear(from.year)
@@ -42,7 +42,7 @@ object Birthdays {
         runCatching {
             ctx.contentResolver.query(
                 ContactsContract.Data.CONTENT_URI,
-                arrayOf(ContactsContract.Data.DISPLAY_NAME, ContactsContract.CommonDataKinds.Event.START_DATE),
+                arrayOf(ContactsContract.Data.DISPLAY_NAME, ContactsContract.CommonDataKinds.Event.START_DATE, ContactsContract.Data.CONTACT_ID, ContactsContract.Data.LOOKUP_KEY),
                 "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.CommonDataKinds.Event.TYPE} = ?",
                 arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString()),
                 null,
@@ -50,7 +50,7 @@ object Birthdays {
                 while (c.moveToNext()) {
                     val name = c.getString(0) ?: continue
                     val (md, y) = parse(c.getString(1) ?: continue) ?: continue
-                    out += Birthday(name, md, y?.takeIf { it in 1900..2100 })
+                    out += Birthday(name, md, y?.takeIf { it in 1900..2100 }, c.getLong(2), c.getString(3).orEmpty())
                 }
             }
         }
@@ -65,6 +65,24 @@ object Birthdays {
         if (names.isEmpty() || !Regex("(?iu)день рожд|birthday|\\bдр\\b").containsMatchIn(title)) return false
         val t = title.lowercase()
         return names.any { n -> n.isNotBlank() && t.contains(n.trim().lowercase()) }
+    }
+
+    /** Телефон контакта (основной, иначе первый). */
+    fun phone(ctx: Context, contactId: Long): String? = if (contactId <= 0) null else runCatching {
+        ctx.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.IS_PRIMARY),
+            "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?", arrayOf(contactId.toString()),
+            "${ContactsContract.CommonDataKinds.Phone.IS_PRIMARY} DESC",
+        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
+
+    /** Открыть карточку человека в «Контактах» телефона. */
+    fun open(ctx: Context, b: Birthday) {
+        if (b.contactId <= 0) return
+        val uri = ContactsContract.Contacts.getLookupUri(b.contactId, b.lookup)
+            ?: android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, b.contactId)
+        runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     fun text(b: Birthday, on: LocalDate): String = b.name + (b.ageOn(on)?.let { " — исполняется $it" } ?: "")

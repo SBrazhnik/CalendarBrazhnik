@@ -305,16 +305,20 @@ private fun DayList(vm: MainViewModel, date: LocalDate, events: List<EventInstan
                 )
             }
         }
-        vm.birthdayNamesOn(date).zip(vm.birthdaysOn(date)).forEach { (name, b) ->
+        vm.birthdays.filter { it.day == java.time.MonthDay.from(date) }.forEach { bd ->
+            val b = app.calstats.Birthdays.text(bd, date)
             item(key = "bd$b") {
+                val ctxB = androidx.compose.ui.platform.LocalContext.current
                 var greet by remember { mutableStateOf(false) }
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("🎂  $b", Modifier.weight(1f).padding(vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
+                        // нажатие на имя — карточка контакта в телефоне
+                        Text("🎂  $b", Modifier.weight(1f).clickable { app.calstats.Birthdays.open(ctxB, bd) }.padding(vertical = 14.dp),
+                            style = MaterialTheme.typography.bodyMedium)
                         androidx.compose.material3.TextButton(onClick = { greet = true }) { Text("🎉 Поздравить") }
                     }
                 }
-                if (greet) GreetingDialog("День рождения $name") { greet = false }
+                if (greet) GreetingDialog("День рождения ${bd.name}", contactId = bd.contactId) { greet = false }
             }
         }
         items(sorted, key = { "e${it.eventId}_${it.begin}" }) { e -> DayEventCard(vm, e, date) }

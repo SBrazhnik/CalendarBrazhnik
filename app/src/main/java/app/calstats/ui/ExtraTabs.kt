@@ -1100,7 +1100,8 @@ internal fun openChat(ctx: android.content.Context, f: app.calstats.work.Friend,
         "wa" -> if (digits.isNotBlank()) view("https://wa.me/$digits" + if (text.isNotBlank()) "?text=$enc" else "") else null
         "tg" -> when {
             f.handle.isNotBlank() -> view("https://t.me/${f.handle.trim().removePrefix("@")}")
-            digits.isNotBlank() -> view("https://t.me/+$digits")
+            // по номеру: tg://resolve?phone= открывает чат, если человек есть в контактах Telegram
+            digits.isNotBlank() -> view("tg://resolve?phone=$digits")
             else -> null
         }
         "max" -> ctx.packageManager.getLaunchIntentForPackage("ru.oneme.app")?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
