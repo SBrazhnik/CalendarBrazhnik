@@ -787,8 +787,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var cloudConflict by mutableStateOf<Cloud.Result.Conflict?>(null)
     var cloudVer by mutableStateOf(0)
-    fun cloudChanged() { cloudVer++ }
         private set
+    fun cloudChanged() { cloudVer++ }
     private var cloudJob: kotlinx.coroutines.Job? = null
 
     private fun scheduleCloud() {
