@@ -1,14 +1,22 @@
 name: Сайт zritm.ru
 
 # Выкладка сайта, веб-кабинета и API на хостинг RU-CENTER по FTP.
-# Пароли берутся из секретов репозитория (Settings → Secrets and variables → Actions):
-#   FTP_HOST, FTP_USER, FTP_PASS, FTP_DIR (например zritm.ru/docs)
-#   DB_HOST, DB_NAME, DB_USER, DB_PASS
+# Секретами (Settings → Secrets and variables → Actions) задаются только пароли: FTP_PASS и DB_PASS.
+# Остальное — не секретно и записано ниже (секрет с тем же именем, если задан, важнее).
 on:
   push:
     branches: [main]
     paths: ["server/**", ".github/workflows/site.yml"]
   workflow_dispatch:
+
+env:
+  # Хостинг RU-CENTER, аккаунт zri8110354
+  SITE_FTP_HOST: zri8110354.ftp.tools
+  SITE_FTP_USER: zri8110354
+  SITE_FTP_DIR: zritm.ru/docs
+  SITE_DB_HOST: ""
+  SITE_DB_NAME: ""
+  SITE_DB_USER: ""
 
 jobs:
   deploy:
@@ -21,12 +29,12 @@ jobs:
 
       - name: Настройки базы (не хранятся в репозитории)
         env:
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_NAME: ${{ secrets.DB_NAME }}
-          DB_USER: ${{ secrets.DB_USER }}
+          DB_HOST: ${{ secrets.DB_HOST || env.SITE_DB_HOST }}
+          DB_NAME: ${{ secrets.DB_NAME || env.SITE_DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER || env.SITE_DB_USER }}
           DB_PASS: ${{ secrets.DB_PASS }}
         run: |
-          if [ -z "$DB_NAME" ]; then echo "::error::Не заданы секреты DB_HOST, DB_NAME, DB_USER, DB_PASS"; exit 1; fi
+          if [ -z "$DB_NAME" ] || [ -z "$DB_PASS" ]; then echo "::error::Нет данных базы: пароль — секрет DB_PASS, имя/пользователь/сервер — в site.yml"; exit 1; fi
           php -r '
             $c = ["dsn" => "mysql:host=" . getenv("DB_HOST") . ";dbname=" . getenv("DB_NAME") . ";charset=utf8mb4",
                   "user" => getenv("DB_USER"), "pass" => getenv("DB_PASS")];
@@ -34,12 +42,12 @@ jobs:
 
       - name: Выкладка по FTP
         env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_HOST: ${{ secrets.FTP_HOST || env.SITE_FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER || env.SITE_FTP_USER }}
           LFTP_PASSWORD: ${{ secrets.FTP_PASS }}
-          FTP_DIR: ${{ secrets.FTP_DIR }}
+          FTP_DIR: ${{ secrets.FTP_DIR || env.SITE_FTP_DIR }}
         run: |
-          if [ -z "$FTP_HOST" ]; then echo "::error::Не заданы секреты FTP_HOST, FTP_USER, FTP_PASS, FTP_DIR"; exit 1; fi
+          if [ -z "$LFTP_PASSWORD" ]; then echo "::error::Не задан секрет FTP_PASS (пароль FTP)"; exit 1; fi
           sudo apt-get -qq update && sudo apt-get -qq install -y lftp >/dev/null
           lftp -c "set ftp:ssl-allow true; set ssl:verify-certificate no; set net:max-retries 3; set net:timeout 30;
                    open --env-password -u \"$FTP_USER\" \"$FTP_HOST\";
