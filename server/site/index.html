@@ -2,25 +2,26 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Зелёный ритм — календарь, финансы и здоровье в одном приложении</title>
-<meta name="description" content="Зелёный ритм — Android-приложение: статистика времени по календарю, финансы и банки, задачи, здоровье, близкие, посылки. Веб-кабинет для просмотра с компьютера.">
+<title>Зелёный ритм — одно приложение вместо десятка</title>
+<meta name="description" content="Зелёный ритм — Android-приложение, которое собирает календарь и статистику времени, финансы, задачи, заметки, здоровье, близких и посылки в одном месте. Включайте только нужные модули. Веб-кабинет для компьютера.">
 <link rel="icon" href="img/icon-192.png"><link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="wrap">
   <header class="top">
     <img src="img/mark.svg" alt=""><b>Зелёный ритм</b>
-    <nav><a class="btn ghost" href="app/">Веб-кабинет</a><a class="btn" id="dl2" href="https://github.com/SBrazhnik/CalendarBrazhnik/releases/latest">Скачать</a></nav>
+    <nav><a class="lnk" href="#why">О приложении</a><a class="lnk" href="#modules">Модули</a><a class="lnk" href="#faq">Вопросы</a><a class="btn ghost" href="app/">Веб-кабинет</a><a class="btn" id="dl2" href="https://github.com/SBrazhnik/CalendarBrazhnik/releases/latest">Скачать</a></nav>
   </header>
+
   <section class="hero">
     <div>
       <h1>Ваш день, деньги и силы — в одном ритме</h1>
-      <p>Календарь, который показывает, куда уходит время. Финансы, которые заполняются сами из уведомлений банков. Здоровье, привычки, близкие, посылки — и всё это видно с компьютера в веб-кабинете.</p>
+      <p>Одно приложение вместо десятка: календарь, который показывает, куда уходит время, финансы, которые заполняются сами, задачи, заметки, здоровье, близкие и посылки. Включаете только то, чем пользуетесь, — остальное не мешает.</p>
       <div class="cta">
         <a class="btn" id="dl" href="https://github.com/SBrazhnik/CalendarBrazhnik/releases/latest">Скачать для Android</a>
         <a class="btn ghost" href="app/">Войти в веб-кабинет</a>
       </div>
-      <div class="sub" id="ver">Бесплатно · Android 8 и новее</div>
+      <div class="sub" id="ver">Бесплатно · без рекламы · Android 8 и новее</div>
     </div>
     <div class="phone">
       <div class="tiles">
@@ -31,16 +32,86 @@
       </div>
     </div>
   </section>
-  <section class="grid">
-    <div class="card"><svg class="e" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg><h3>Ритм недели</h3><p>Сколько часов ушло на каждое направление календаря и как это соотносится с целями. Колесо баланса и подсказки.</p></div>
-    <div class="card"><svg class="e" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><h3>Финансы без ручного ввода</h3><p>Траты попадают сами из уведомлений банков и SMS. Бюджеты, долги, подписки, накопления.</p></div>
-    <div class="card"><svg class="e" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 21v-2a4 4 0 0 1 4-4h4"/><path d="M20.5 13.5c-.9-.9-2.3-.9-3.2 0l-.6.6-.6-.6c-.9-.9-2.3-.9-3.2 0s-.9 2.3 0 3.2l3.8 3.8 3.8-3.8c.9-.9.9-2.3 0-3.2z"/></svg><h3>Близкие</h3><p>Кому пора позвонить, дни рождения, идеи подарков. Поздравление с открыткой — в один тап в нужный мессенджер.</p></div>
-    <div class="card"><svg class="e" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><path d="M12 22.08V12"/><path d="M7.5 4.21l9 5.15"/></svg><h3>Посылки</h3><p>Ozon, WB, СДЭК и Почта: «можно забрать» и код получения — сами из уведомлений.</p></div>
-    <div class="card"><svg class="e" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg><h3>Здоровье</h3><p>Питание, вода, вес, давление, лекарства, дыхательные практики. Данные Samsung Health.</p></div>
-    <div class="card"><svg class="e" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5v3"/><path d="M8.5 7v10"/><path d="M12.75 3.5v17"/><path d="M17 8v8"/><path d="M21.25 10.5v3"/></svg><h3>Голосом</h3><p>«Совещание завтра с 10 до 12 в направление Работа» — событие создастся само. Виджет быстрого добавления.</p></div>
-    <div class="card"><svg class="e" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><h3>Задачи и заметки</h3><p>Задачи со сроками, заметки как в Samsung Notes, чек-листы, напоминания в календаре.</p></div>
-    <div class="card"><svg class="e" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/><path d="M12 13v6"/><path d="M9 16l3-3 3 3"/></svg><h3>Веб-кабинет</h3><p>Зарегистрируйтесь в приложении — и смотрите всё с компьютера: календарь, финансы, задачи, заметки.</p></div>
+
+  <section class="sec story" id="why">
+    <div>
+      <h2>Почему мы его сделали</h2>
+      <p>Всё началось с простого вопроса: <b>куда уходит неделя?</b> События в Google Календаре давно раскрашены по цветам — работа, семья, спорт, учёба, — но ни одно приложение не показывало, сколько часов на самом деле ушло на каждое направление. Так появилась первая версия: календарь со статистикой времени по цветам.</p>
+      <p>Потом стало понятно, что день — это не только встречи. Это траты, задачи, вода и шаги, звонок маме, посылка в пункте выдачи. На всё это на телефоне стояло больше десяти приложений: у каждого свой вход, свои уведомления, своя реклама и подписка. Данные лежали в разных местах и не видели друг друга.</p>
+      <p>«Зелёный ритм» собирает это в одно место и связывает между собой: трата из уведомления банка сразу в финансах, срок долга — в календаре, встреча с другом — в «Близких», а раз в неделю — честная сводка о том, как прошла неделя.</p>
+    </div>
+    <div class="insp">
+      <h3>Чем вдохновлялись</h3>
+      <div class="ins"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.38 5.63a2.12 2.12 0 0 0-3-3l-5 5-1 4 4-1z"/></svg><div><b>Бумажный ежедневник</b><span>Один блокнот на всё: дела, траты, заметки, привычки — без переключения между приложениями.</span></div></div>
+      <div class="ins"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg><div><b>Цвета Google Календаря</b><span>Цвет события — это направление жизни. Остаётся посчитать часы.</span></div></div>
+      <div class="ins"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/><path d="M7 13h6"/><path d="M7 17h9"/></svg><div><b>Samsung Notes</b><span>Удобные заметки с папками и записью звука — и мы сделали так же привычно.</span></div></div>
+      <div class="ins"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><div><b>Рабочие трекеры задач</b><span>Проекты, доска и сроки — но для личной жизни, без лишней сложности.</span></div></div>
+      <div class="ins"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg><div><b>Ритм природы</b><span>Отсюда название и зелёный цвет: спокойный, ровный темп без гонки.</span></div></div>
+    </div>
   </section>
+
+  <section class="sec">
+    <h2>Что это даёт</h2>
+    <div class="benefits">
+      <div class="ben"><svg class="i big" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><h3>Одно приложение вместо десятка</h3><p>Не нужно ставить отдельно планировщик, бюджет, заметки, трекер привычек, воды, кошелёк для бонусных карт, список покупок и трекер посылок. Один вход, одни уведомления, одна резервная копия.</p></div>
+      <div class="ben"><svg class="i big" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/></svg><h3>Только то, чем вы пользуетесь</h3><p>Каждый модуль включается и выключается. Меню можно переставить под себя, а на Главную вывести плитки нужного размера. Лишнее не мешает и не тратит заряд.</p></div>
+      <div class="ben"><svg class="i big" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><h3>Заполняется само</h3><p>Траты — из уведомлений и SMS банков, «можно забрать» — из уведомлений Ozon, WB, СДЭК и Почты, шаги и сон — из Samsung Health, дни рождения — из контактов.</p></div>
+      <div class="ben"><svg class="i big" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5v3"/><path d="M8.5 7v10"/><path d="M12.75 3.5v17"/><path d="M17 8v8"/><path d="M21.25 10.5v3"/></svg><h3>Голосом и в одно касание</h3><p>«Потратил 450 на такси», «совещание завтра с 10 до 12 в направление Работа» — приложение само поймёт, куда записать. Виджет и плитка в шторке.</p></div>
+      <div class="ben"><svg class="i big" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><h3>Видно, как проходит жизнь</h3><p>«Ритм недели» показывает время по направлениям, деньги и силы рядом с вашими целями — и подсказывает, что запланировать.</p></div>
+      <div class="ben"><svg class="i big" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><h3>Ваши данные — ваши</h3><p>Всё хранится на телефоне. По желанию — копия на собственном сервере zritm.ru и просмотр с компьютера. Документы можно закрыть отпечатком. Без рекламы.</p></div>
+    </div>
+  </section>
+
+  <section class="sec" id="custom">
+    <div class="split">
+      <div>
+        <h2>Гибкая настройка под себя</h2>
+        <ul class="ticks">
+          <li><b>Модули по выбору.</b> Нужны только финансы и заметки — оставьте их, остальное скройте в один тап.</li>
+          <li><b>Своё меню.</b> Порядок пунктов меню и вкладок внутри модулей меняется перетаскиванием.</li>
+          <li><b>Главная из плиток.</b> Выберите, какие модули на Главной, какого размера плитки и что в них показывать.</li>
+          <li><b>Темы.</b> Светлая, тёмная и «Лес» — или как в системе: днём светлая, ночью тёмная.</li>
+          <li><b>Направления.</b> Назовите цвета календаря по-своему: «Работа», «Семья», «Спорт» — и задайте цель часов на неделю.</li>
+          <li><b>Уведомления.</b> Утренняя сводка, итог дня, напоминания — каждое включается отдельно и в удобное время.</li>
+        </ul>
+      </div>
+      <div class="menu-demo" aria-hidden="true">
+        <div class="mrow on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Главная</div>
+        <div class="mrow on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>Календарь<i class="sw on"></i></div>
+        <div class="mrow on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>Финансы<i class="sw on"></i></div>
+        <div class="mrow on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/><path d="M7 13h6"/><path d="M7 17h9"/></svg>Заметки<i class="sw on"></i></div>
+        <div class="mrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M9 17h6"/><path d="M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/></svg>Авто<i class="sw"></i></div>
+        <div class="mrow on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 21v-2a4 4 0 0 1 4-4h4"/><path d="M20.5 13.5c-.9-.9-2.3-.9-3.2 0l-.6.6-.6-.6c-.9-.9-2.3-.9-3.2 0s-.9 2.3 0 3.2l3.8 3.8 3.8-3.8c.9-.9.9-2.3 0-3.2z"/></svg>Близкие<i class="sw on"></i></div>
+        <div class="mrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M16 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M18 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.05Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10z"/></svg>Питомцы<i class="sw"></i></div>
+        <div class="mrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg>Растения<i class="sw"></i></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="modules">
+    <h2>Модули</h2>
+    <p class="lead">Больше двадцати разделов — включайте те, что пригодятся.</p>
+    <div class="mods"><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg><div><b>Календарь</b><span>События Google Календаря и статистика времени</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><div><b>Анализ</b><span>Дни и часы по направлениям, «Ритм недели»</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><div><b>Задачи</b><span>Проекты, доска, сроки, учёт времени</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><div><b>Финансы</b><span>Счета, бюджеты, подписки, долги, накопления</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><div><b>Привычки</b><span>Ежедневные отметки и серии</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg><div><b>Здоровье</b><span>Питание, вода, вес, давление, лекарства, дыхание</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/><path d="M7 13h6"/><path d="M7 17h9"/></svg><div><b>Заметки</b><span>Как в Samsung Notes: папки, чек-листы, запись совещаний</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 21v-2a4 4 0 0 1 4-4h4"/><path d="M20.5 13.5c-.9-.9-2.3-.9-3.2 0l-.6.6-.6-.6c-.9-.9-2.3-.9-3.2 0s-.9 2.3 0 3.2l3.8 3.8 3.8-3.8c.9-.9.9-2.3 0-3.2z"/></svg><div><b>Близкие</b><span>Кому пора позвонить, дни рождения, поздравления</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><path d="M12 22.08V12"/><path d="M7.5 4.21l9 5.15"/></svg><div><b>Посылки</b><span>Коды получения и «можно забрать» сами из уведомлений</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg><div><b>Документы</b><span>Паспорта, полисы, гарантии и их сроки</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M2 10h20"/><path d="M6 15h4"/></svg><div><b>Карты</b><span>Бонусные карты: штрихкод на кассе</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M18 21a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg><div><b>Покупки</b><span>Списки для магазина, цены</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></svg><div><b>Цели</b><span>Цели на год и шаги к ним</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.38 5.63a2.12 2.12 0 0 0-3-3l-5 5-1 4 4-1z"/></svg><div><b>Дневник</b><span>Запись дня и благодарности</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg><div><b>Желания</b><span>Списки желаний и идеи подарков</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg><div><b>Меню</b><span>Рецепты и меню на неделю</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg><div><b>Тренировки</b><span>Подходы, веса, рекорды</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><div><b>Поездки</b><span>Вещи, брони, бюджет поездки</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg><div><b>Чтение</b><span>Книги, читалка, цель на год</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M9 17h6"/><path d="M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/></svg><div><b>Авто</b><span>Заправки, ТО, расходы</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg><div><b>Дом</b><span>Показания счётчиков</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/></svg><div><b>Дела по дому</b><span>Уборка по графику и очередь в семье</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M16 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M18 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.05Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10z"/></svg><div><b>Питомцы</b><span>Прививки, ветеринар, корм</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg><div><b>Растения</b><span>Полив и подкормка</span></div></div><div class="mod"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><div><b>Общие расходы</b><span>Чеки на компанию и кто кому должен</span></div></div></div>
+  </section>
+
+  <section class="sec" id="faq">
+    <h2>Вопросы</h2>
+    <div class="faq">
+      <details><summary>Сколько стоит?</summary><p>Приложение бесплатное и без рекламы.</p></details>
+      <details><summary>Есть ли версия для iPhone?</summary><p>Пока только Android 8 и новее. С компьютера и iPhone данные можно смотреть в веб-кабинете zritm.ru/app.</p></details>
+      <details><summary>Как установить?</summary><p>Скачайте файл APK по кнопке «Скачать» и откройте его на телефоне. Android попросит разрешить установку из этого источника — разрешите один раз. Дальше приложение само подскажет, когда выйдет новая версия.</p></details>
+      <details><summary>Где хранятся мои данные?</summary><p>На вашем телефоне и в резервной копии Google. Если зарегистрироваться — ещё и на сервере zritm.ru, чтобы смотреть их с компьютера и восстановить на новом телефоне. Фото документов на сервер не отправляются.</p></details>
+      <details><summary>Зачем приложению доступ к уведомлениям?</summary><p>Чтобы траты из уведомлений банков и статусы посылок попадали в приложение сами. Это можно не включать — тогда всё вносится вручную или голосом.</p></details>
+      <details><summary>Можно ли предложить идею?</summary><p>Да — в приложении есть раздел «Доработка»: идеи и ошибки уходят разработчику, ответы приходят туда же.</p></details>
+    </div>
+  </section>
+
+  <section class="sec final">
+    <h2>Попробуйте сегодня</h2>
+    <p>Установите, включите два-три модуля, которые нужны прямо сейчас, — остальные подождут.</p>
+    <a class="btn" id="dl3" href="https://github.com/SBrazhnik/CalendarBrazhnik/releases/latest">Скачать для Android</a>
+  </section>
+
   <footer>© <span id="y"></span> Зелёный ритм · zritm.ru · <a href="app/">Веб-кабинет</a></footer>
 </div>
 <script>
@@ -49,8 +120,8 @@ document.getElementById('y').textContent = new Date().getFullYear();
 fetch('https://api.github.com/repos/SBrazhnik/CalendarBrazhnik/releases/latest').then(r => r.json()).then(j => {
   const a = (j.assets || []).find(x => x.name.endsWith('.apk'));
   if (!a) return;
-  ['dl', 'dl2'].forEach(id => document.getElementById(id).href = a.browser_download_url);
-  document.getElementById('ver').textContent = 'Версия ' + j.tag_name.replace('build-', '1.0.') + ' · ' + new Date(j.published_at).toLocaleDateString('ru-RU') + ' · Android 8 и новее';
+  ['dl', 'dl2', 'dl3'].forEach(id => document.getElementById(id).href = a.browser_download_url);
+  document.getElementById('ver').textContent = 'Версия ' + j.tag_name.replace('build-', '1.0.') + ' · ' + new Date(j.published_at).toLocaleDateString('ru-RU') + ' · бесплатно, без рекламы · Android 8+';
 }).catch(() => {});
 </script>
 </body>
