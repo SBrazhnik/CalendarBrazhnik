@@ -203,6 +203,7 @@ fun App(vm: MainViewModel) {
     vm.incoming?.let { IncomingDialog(vm, it) }
     if (vm.quickEvent) app.calstats.ui.QuickEventDialog(vm)
     vm.quickInput?.let { app.calstats.ui.QuickInputSheet(vm, it) }
+    app.calstats.ui.CloudConflictDialog(vm)
     vm.pendingTx?.let { t -> app.calstats.ui.TxSheet(vm, t) { vm.pendingTx = null } }
     if (vm.checkIn) app.calstats.ui.CheckInSheet(vm)
     if (vm.morning) app.calstats.ui.MorningSheet(vm)

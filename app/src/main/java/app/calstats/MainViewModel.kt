@@ -780,7 +780,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- Аккаунт и синхронизация с zritm.ru ----------
+    var cloudBusy by mutableStateOf(false)
+        private set
+    var cloudConflict by mutableStateOf<Cloud.Result.Conflict?>(null)
+    var cloudVer by mutableStateOf(0)
+        private set
+    private var cloudJob: kotlinx.coroutines.Job? = null
+
+    private fun scheduleCloud() {
+        val ctx = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(ctx) || !Cloud.auto(ctx)) return
+        cloudJob?.cancel()
+        cloudJob = viewModelScope.launch { kotlinx.coroutines.delay(60_000); cloudSync(quiet = true) }
+    }
+
+    fun cloudSync(force: Cloud.Force = Cloud.Force.NONE, quiet: Boolean = false) {
+        val ctx = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(ctx) || cloudBusy) return
+        cloudBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val w = work
+                val r = Cloud.sync(ctx, w, {
+                    val now = System.currentTimeMillis()
+                    val ids = calendars.filter { it.visible }.map { it.id }.toSet()
+                    val evs = runCatching { CalendarRepository(ctx).instances(now - 31L * 86_400_000, now + 92L * 86_400_000) }.getOrDefault(instances)
+                        .filter { it.calendarId in ids }.distinctEvents()
+                    Cloud.extras(ctx, evs, calendars, { directionName(it) }, birthdays)
+                }, force)
+                withContext(Dispatchers.Main) {
+                    when (r) {
+                        is Cloud.Result.Pulled -> { updateWork { r.w }; Cloud.clearDirty(ctx); cloudJob?.cancel(); if (!quiet) message = "☁ Данные загружены с сервера" }
+                        is Cloud.Result.Pushed -> if (!quiet) message = "☁ Отправлено на сервер"
+                        is Cloud.Result.Conflict -> cloudConflict = r
+                        Cloud.Result.Same -> if (!quiet) message = "☁ Всё уже синхронизировано"
+                    }
+                }
+            } catch (e: Exception) {
+                Cloud.fail(ctx, e)
+                if (!quiet) withContext(Dispatchers.Main) { message = "☁ " + (e.message ?: "Нет связи с сервером") }
+            } finally {
+                withContext(Dispatchers.Main) { cloudBusy = false; cloudVer++ }
+            }
+        }
+    }
+
+    fun cloudLogin(email: String, password: String, name: String?, register: Boolean, done: (String?) -> Unit) {
+        val ctx = getApplication<android.app.Application>()
+        cloudBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val err = runCatching { Cloud.login(ctx, email, password, name, register) }.exceptionOrNull()?.message
+            withContext(Dispatchers.Main) {
+                cloudBusy = false; cloudVer++
+                done(err)
+                if (err == null) cloudSync()
+            }
+        }
+    }
+
+    fun cloudLogout() {
+        val ctx = getApplication<android.app.Application>()
+        viewModelScope.launch(Dispatchers.IO) { Cloud.logout(ctx); withContext(Dispatchers.Main) { cloudVer++ } }
+    }
+
     fun onResume() {
+        if (Cloud.loggedIn(getApplication()) && Cloud.auto(getApplication())) cloudSync(quiet = true)
         viewModelScope.launch(Dispatchers.IO) { runCatching { Notify.scheduleEvents(getApplication()) } }
         loadBirthdays()
         refreshBank()
@@ -1083,6 +1148,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             saveLock.lock()
             try { if (work === w) runCatching { workStore.save(w); workStamp = workStore.stamp() } } finally { saveLock.unlock() }
         }
+        // Аккаунт zritm.ru: пометить, что есть новое, и отправить через минуту тишины
+        Cloud.markDirty(getApplication())
+        scheduleCloud()
         // Виджеты, напоминания и даты в календаре — один раз после серии изменений.
         sideJob?.cancel()
         sideJob = viewModelScope.launch(Dispatchers.IO) {

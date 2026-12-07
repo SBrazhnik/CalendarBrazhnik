@@ -174,6 +174,8 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                 OutlinedButton(onClick = { vm.push(app.calstats.Screen.Trash) }, modifier = Modifier.fillMaxWidth()) { Text("Открыть корзину") }
             }
 
+            Section("Аккаунт и синхронизация") { CloudAccount(vm) }
+
             Section("Модули") {
                 Text(
                     "Включено: " + vm.enabledModules.joinToString(", ") { it.title },

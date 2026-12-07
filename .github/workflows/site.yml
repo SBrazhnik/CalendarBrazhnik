@@ -1,0 +1,51 @@
+name: Сайт zritm.ru
+
+# Выкладка сайта, веб-кабинета и API на хостинг RU-CENTER по FTP.
+# Пароли берутся из секретов репозитория (Settings → Secrets and variables → Actions):
+#   FTP_HOST, FTP_USER, FTP_PASS, FTP_DIR (например zritm.ru/docs)
+#   DB_HOST, DB_NAME, DB_USER, DB_PASS
+on:
+  push:
+    branches: [main]
+    paths: ["server/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Проверка PHP
+        run: for f in $(find server -name '*.php'); do php -l "$f"; done
+
+      - name: Настройки базы (не хранятся в репозитории)
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+        run: |
+          if [ -z "$DB_NAME" ]; then echo "::error::Не заданы секреты DB_HOST, DB_NAME, DB_USER, DB_PASS"; exit 1; fi
+          php -r '
+            $c = ["dsn" => "mysql:host=" . getenv("DB_HOST") . ";dbname=" . getenv("DB_NAME") . ";charset=utf8mb4",
+                  "user" => getenv("DB_USER"), "pass" => getenv("DB_PASS")];
+            file_put_contents("server/site/api/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");'
+
+      - name: Выкладка по FTP
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASS }}
+          FTP_DIR: ${{ secrets.FTP_DIR }}
+        run: |
+          if [ -z "$FTP_HOST" ]; then echo "::error::Не заданы секреты FTP_HOST, FTP_USER, FTP_PASS, FTP_DIR"; exit 1; fi
+          sudo apt-get -qq update && sudo apt-get -qq install -y lftp >/dev/null
+          lftp -c "set ftp:ssl-allow true; set ssl:verify-certificate no; set net:max-retries 3; set net:timeout 30;
+                   open --env-password -u \"$FTP_USER\" \"$FTP_HOST\";
+                   mirror -R --verbose --parallel=4 server/site \"${FTP_DIR:-zritm.ru/docs}\""
+
+      - name: Проверка сайта
+        run: |
+          sleep 5
+          curl -fsS https://zritm.ru/api/index.php?r=ping || curl -fsS http://zritm.ru/api/index.php?r=ping || echo "::warning::API пока не отвечает — проверьте SSL и папку сайта"

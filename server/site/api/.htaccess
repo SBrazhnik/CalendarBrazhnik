@@ -1,0 +1,11 @@
+# Заголовок авторизации на виртуальном хостинге иначе может теряться
+RewriteEngine On
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+# Красивые адреса: /api/login → index.php?r=login
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(.*)$ index.php?r=$1 [QSA,L]
+# Служебные файлы не отдаём
+<FilesMatch "^(config|lib)\.php$">
+  Require all denied
+</FilesMatch>

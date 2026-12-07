@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Веб-кабинет — Зелёный ритм</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../img/icon-192.png">
+<link rel="stylesheet" href="../style.css">
+<style>
+  body{min-height:100vh}
+  .auth{max-width:400px;margin:8vh auto;padding:0 20px}
+  .auth .card{display:flex;flex-direction:column;gap:12px}
+  input,select{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+  .err{color:var(--red);font-size:14px;min-height:1em}
+  .muted{color:var(--muted);font-size:14px}
+  .layout{display:grid;grid-template-columns:220px 1fr;gap:24px;max-width:1240px;margin:0 auto;padding:0 20px 60px}
+  aside{position:sticky;top:0;align-self:start;padding-top:18px;max-height:100vh;overflow:auto}
+  aside .brand{display:flex;gap:10px;align-items:center;margin-bottom:16px}aside .brand img{width:34px}
+  aside button.nav{display:flex;width:100%;gap:10px;align-items:center;padding:9px 12px;border:0;background:none;color:var(--ink);font:inherit;border-radius:12px;cursor:pointer;text-align:left}
+  aside button.nav.on{background:var(--card);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+  main{padding-top:18px;min-width:0}
+  .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}.head h2{margin:0}.head .muted{margin-left:auto}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .card .big{font-family:Manrope,sans-serif;font-size:28px;font-weight:700}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center}
+  .row .grow{flex:1;min-width:0}.row .t{font-weight:600;overflow-wrap:anywhere}.row .s{color:var(--muted);font-size:13px}
+  .amt{font-weight:600;white-space:nowrap}.plus{color:#2F8A4E}.minus{color:var(--red)}
+  .dot{width:10px;height:10px;border-radius:5px;flex:none}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.chip{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font:inherit;color:var(--ink);font-size:14px}.chip.on{background:var(--green);color:#fff;border-color:var(--green)}
+  .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.bar>i{display:block;height:100%;background:var(--green2)}
+  .month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.month .d{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:78px;padding:6px;font-size:12px;cursor:pointer;overflow:hidden}
+  .month .d.o{opacity:.45}.month .d.t{box-shadow:0 0 0 2px var(--green2)}.month .d.sel{background:var(--cream)}.month .d .n{font-weight:700;font-size:13px}.month .ev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid;padding-left:4px;margin-top:2px}
+  .wd{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:12px;color:var(--muted);text-align:center;margin-bottom:4px}
+  .note{white-space:pre-wrap;overflow-wrap:anywhere}
+  .menu-btn{display:none}
+  @media (max-width:820px){.layout{grid-template-columns:1fr}aside{position:fixed;inset:0 30% 0 0;background:var(--bg);z-index:5;padding:18px;transform:translateX(-105%);transition:transform .2s}aside.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.2)}.menu-btn{display:inline-flex}.month .d{min-height:56px}.month .ev{display:none}.month .d.has::after{content:"•";color:var(--green2)}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+'use strict';
+const API = '../api/index.php?r=';
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = k => { const n = (k || 0) / 100; return n.toLocaleString('ru-RU', {minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2}) + ' ₽'; };
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = iso(new Date());
+const fmtDate = s => { if (!s) return ''; const d = new Date(s.length > 10 ? s : s + 'T00:00:00'); return d.toLocaleDateString('ru-RU', {day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'}); };
+const fmtTime = ms => new Date(ms).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
+const argb = c => { if (c == null) return '#8FBF9F'; const u = c >>> 0; return '#' + (u & 0xFFFFFF).toString(16).padStart(6, '0'); };
+const days = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+
+let token = null; try { token = localStorage.getItem('zr_token'); } catch (e) {}
+let D = null, META = null, USER = null, view = 'home', sub = {};
+
+async function call(r, body) {
+  const res = await fetch(API + r, {method: body ? 'POST' : 'GET', headers: Object.assign({'Content-Type': 'application/json'}, token ? {'Authorization': 'Bearer ' + token, 'X-Auth-Token': token} : {}), body: body ? JSON.stringify(body) : undefined});
+  const j = await res.json().catch(() => ({ok: false, error: 'Сервер недоступен'}));
+  if (res.status === 401 && token && r !== 'login') { logout(true); throw new Error(j.error); }
+  if (!res.ok || j.ok === false) throw new Error(j.error || 'Ошибка');
+  return j;
+}
+function saveToken(t) { token = t; try { t ? localStorage.setItem('zr_token', t) : localStorage.removeItem('zr_token'); } catch (e) {} }
+async function logout(silent) { if (!silent) try { await call('logout', {}); } catch (e) {} saveToken(null); D = null; authView(); }
+
+// ---------- вход / регистрация ----------
+function authView(mode = 'login', msg = '') {
+  $('#root').innerHTML = `<div class="auth">
+    <div style="text-align:center;margin-bottom:18px"><img src="../img/mark.svg" width="64" alt=""><h2>Зелёный ритм</h2><div class="muted">Веб-кабинет — ваши данные из приложения</div></div>
+    <form class="card" id="f">
+      <h3>${mode === 'login' ? 'Вход' : 'Регистрация'}</h3>
+      ${mode === 'reg' ? '<input name="name" placeholder="Имя" autocomplete="name">' : ''}
+      <input name="email" type="email" placeholder="Email" required autocomplete="email">
+      <input name="password" type="password" placeholder="Пароль${mode === 'reg' ? ' (не короче 8 символов)' : ''}" required autocomplete="${mode === 'reg' ? 'new-password' : 'current-password'}">
+      <div class="err" id="err">${esc(msg)}</div>
+      <button class="btn" type="submit">${mode === 'login' ? 'Войти' : 'Создать аккаунт'}</button>
+      <div class="muted">${mode === 'login' ? 'Нет аккаунта? <a href="#" id="sw">Зарегистрироваться</a>' : 'Уже есть аккаунт? <a href="#" id="sw">Войти</a>'}</div>
+      <div class="muted">Данные появятся здесь после синхронизации в приложении: Настройки → «Аккаунт и синхронизация».</div>
+    </form></div>`;
+  $('#sw').onclick = e => { e.preventDefault(); authView(mode === 'login' ? 'reg' : 'login'); };
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    f.device = 'Браузер';
+    try { const j = await call(mode === 'login' ? 'login' : 'register', f); saveToken(j.token); load(); }
+    catch (err) { $('#err').textContent = err.message; }
+  };
+}
+
+async function load() {
+  $('#root').innerHTML = '<div class="auth muted">Загрузка…</div>';
+  try {
+    const me = await call('me'); USER = me.user; META = me.data;
+    const p = await call('pull'); D = p.data || {}; META = {version: p.version, updated: p.updated, device: p.device};
+    render();
+  } catch (e) { if (token) authView('login', e.message); }
+}
+
+// ---------- данные ----------
+const W = () => D.workspace || {};
+const L = k => W()[k] || [];
+function balances() {
+  const acc = {}; L('accounts').forEach(a => acc[a.id] = a.startBalance || 0);
+  L('transactions').forEach(t => {
+    if (t.type === 'EXPENSE') acc[t.accountId] = (acc[t.accountId] || 0) - t.amount;
+    else if (t.type === 'INCOME') acc[t.accountId] = (acc[t.accountId] || 0) + t.amount;
+    else if (t.type === 'TRANSFER') { acc[t.accountId] = (acc[t.accountId] || 0) - t.amount; if (t.toAccountId) acc[t.toAccountId] = (acc[t.toAccountId] || 0) + (t.toAmount || t.amount); }
+  });
+  return acc;
+}
+const cat = id => L('finCategories').find(c => c.id === id);
+const month = s => s.slice(0, 7);
+const events = () => (D.events || []).map(e => ({...e, day: iso(new Date(e.a ? e.b + new Date(e.b).getTimezoneOffset() * 60000 : e.b))}));
+const dirName = c => (D.directions || {})[String(c)] || '';
+function eventsOn(day) {
+  return events().filter(e => {
+    if (e.a) { const s = iso(new Date(e.b + new Date(e.b).getTimezoneOffset() * 60000)); const en = iso(new Date(e.e - 1 + new Date(e.e).getTimezoneOffset() * 60000)); return day >= s && day <= en; }
+    const s = iso(new Date(e.b)), en = iso(new Date(e.e - 1)); return day >= s && day <= en;
+  }).sort((a, b) => (b.a - a.a) || a.b - b.b);
+}
+
+// ---------- разделы ----------
+const SECTIONS = [
+  ['home', '🏠', 'Обзор'], ['cal', '📅', 'Календарь'], ['tasks', '✅', 'Задачи'], ['fin', '💸', 'Финансы'], ['debts', '🤝', 'Долги'],
+  ['notes', '📝', 'Заметки'], ['shop', '🛒', 'Покупки'], ['health', '🌿', 'Здоровье'], ['habits', '🔁', 'Привычки'],
+  ['people', '❤️', 'Близкие'], ['parcels', '📦', 'Посылки'], ['goals', '🎯', 'Цели'], ['wishes', '🎁', 'Желания'],
+  ['docs', '🗂', 'Документы'], ['books', '📚', 'Чтение'], ['settings', '⚙️', 'Аккаунт'],
+];
+
+function render() {
+  const sec = SECTIONS.find(s => s[0] === view) || SECTIONS[0];
+  $('#root').innerHTML = `<div class="layout">
+    <aside id="side"><div class="brand"><img src="../img/mark.svg" alt=""><b>Зелёный ритм</b></div>
+      ${SECTIONS.map(s => `<button class="nav ${s[0] === view ? 'on' : ''}" data-v="${s[0]}"><span>${s[1]}</span>${s[2]}</button>`).join('')}
+    </aside>
+    <main><div class="head"><button class="chip menu-btn" id="mb">☰</button><h2>${sec[1]} ${sec[2]}</h2>
+      <span class="muted">${META && META.updated ? 'обновлено ' + new Date(META.updated).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + (META.device ? ' · ' + esc(META.device) : '') : 'данных пока нет'} · <a href="#" id="rl">обновить</a></span></div>
+      <div id="body"></div></main></div>`;
+  document.querySelectorAll('button.nav').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+  $('#mb').onclick = () => $('#side').classList.toggle('open');
+  $('#rl').onclick = e => { e.preventDefault(); load(); };
+  if (!D || !D.workspace) { if (view !== 'settings') { $('#body').innerHTML = `<div class="card"><h3>Данных пока нет</h3><p>Откройте приложение на телефоне → Настройки → «Аккаунт и синхронизация», войдите под этим же email и нажмите «Синхронизировать». После этого здесь появятся календарь, финансы, задачи и остальное.</p></div>`; return; } }
+  (R[view] || R.home)($('#body'));
+}
+
+const row = (t, s, right = '', left = '') => `<div class="row">${left}<div class="grow"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</div>${right}</div>`;
+const empty = t => `<div class="muted">${t}</div>`;
+const chips = (key, opts, cur) => `<div class="tabs">${opts.map(([v, t]) => `<button class="chip ${v === cur ? 'on' : ''}" data-k="${key}" data-v="${v}">${t}</button>`).join('')}</div>`;
+function bindChips(el, rerender) { el.querySelectorAll('.chip[data-k]').forEach(b => b.onclick = () => { sub[b.dataset.k] = b.dataset.v; rerender(); }); }
+
+const R = {
+  home(el) {
+    const bal = balances(); const total = L('accounts').filter(a => !a.archived && a.includeInTotal !== false).reduce((s, a) => s + (bal[a.id] || 0), 0);
+    const m = month(today); const spent = L('transactions').filter(t => t.type === 'EXPENSE' && month(t.date) === m).reduce((s, t) => s + t.amount, 0);
+    const ev = eventsOn(today); const open = L('issues').filter(i => i.status !== 'DONE');
+    const due = open.filter(i => i.due && i.due <= today);
+    const parcels = (D.parcels || []).filter(p => p.status === 'READY');
+    const bds = (D.birthdays || []).map(b => ({...b, next: nextBd(b.md)})).filter(b => b.next).sort((a, b) => a.next.localeCompare(b.next)).slice(0, 5);
+    el.innerHTML = `<div class="cards">
+      <div class="card"><div class="muted">На счетах</div><div class="big">${money(total)}</div><div class="muted">потрачено в этом месяце ${money(spent)}</div></div>
+      <div class="card"><div class="muted">Сегодня в календаре</div><div class="big">${ev.length}</div><div class="muted">${ev.slice(0, 3).map(e => esc(e.t)).join(' · ') || 'свободный день'}</div></div>
+      <div class="card"><div class="muted">Задачи</div><div class="big">${open.length}</div><div class="muted">${due.length ? 'на сегодня и просрочено: ' + due.length : 'без просрочек'}</div></div>
+      ${parcels.length ? `<div class="card"><div class="muted">Посылки</div><div class="big">${parcels.length}</div><div class="muted">можно забрать: ${parcels.map(p => esc(p.title) + (p.code ? ' (код ' + esc(p.code) + ')' : '')).join(', ')}</div></div>` : ''}
+    </div>
+    <h3 style="margin-top:24px">Сегодня</h3><div class="list">${ev.map(evRow).join('') || empty('Событий нет')}</div>
+    ${bds.length ? `<h3 style="margin-top:24px">Ближайшие дни рождения</h3><div class="list">${bds.map(b => row('🎂 ' + esc(b.name), fmtDate(b.next) + (b.next === today ? ' — сегодня!' : ' · через ' + days(today, b.next) + ' дн.'))).join('')}</div>` : ''}`;
+  },
+
+  cal(el) {
+    const base = sub.calMonth || today.slice(0, 7) + '-01';
+    const d0 = new Date(base + 'T00:00:00'); const sel = sub.calDay || today;
+    const first = new Date(d0); first.setDate(1 - ((d0.getDay() + 6) % 7));
+    const cells = []; for (let i = 0; i < 42; i++) { const d = new Date(first); d.setDate(first.getDate() + i); cells.push(d); }
+    const title = d0.toLocaleDateString('ru-RU', {month: 'long', year: 'numeric'});
+    const prev = new Date(d0); prev.setMonth(prev.getMonth() - 1); const next = new Date(d0); next.setMonth(next.getMonth() + 1);
+    // время по направлениям за выбранную неделю
+    const sd = new Date(sel + 'T00:00:00'); const ws = new Date(sd); ws.setDate(sd.getDate() - ((sd.getDay() + 6) % 7)); const we = new Date(ws); we.setDate(ws.getDate() + 7);
+    const per = {}; events().filter(e => !e.a && e.e > ws.getTime() && e.b < we.getTime()).forEach(e => { const m = (Math.min(e.e, we.getTime()) - Math.max(e.b, ws.getTime())) / 6e4; per[e.c] = (per[e.c] || 0) + m; });
+    const dirs = Object.entries(per).sort((a, b) => b[1] - a[1]); const maxM = Math.max(60, ...dirs.map(d => d[1]));
+    el.innerHTML = `<div class="tabs"><button class="chip" id="pm">‹</button><b style="padding:6px 8px;text-transform:capitalize">${title}</b><button class="chip" id="nm">›</button><button class="chip" id="tm">Сегодня</button></div>
+      <div class="wd">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(x => `<div>${x}</div>`).join('')}</div>
+      <div class="month">${cells.map(d => { const k = iso(d); const evs = eventsOn(k); return `<div class="d ${d.getMonth() !== d0.getMonth() ? 'o' : ''} ${k === today ? 't' : ''} ${k === sel ? 'sel' : ''} ${evs.length ? 'has' : ''}" data-d="${k}"><div class="n">${d.getDate()}</div>${evs.slice(0, 3).map(e => `<div class="ev" style="border-color:${argb(e.c)}">${esc(e.t)}</div>`).join('')}${evs.length > 3 ? `<div class="muted">+${evs.length - 3}</div>` : ''}</div>`; }).join('')}</div>
+      <h3 style="margin-top:22px">${fmtDate(sel)}</h3><div class="list">${eventsOn(sel).map(evRow).join('') || empty('Событий нет')}</div>
+      <h3 style="margin-top:22px">Время за неделю по направлениям</h3><div class="list">${dirs.map(([c, m]) => `<div class="row"><span class="dot" style="background:${argb(+c)}"></span><div class="grow"><div class="t">${esc(dirName(c) || 'Без названия')}</div><div class="bar"><i style="width:${m / maxM * 100}%;background:${argb(+c)}"></i></div></div><span class="amt">${(m / 60).toFixed(1)} ч</span></div>`).join('') || empty('Нет событий со временем')}</div>
+      <p class="muted">В веб-кабинете видны события примерно на месяц назад и три вперёд — их присылает приложение при синхронизации.</p>`;
+    $('#pm').onclick = () => { sub.calMonth = iso(prev); render(); }; $('#nm').onclick = () => { sub.calMonth = iso(next); render(); };
+    $('#tm').onclick = () => { sub.calMonth = null; sub.calDay = today; render(); };
+    el.querySelectorAll('.d[data-d]').forEach(c => c.onclick = () => { sub.calDay = c.dataset.d; render(); });
+  },
+
+  tasks(el) {
+    const f = sub.tf || 'open';
+    let list = L('issues').filter(i => f === 'all' || (f === 'done' ? i.status === 'DONE' : i.status !== 'DONE'));
+    list.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+    const proj = id => (L('projects').find(p => p.id === id) || {}).name || '';
+    el.innerHTML = chips('tf', [['open', 'Открытые'], ['done', 'Выполненные'], ['all', 'Все']], f) + `<div class="list">${list.slice(0, 300).map(i => row(
+      (i.status === 'DONE' ? '✓ ' : '') + esc(i.title),
+      [proj(i.projectId), i.due ? 'срок ' + fmtDate(i.due) + (i.status !== 'DONE' && i.due < today ? ' — просрочено' : '') : '', i.status === 'IN_PROGRESS' ? 'в работе' : ''].filter(Boolean).join(' · '),
+      i.priority === 'HIGH' || i.priority === 'HIGHEST' ? '<span class="minus">●</span>' : '')).join('') || empty('Задач нет')}</div>`;
+    bindChips(el, render);
+  },
+
+  fin(el) {
+    const bal = balances(); const months = [...new Set(L('transactions').map(t => month(t.date)))].sort().reverse();
+    const m = sub.fm || months[0] || month(today);
+    const tx = L('transactions').filter(t => month(t.date) === m).sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
+    const exp = tx.filter(t => t.type === 'EXPENSE'); const inc = tx.filter(t => t.type === 'INCOME');
+    const byCat = {}; exp.forEach(t => byCat[t.categoryId || ''] = (byCat[t.categoryId || ''] || 0) + t.amount);
+    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]); const sumE = exp.reduce((s, t) => s + t.amount, 0);
+    const accName = id => (L('accounts').find(a => a.id === id) || {}).name || '';
+    el.innerHTML = `<div class="cards">${L('accounts').filter(a => !a.archived).map(a => `<div class="card"><div class="muted">${esc(a.name)}</div><div class="big">${money(bal[a.id])}</div></div>`).join('')}</div>
+      <h3 style="margin-top:22px">Месяц</h3><select id="fm" style="max-width:220px">${months.map(x => `<option ${x === m ? 'selected' : ''} value="${x}">${new Date(x + '-01T00:00:00').toLocaleDateString('ru-RU', {month: 'long', year: 'numeric'})}</option>`).join('')}</select>
+      <div class="cards" style="margin-top:12px"><div class="card"><div class="muted">Расходы</div><div class="big minus">${money(sumE)}</div></div><div class="card"><div class="muted">Доходы</div><div class="big plus">${money(inc.reduce((s, t) => s + t.amount, 0))}</div></div></div>
+      <h3 style="margin-top:22px">По категориям</h3><div class="list">${cats.map(([id, s]) => { const c = cat(id) || {}; return `<div class="row"><div class="grow"><div class="t">${esc((c.emoji || '•') + ' ' + (c.name || 'Без категории'))}</div><div class="bar"><i style="width:${s / (cats[0][1] || 1) * 100}%"></i></div></div><span class="amt">${money(s)}</span></div>`; }).join('') || empty('Расходов нет')}</div>
+      <h3 style="margin-top:22px">Операции</h3><div class="list">${tx.slice(0, 300).map(t => { const c = cat(t.categoryId) || {}; const sign = t.type === 'EXPENSE' ? '−' : t.type === 'INCOME' ? '+' : '⇄ ';
+        return row(esc((c.emoji ? c.emoji + ' ' : '') + (t.note || c.name || (t.type === 'TRANSFER' ? 'Перевод' : ''))), fmtDate(t.date) + ' · ' + esc(accName(t.accountId)) + (t.toAccountId ? ' → ' + esc(accName(t.toAccountId)) : '') + (t.source ? ' · ' + esc(t.source) : ''),
+          `<span class="amt ${t.type === 'EXPENSE' ? 'minus' : t.type === 'INCOME' ? 'plus' : ''}">${sign}${money(t.amount)}</span>`); }).join('') || empty('Операций нет')}</div>`;
+    $('#fm') && ($('#fm').onchange = e => { sub.fm = e.target.value; render(); });
+  },
+
+  debts(el) {
+    const party = id => (L('counterparties').find(p => p.id === id) || {}).name || '?';
+    const list = L('debts').filter(d => sub.dc === 'closed' ? d.closed : !d.closed);
+    el.innerHTML = chips('dc', [['open', 'Открытые'], ['closed', 'Закрытые']], sub.dc || 'open') + `<div class="list">${list.map(d => {
+      const paid = (d.payments || []).reduce((s, p) => s + p.amount, 0); const left = d.principal - paid;
+      return row((d.dir === 'I_OWE' ? 'Я должен: ' : 'Мне должен: ') + esc(party(d.partyId)), [d.title, d.due ? 'вернуть до ' + fmtDate(d.due) + (!d.closed && d.due < today ? ' — просрочено' : '') : '', d.ratePerMonth ? d.ratePerMonth + '% в месяц' : '', paid ? 'возвращено ' + money(paid) : ''].filter(Boolean).map(esc).join(' · '),
+        `<span class="amt ${d.dir === 'I_OWE' ? 'minus' : 'plus'}">${money(left)}</span>`);
+    }).join('') || empty('Долгов нет')}</div>`;
+    bindChips(el, render);
+  },
+
+  notes(el) {
+    const q = (sub.nq || '').toLowerCase();
+    const list = L('notes').filter(n => !n.archived && (!q || (n.title + ' ' + n.body).toLowerCase().includes(q))).sort((a, b) => (b.pinned - a.pinned) || b.updated - a.updated);
+    el.innerHTML = `<input id="nq" placeholder="Поиск по заметкам" value="${esc(sub.nq || '')}" style="max-width:420px;margin-bottom:12px"><div class="cards">${list.slice(0, 300).map(n => `<div class="card"><h3>${n.pinned ? '📌 ' : ''}${esc(n.title || 'Без названия')}</h3><div class="note muted">${esc((n.body || '').slice(0, 1200))}${(n.checklist || []).map(c => '\n' + (c.checked ? '☑ ' : '☐ ') + esc(c.text)).join('')}</div><div class="muted" style="margin-top:8px;font-size:12px">${new Date(n.updated).toLocaleDateString('ru-RU')}</div></div>`).join('') || empty('Заметок нет')}</div>`;
+    const i = $('#nq'); i.oninput = () => { sub.nq = i.value; const pos = i.selectionStart; render(); const j = $('#nq'); j.focus(); j.setSelectionRange(pos, pos); };
+  },
+
+  shop(el) {
+    el.innerHTML = L('shopLists').filter(l => !l.archived).map(l => { const items = L('shopItems').filter(i => i.listId === l.id).sort((a, b) => a.done - b.done);
+      return `<h3>${esc(l.emoji + ' ' + l.name)}</h3><div class="list" style="margin-bottom:18px">${items.map(i => row((i.done ? '<s>' : '') + esc(i.name) + (i.done ? '</s>' : ''), esc([i.qty, i.store].filter(Boolean).join(' · ')), i.price ? `<span class="amt">${money(i.price)}</span>` : '')).join('') || empty('Список пуст')}</div>`; }).join('') || empty('Списков нет');
+  },
+
+  health(el) {
+    const wl = L('weightLog').slice().sort((a, b) => a.date.localeCompare(b.date)).slice(-90);
+    const water = L('waterLog').filter(w => w.date === today).reduce((s, w) => s + w.ml, 0);
+    const moods = L('moods').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14);
+    const pr = L('pressure').slice().sort((a, b) => b.at - a.at).slice(0, 10);
+    el.innerHTML = `<div class="cards"><div class="card"><div class="muted">Вес</div><div class="big">${wl.length ? wl[wl.length - 1].kg + ' кг' : '—'}</div><div class="muted">${wl.length > 1 ? 'было ' + wl[0].kg + ' кг ' + fmtDate(wl[0].date) : ''}</div></div>
+      <div class="card"><div class="muted">Вода сегодня</div><div class="big">${water} мл</div></div></div>
+      ${wl.length > 1 ? `<h3 style="margin-top:22px">Вес</h3><div class="card">${spark(wl.map(w => w.kg))}</div>` : ''}
+      ${pr.length ? `<h3 style="margin-top:22px">Давление</h3><div class="list">${pr.map(p => row(p.sys + '/' + p.dia + (p.pulse ? ' · пульс ' + p.pulse : ''), new Date(p.at).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + (p.note ? ' · ' + esc(p.note) : ''))).join('')}</div>` : ''}
+      ${moods.length ? `<h3 style="margin-top:22px">Настроение</h3><div class="list">${moods.map(m => row(['😞', '😕', '😐', '🙂', '😄'][Math.max(0, Math.min(4, m.mood - 1))] + ' ' + fmtDate(m.date), esc(m.note || ''))).join('')}</div>` : ''}`;
+  },
+
+  habits(el) {
+    const hs = L('habits').filter(h => !h.archived); const logs = L('habitLogs');
+    const last = []; for (let i = 13; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); last.push(iso(d)); }
+    el.innerHTML = `<div class="list">${hs.map(h => { const v = d => (logs.find(l => l.habitId === h.id && l.date === d) || {}).value || 0;
+      return row(esc(h.emoji + ' ' + h.name), `<span style="letter-spacing:2px">${last.map(d => v(d) >= (h.target || 1) ? (h.kind === 'QUIT' ? '✗' : '●') : '○').join('')}</span> · последние 14 дней`); }).join('') || empty('Привычек нет')}</div>`;
+  },
+
+  people(el) {
+    const fr = L('friends').map(f => ({...f, since: f.lastContact ? days(f.lastContact, today) : null, bd: f.birthday ? nextBd(f.birthday.slice(5)) : null}));
+    fr.sort((a, b) => ((b.since ?? 1e9) - b.everyDays) - ((a.since ?? 1e9) - a.everyDays));
+    el.innerHTML = `<div class="list">${fr.map(f => row(esc(f.emoji + ' ' + f.name), [f.since == null ? 'ещё не отмечали связь' : f.since === 0 ? 'на связи сегодня' : 'на связи ' + f.since + ' дн. назад', f.bd ? '🎂 ' + fmtDate(f.bd) : '', f.gifts ? '🎁 ' + f.gifts : ''].filter(Boolean).map(esc).join(' · '),
+      (f.since == null || f.since >= f.everyDays) ? '<span class="minus">пора связаться</span>' : '')).join('') || empty('В «Близких» пока никого')}</div>`;
+  },
+
+  parcels(el) {
+    const st = {READY: '📬 Можно забрать', TRANSIT: '🚚 В пути', DONE: '✓ Получена'};
+    el.innerHTML = `<div class="list">${(D.parcels || []).map(p => row(esc(p.title), [st[p.status], p.carrier, p.track, p.code ? 'код ' + p.code : ''].filter(Boolean).map(esc).join(' · '))).join('') || empty('Посылок нет')}</div>`;
+  },
+
+  goals(el) {
+    const lg = L('lifeGoals').filter(g => !g.done); const fg = L('goals').filter(g => !g.done);
+    el.innerHTML = `<div class="list">${lg.map(g => { const s = g.steps || []; const p = s.length ? s.filter(x => x.done).length / s.length : 0;
+      return `<div class="row"><div class="grow"><div class="t">${esc(g.emoji + ' ' + g.title)}</div><div class="s">${esc(g.area)}${g.deadline ? ' · до ' + fmtDate(g.deadline) : ''}${s.length ? ' · шаги ' + s.filter(x => x.done).length + '/' + s.length : ''}</div>${s.length ? `<div class="bar" style="margin-top:6px"><i style="width:${p * 100}%"></i></div>` : ''}</div></div>`; }).join('')}
+      ${fg.map(g => `<div class="row"><div class="grow"><div class="t">${esc(g.emoji + ' ' + g.name)}</div><div class="s">накоплено ${money(g.saved)} из ${money(g.target)}${g.deadline ? ' · до ' + fmtDate(g.deadline) : ''}</div><div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, g.saved / (g.target || 1) * 100)}%"></i></div></div></div>`).join('')}
+      ${!lg.length && !fg.length ? empty('Целей нет') : ''}</div>`;
+  },
+
+  wishes(el) {
+    el.innerHTML = L('wishLists').filter(l => !l.archived).map(l => `<h3>${esc(l.emoji + ' ' + l.title)}</h3><div class="list" style="margin-bottom:18px">${L('wishes').filter(w => w.listId === l.id).map(w => row(w.link ? `<a href="${esc(w.link)}" target="_blank" rel="noopener">${esc(w.title)}</a>` : esc(w.title), esc(w.note || ''), w.price ? `<span class="amt">${money(w.price)}</span>` : '')).join('') || empty('Пусто')}</div>`).join('') || empty('Списков желаний нет');
+  },
+
+  docs(el) {
+    // номера документов не показываем целиком — только последние цифры
+    const mask = n => n ? '•••• ' + String(n).slice(-4) : '';
+    el.innerHTML = `<div class="list">${L('documents').filter(d => !d.archived).sort((a, b) => (a.expires || '9999').localeCompare(b.expires || '9999')).map(d => row(esc(d.title || d.kind), [d.owner, mask(d.number), d.expires ? 'действует до ' + fmtDate(d.expires) + (d.expires < today ? ' — истёк' : '') : ''].filter(Boolean).map(esc).join(' · '))).join('') || empty('Документов нет')}</div>
+      <p class="muted">Фото документов в веб-кабинет не передаются — они остаются только на телефоне.</p>`;
+  },
+
+  books(el) {
+    const st = {ACTIVE: 'Читаю', PLAN: 'Хочу', DONE: 'Прочитано', DROPPED: 'Бросил'};
+    el.innerHTML = `<div class="list">${L('readBooks').slice().sort((a, b) => ['ACTIVE', 'PLAN', 'DONE', 'DROPPED'].indexOf(a.status) - ['ACTIVE', 'PLAN', 'DONE', 'DROPPED'].indexOf(b.status)).map(b => row(esc(b.title), [b.author, st[b.status], b.total ? b.current + ' из ' + b.total : ''].filter(Boolean).map(esc).join(' · '))).join('') || empty('Книг нет')}</div>`;
+  },
+
+  settings(el) {
+    el.innerHTML = `<div class="card" style="max-width:520px;display:flex;flex-direction:column;gap:10px">
+      <div><b>${esc(USER.name || 'Без имени')}</b><div class="muted">${esc(USER.email)}</div></div>
+      <div class="muted">Данные: ${META && META.version ? 'версия ' + META.version + ', обновлены ' + new Date(META.updated).toLocaleString('ru-RU') + (META.device ? ' с устройства ' + esc(META.device) : '') : 'ещё не синхронизировались'}</div>
+      <button class="btn ghost" id="lo">Выйти</button>
+      <h3 style="margin-top:12px">Сменить пароль</h3>
+      <input id="op" type="password" placeholder="Текущий пароль" autocomplete="current-password"><input id="np" type="password" placeholder="Новый пароль (от 8 символов)" autocomplete="new-password">
+      <button class="btn" id="cp">Сменить пароль</button><div class="err" id="pe"></div>
+      <h3 style="margin-top:12px">Удалить аккаунт</h3><div class="muted">Удалит аккаунт и все данные с сервера. На телефоне данные останутся.</div>
+      <input id="dp" type="password" placeholder="Пароль для подтверждения"><button class="btn ghost" id="da" style="color:var(--red)">Удалить аккаунт</button></div>`;
+    $('#lo').onclick = () => logout();
+    $('#cp').onclick = async () => { try { await call('password', {old: $('#op').value, new: $('#np').value}); $('#pe').style.color = 'inherit'; $('#pe').textContent = 'Пароль изменён. На других устройствах нужно войти заново.'; } catch (e) { $('#pe').textContent = e.message; } };
+    $('#da').onclick = async () => { if (!confirm('Удалить аккаунт и все данные на сервере? Это нельзя отменить.')) return; try { await call('delete', {password: $('#dp').value}); saveToken(null); authView('login', 'Аккаунт удалён'); } catch (e) { alert(e.message); } };
+  },
+};
+
+function evRow(e) {
+  return row(esc(e.t), (e.a ? 'весь день' : fmtTime(e.b) + '–' + fmtTime(e.e)) + (dirName(e.c) ? ' · ' + esc(dirName(e.c)) : '') + (e.cal ? ' · ' + esc(e.cal) : ''), '', `<span class="dot" style="background:${argb(e.c)}"></span>`);
+}
+function nextBd(md) { // «MM-DD» → ближайшая дата
+  if (!md) return null; const m = md.replace(/^-+/, ''); const y = new Date().getFullYear();
+  let d = y + '-' + m; if (d < today) d = (y + 1) + '-' + m; return d;
+}
+function spark(vals) {
+  const w = 600, h = 120, mn = Math.min(...vals), mx = Math.max(...vals), r = (mx - mn) || 1;
+  const pts = vals.map((v, i) => (i / (vals.length - 1) * w).toFixed(1) + ',' + (h - 8 - (v - mn) / r * (h - 16)).toFixed(1)).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--green2)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg><div class="muted">${mn} — ${mx} кг</div>`;
+}
+
+token ? load() : authView();
+</script>
+</body>
+</html>

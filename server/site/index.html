@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Зелёный ритм — календарь, финансы и здоровье в одном приложении</title>
+<meta name="description" content="Зелёный ритм — Android-приложение: статистика времени по календарю, финансы и банки, задачи, здоровье, близкие, посылки. Веб-кабинет для просмотра с компьютера.">
+<link rel="icon" href="img/icon-192.png"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <img src="img/mark.svg" alt=""><b>Зелёный ритм</b>
+    <nav><a class="btn ghost" href="app/">Веб-кабинет</a><a class="btn" id="dl2" href="https://github.com/SBrazhnik/CalendarBrazhnik/releases/latest">Скачать</a></nav>
+  </header>
+  <section class="hero">
+    <div>
+      <h1>Ваш день, деньги и силы — в одном ритме</h1>
+      <p>Календарь, который показывает, куда уходит время. Финансы, которые заполняются сами из уведомлений банков. Здоровье, привычки, близкие, посылки — и всё это видно с компьютера в веб-кабинете.</p>
+      <div class="cta">
+        <a class="btn" id="dl" href="https://github.com/SBrazhnik/CalendarBrazhnik/releases/latest">⬇ Скачать для Android</a>
+        <a class="btn ghost" href="app/">Войти в веб-кабинет</a>
+      </div>
+      <div class="sub" id="ver">Бесплатно · Android 8 и новее</div>
+    </div>
+    <div class="phone">
+      <div class="tiles">
+        <div class="tile"><small>Календарь</small><b>5 ч</b><small>на работу сегодня</small></div>
+        <div class="tile"><small>Финансы</small><b>2 924 ₽</b><small>за месяц</small></div>
+        <div class="tile"><small>Близкие</small><b>2</b><small>пора позвонить</small></div>
+        <div class="tile"><small>Посылки</small><b>1</b><small>можно забрать</small></div>
+      </div>
+    </div>
+  </section>
+  <section class="grid">
+    <div class="card"><div class="e">📅</div><h3>Ритм недели</h3><p>Сколько часов ушло на каждое направление календаря и как это соотносится с целями. Колесо баланса и подсказки.</p></div>
+    <div class="card"><div class="e">💸</div><h3>Финансы без ручного ввода</h3><p>Траты попадают сами из уведомлений банков и SMS. Бюджеты, долги, подписки, накопления.</p></div>
+    <div class="card"><div class="e">❤️</div><h3>Близкие</h3><p>Кому пора позвонить, дни рождения, идеи подарков. Поздравление с открыткой — в один тап в нужный мессенджер.</p></div>
+    <div class="card"><div class="e">📦</div><h3>Посылки</h3><p>Ozon, WB, СДЭК и Почта: «можно забрать» и код получения — сами из уведомлений.</p></div>
+    <div class="card"><div class="e">🌿</div><h3>Здоровье</h3><p>Питание, вода, вес, давление, лекарства, дыхательные практики. Данные Samsung Health.</p></div>
+    <div class="card"><div class="e">🎙</div><h3>Голосом</h3><p>«Совещание завтра с 10 до 12 в направление Работа» — событие создастся само. Виджет быстрого добавления.</p></div>
+    <div class="card"><div class="e">✅</div><h3>Задачи и заметки</h3><p>Задачи со сроками, заметки как в Samsung Notes, чек-листы, напоминания в календаре.</p></div>
+    <div class="card"><div class="e">💻</div><h3>Веб-кабинет</h3><p>Зарегистрируйтесь в приложении — и смотрите всё с компьютера: календарь, финансы, задачи, заметки.</p></div>
+  </section>
+  <footer>© <span id="y"></span> Зелёный ритм · zritm.ru · <a href="app/">Веб-кабинет</a></footer>
+</div>
+<script>
+document.getElementById('y').textContent = new Date().getFullYear();
+// Ссылка прямо на свежий APK
+fetch('https://api.github.com/repos/SBrazhnik/CalendarBrazhnik/releases/latest').then(r => r.json()).then(j => {
+  const a = (j.assets || []).find(x => x.name.endsWith('.apk'));
+  if (!a) return;
+  ['dl', 'dl2'].forEach(id => document.getElementById(id).href = a.browser_download_url);
+  document.getElementById('ver').textContent = 'Версия ' + j.tag_name.replace('build-', '1.0.') + ' · ' + new Date(j.published_at).toLocaleDateString('ru-RU') + ' · Android 8 и новее';
+}).catch(() => {});
+</script>
+</body>
+</html>
