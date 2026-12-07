@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
  * Токен Telegram-бота в копию не попадает.
  */
 object Backup {
-    private val PREFS = listOf("calstats_ui", "notify", "cal_export", "usage", "breath")
+    private val PREFS = listOf("calstats_ui", "notify", "cal_export", "usage", "breath", "parcels")
     private val DIRS = listOf("docs", "cards", "notes", "receipts", "journal", "books")
     private val FILES = listOf("avatar.jpg", "avatar_src.jpg")
     const val KEEP = 7

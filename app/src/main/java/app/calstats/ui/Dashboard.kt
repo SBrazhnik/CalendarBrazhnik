@@ -389,7 +389,7 @@ private fun LargeCard(vm: MainViewModel, t: Tab) {
         Tab.WISHES -> WishesSummary(vm)
         Tab.NOTES -> NotesSummary(vm)
         Tab.ACCOUNTS, Tab.GUIDE, Tab.SHOPPING, Tab.CARDS, Tab.GOALS, Tab.JOURNAL, Tab.CAR, Tab.HOME_UTIL, Tab.PETS,
-        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.DEV -> MediumTile(vm, t, Modifier.fillMaxWidth())
+        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV -> MediumTile(vm, t, Modifier.fillMaxWidth())
         Tab.HOME -> {}
     }
 }
@@ -571,6 +571,15 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
         Tab.PLANTS -> {
             val due = w.plants.count { it.waterIn(today) <= 0 }
             TileInfo("$due", "полить", if (w.plants.isEmpty()) "добавьте растения" else if (due == 0) "все политы ✓" else w.plants.filter { it.waterIn(today) <= 0 }.joinToString { it.name }, alert = due > 0)
+        }
+        Tab.PARCELS -> {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val l = remember(vm.work, vm.now / 60_000) { app.calstats.Parcels.list(ctx) }
+            val ready = l.filter { it.status == "READY" }
+            val transit = l.count { it.status == "TRANSIT" }
+            TileInfo("${ready.size}", "можно забрать",
+                if (ready.isNotEmpty()) ready.joinToString { it.carrier + (if (it.code.isNotBlank()) " · код ${it.code}" else "") } else if (transit > 0) "в пути: $transit" else "нет посылок",
+                alert = ready.isNotEmpty())
         }
         Tab.PEOPLE -> {
             val due = app.calstats.work.Friends.due(w.friends, today)

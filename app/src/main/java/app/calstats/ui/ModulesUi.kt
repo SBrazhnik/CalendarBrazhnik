@@ -93,6 +93,7 @@ fun moduleColor(t: Tab): Color = when (t) {
     Tab.CHORES -> Color(0xFF4F7C6A)
     Tab.PLANTS -> Color(0xFF4F8A3F)
     Tab.PEOPLE -> Color(0xFFC0606E)
+    Tab.PARCELS -> Color(0xFF8A6A3F)
     Tab.DEV -> Color(0xFF5A6B7A)
 }
 
@@ -128,6 +129,7 @@ fun ModuleIcon(t: Tab, selected: Boolean = false, size: Dp = 24.dp, tint: Color?
         Tab.CHORES -> R.drawable.ic_m_chores
         Tab.PLANTS -> R.drawable.ic_m_plants
         Tab.PEOPLE -> R.drawable.ic_m_people
+        Tab.PARCELS -> R.drawable.ic_m_parcels
         Tab.DEV -> R.drawable.ic_m_dev
     }
     Icon(painterResource(res), null, Modifier.size(size), tint = c)

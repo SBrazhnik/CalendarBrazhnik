@@ -22,6 +22,11 @@ class BankListener : NotificationListenerService() {
         val pkg = sbn.packageName
         val ex = sbn.notification.extras
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        // Посылки: «заказ ждёт в пункте выдачи» от Ozon, WB, СДЭК, Почты…
+        runCatching {
+            val t = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString()
+            Parcels.onNotification(this, pkg, title, t)
+        }
         // Источник: банковское приложение, SMS от банка или приложение со словом «банк» в названии
         val bank = BankNotify.BANKS[pkg]
             ?: (if (pkg in BankNotify.MESSAGING) BankNotify.smsBank(title) else null)

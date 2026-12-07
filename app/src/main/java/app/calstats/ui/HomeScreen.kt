@@ -143,6 +143,7 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Tab.CHORES -> ChoresTab(vm, snackbar)
                         Tab.PLANTS -> PlantsTab(vm, snackbar)
                         Tab.PEOPLE -> FriendsTab(vm, snackbar)
+                        Tab.PARCELS -> ParcelsTab(vm, snackbar)
                         Tab.DEV -> DevTab(vm, snackbar)
                     }
                 }

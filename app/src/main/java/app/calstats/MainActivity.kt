@@ -142,6 +142,16 @@ class MainActivity : ComponentActivity() {
             pkg.contains("wildberries") -> "Wildberries"
             else -> "Другое приложение"
         }
+        // Трек-номер из приложения магазина или службы доставки → сразу в «Посылки»
+        val track = Parcels.findTrack(text)
+        if (track != null && Regex("(?iu)трек|отслеж|посылк|заказ|отправлени|track|cdek|сдэк|почт").containsMatchIn(text)) {
+            val carrier = Parcels.CARRIERS.firstOrNull { text.contains(it, true) } ?: Parcels.guessCarrier(track)
+            Parcels.upsert(this, Parcel(System.currentTimeMillis().toString(36), text.lineSequence().first().take(60), track, carrier))
+            if (!vm.isEnabled(Tab.PARCELS)) vm.setModuleEnabled(Tab.PARCELS, true)
+            vm.stack.clear(); vm.stack.add(Screen.Main); vm.tab = Tab.PARCELS
+            vm.message = "📦 Посылка добавлена: $track"
+            return
+        }
         vm.incoming = SharedText(text, intent.getStringExtra(Intent.EXTRA_SUBJECT), source)
     }
 }

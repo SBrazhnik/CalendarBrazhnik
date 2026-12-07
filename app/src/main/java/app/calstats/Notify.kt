@@ -285,6 +285,7 @@ object Notify {
         if (today.dayOfMonth == 1 && w.lifeGoals.any { !it.done && it.year == today.year }) out += "🎯 Новый месяц — 5 минут на разбор целей"
         w.chores.filter { it.inSeason(today) && it.daysLeft(today) <= 0 }.takeIf { it.isNotEmpty() }?.let { l -> out += "🧹 По дому: " + l.take(3).joinToString { it.title.lowercase() } + if (l.size > 3) " и ещё ${l.size - 3}" else "" }
         w.plants.filter { it.waterIn(today) <= 0 }.takeIf { it.isNotEmpty() }?.let { l -> out += "🪴 Полить: " + l.joinToString { it.name } }
+        Parcels.ready(ctx).takeIf { it.isNotEmpty() }?.let { l -> out += "📦 Можно забрать: " + l.joinToString { it.title + (if (it.code.isNotBlank()) " (код ${it.code})" else "") } }
         app.calstats.work.Friends.due(w.friends, today).take(3).takeIf { it.isNotEmpty() }?.let { l -> out += "👥 Пора связаться: " + l.joinToString { it.name } }
         w.friends.filter { it.nextBirthday(today) == today }.forEach { f -> out += "🎂 Сегодня день рождения: ${f.name}" + (f.ageOn(today)?.let { " ($it)" } ?: "") + " — поздравить можно в «Близких»" }
         w.trips.filter { app.calstats.work.Trips.daysLeft(it, today) in listOf(1L, 3L, 7L) }.forEach { t ->

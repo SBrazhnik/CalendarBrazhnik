@@ -1225,3 +1225,78 @@ private fun FriendDialog(vm: MainViewModel, f: app.calstats.work.Friend, onDismi
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }
+
+// ======================= ПОСЫЛКИ =======================
+
+@Composable
+fun ParcelsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
+    val ctx = LocalContext.current
+    var ver by remember { mutableStateOf(0) }
+    val list = remember(ver, vm.now / 30_000) { app.calstats.Parcels.list(ctx) }
+    var edit by remember { mutableStateOf<app.calstats.Parcel?>(null) }
+    fun save(p: app.calstats.Parcel) { app.calstats.Parcels.upsert(ctx, p); ver++ }
+    ModuleScaffold("Посылки", snackbar, fab = "Посылка" to { edit = app.calstats.Parcel(newId(), "") }) {
+        if (list.isEmpty()) item {
+            Tip("Добавьте трек-номер вручную или через «Поделиться» из приложения магазина. Когда Ozon, WB, СДЭК или Почта пришлют «заказ ждёт в пункте выдачи», посылка сама перейдёт в «Можно забрать» — вместе с кодом получения. Для этого должен быть включён доступ к уведомлениям (тот же, что для банков).")
+        }
+        val ready = list.filter { it.status == "READY" }
+        val transit = list.filter { it.status == "TRANSIT" }
+        val done = list.filter { it.status == "DONE" }.take(10)
+        listOf("📬 Можно забрать" to ready, "🚚 В пути" to transit, "✓ Получены" to done).forEach { (head, l) ->
+            if (l.isEmpty()) return@forEach
+            item(key = "h_$head") { Text(head, style = MaterialTheme.typography.titleMedium) }
+            items(l, key = { it.id }) { p ->
+                Flat(onClick = { edit = p }) {
+                    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp)) {
+                        Text(p.title.ifBlank { "Посылка" }, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            listOfNotNull(p.carrier.ifBlank { null }, p.track.ifBlank { null }, p.readyAt?.takeIf { p.status == "READY" }?.let { "ждёт с ${Fmt.date(LocalDate.parse(it))}" }).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (p.code.isNotBlank() && p.status == "READY") Text("Код получения: ${p.code}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TextButton(onClick = {
+                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(app.calstats.Parcels.trackUrl(p))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            }) { Text("🔎 Отследить") }
+                            if (p.status != "DONE") TextButton(onClick = { save(p.copy(status = "DONE")); vm.message = "📦 Получено: ${p.title}" }) { Text("✓ Получил") }
+                            if (p.status == "TRANSIT") TextButton(onClick = { save(p.copy(status = "READY", readyAt = vm.today.toString())) }) { Text("Пришла") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    edit?.let { p -> ParcelDialog(p, exists = list.any { it.id == p.id }, onSave = { save(it) }, onDelete = { app.calstats.Parcels.remove(ctx, p.id); ver++ }) { edit = null } }
+}
+
+@Composable
+private fun ParcelDialog(p: app.calstats.Parcel, exists: Boolean, onSave: (app.calstats.Parcel) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    var title by remember { mutableStateOf(p.title) }
+    var track by remember { mutableStateOf(p.track) }
+    var carrier by remember { mutableStateOf(p.carrier.ifBlank { "Почта" }) }
+    var code by remember { mutableStateOf(p.code) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (exists) "Посылка" else "Новая посылка") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Что заказали") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                OutlinedTextField(track, { v -> track = v.uppercase().filter { it.isLetterOrDigit() }; if (!exists && track.length >= 10) carrier = app.calstats.Parcels.guessCarrier(track) },
+                    label = { Text("Трек-номер (если есть)") }, singleLine = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    app.calstats.Parcels.CARRIERS.forEach { c -> FilterChip(carrier == c, { carrier = c }, label = { Text(c) }) }
+                }
+                OutlinedTextField(code, { code = it.filter(Char::isDigit) }, label = { Text("Код получения") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                if (p.lastText.isNotBlank()) Text("Из уведомления: ${p.lastText}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (exists) TextButton(onClick = { onDelete(); onDismiss() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = title.isNotBlank() || track.isNotBlank(), onClick = {
+                onSave(p.copy(title = title.trim().ifBlank { "Посылка $carrier" }, track = track, carrier = carrier, code = code))
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
