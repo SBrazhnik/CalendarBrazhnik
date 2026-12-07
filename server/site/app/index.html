@@ -75,6 +75,7 @@ function authView(mode = 'login', msg = '') {
       ${mode === 'reg' ? '<input name="name" placeholder="Имя" autocomplete="name">' : ''}
       <input name="email" type="email" placeholder="Email" required autocomplete="email">
       <input name="password" type="password" placeholder="Пароль${mode === 'reg' ? ' (не короче 8 символов)' : ''}" required autocomplete="${mode === 'reg' ? 'new-password' : 'current-password'}">
+      ${location.protocol === 'http:' && location.hostname !== '127.0.0.1' ? '<div class="err">⚠ Соединение пока без шифрования (сертификат SSL ещё выпускается). Лучше не входить с общественного Wi-Fi.</div>' : ''}
       <div class="err" id="err">${esc(msg)}</div>
       <button class="btn" type="submit">${mode === 'login' ? 'Войти' : 'Создать аккаунт'}</button>
       <div class="muted">${mode === 'login' ? 'Нет аккаунта? <a href="#" id="sw">Зарегистрироваться</a>' : 'Уже есть аккаунт? <a href="#" id="sw">Войти</a>'}</div>

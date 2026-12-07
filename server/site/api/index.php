@@ -41,6 +41,12 @@ switch ($route) {
     case 'ping':
         out(['ok' => true, 'app' => 'Зелёный ритм', 'api' => APP_VERSION]);
 
+    case 'health': {
+        // проверка подключения к базе (без данных пользователей)
+        try { db()->query('SELECT 1'); out(['ok' => true, 'db' => true, 'https' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']); }
+        catch (Throwable $e) { error_log('zritm db: ' . $e->getMessage()); out(['ok' => false, 'db' => false, 'error' => 'Нет подключения к базе'], 500); }
+    }
+
     case 'register': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
         limit('reg:' . client_ip(), 5, 60);

@@ -11,12 +11,12 @@ on:
 
 env:
   # Хостинг RU-CENTER, аккаунт zri8110354
-  SITE_FTP_HOST: zri8110354.ftp.tools
+  SITE_FTP_HOST: ftp.zri8110354.nichost.ru
   SITE_FTP_USER: zri8110354
   SITE_FTP_DIR: zritm.ru/docs
-  SITE_DB_HOST: ""
-  SITE_DB_NAME: ""
-  SITE_DB_USER: ""
+  SITE_DB_HOST: zri8110354.mysql
+  SITE_DB_NAME: zri8110354_db
+  SITE_DB_USER: zri8110354_db
 
 jobs:
   deploy:
@@ -56,4 +56,6 @@ jobs:
       - name: Проверка сайта
         run: |
           sleep 5
-          curl -fsS https://zritm.ru/api/index.php?r=ping || curl -fsS http://zritm.ru/api/index.php?r=ping || echo "::warning::API пока не отвечает — проверьте SSL и папку сайта"
+          curl -sS --max-time 20 http://zritm.ru/api/index.php?r=health || true
+          echo
+          curl -sS --max-time 20 https://zritm.ru/api/index.php?r=health || echo "::warning::HTTPS пока не работает (нет SSL-сертификата)"
