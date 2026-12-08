@@ -59,6 +59,14 @@ class TelegramBot(ctx: Context) {
     }
 
     /** Ссылка «Старт» с одноразовым кодом: открыть в Telegram — и чат привяжется к аккаунту. */
+    /** Запасной путь: 8-значный код, который пользователь сам отправляет боту. Возвращает (бот, код). */
+    suspend fun sharedPin(): Pair<String, String> = withContext(Dispatchers.IO) {
+        val o = Cloud.request(app, "tg_link")
+        val bot = (o["bot"] as? JsonPrimitive)?.content.orEmpty()
+        prefs.edit().putString("bot", bot).apply()
+        bot to ((o["pin"] as? JsonPrimitive)?.content ?: throw IllegalStateException("Сервер не выдал код — обновите сайт"))
+    }
+
     suspend fun sharedLink(): String = withContext(Dispatchers.IO) {
         val o = Cloud.request(app, "tg_link")
         prefs.edit().putString("bot", (o["bot"] as? JsonPrimitive)?.content.orEmpty()).apply()

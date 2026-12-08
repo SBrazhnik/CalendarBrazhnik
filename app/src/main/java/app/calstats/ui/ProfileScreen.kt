@@ -325,15 +325,39 @@ fun TelegramCard(vm: MainViewModel) {
     var sharedBot by remember { mutableStateOf<String?>(null) }
     var sharedWait by remember { mutableStateOf(false) }
     var ownMode by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf<Pair<String, String>?>(null) }
+    pin?.let { (bot, code) ->
+        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pin = null },
+            title = { Text("Подключение по коду") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("1. Найдите в Telegram бота @$bot (поиск вверху).", style = MaterialTheme.typography.bodyMedium)
+                    Text("2. Нажмите «Старт» и отправьте ему код:", style = MaterialTheme.typography.bodyMedium)
+                    Text(code.chunked(4).joinToString(" "), style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    Text("Код действует 30 минут. Когда бот ответит «Подключён», вернитесь сюда — карточка обновится сама.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (sharedWait) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text("Жду подключения…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(code)); vm.message = "Код скопирован" }) { Text("Копировать код") } },
+            dismissButton = { TextButton(onClick = { pin = null }) { Text("Закрыть") } },
+        )
+    }
     LaunchedEffect(Unit) { sharedBot = vm.telegram.sharedBot() }
     // Общий бот: ждём, пока пользователь нажмёт «Старт» по ссылке
     LaunchedEffect(sharedWait) {
         if (!sharedWait) return@LaunchedEffect
-        repeat(60) {
+        repeat(if (pin != null) 600 else 60) {
             if (runCatching { vm.telegram.sharedCheck() }.getOrDefault(false)) {
                 vm.refreshTelegram()
                 app.calstats.TelegramService.setEnabled(ctx, true)
                 vm.message = "Telegram подключён"
+                pin = null
                 sharedWait = false
                 return@LaunchedEffect
             }
@@ -454,6 +478,15 @@ fun TelegramCard(vm: MainViewModel) {
                     if (sharedWait) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     else TextButton(onClick = { sharedWait = true }) { Text("Я нажал «Старт»") }
                 }
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        runCatching { vm.telegram.sharedPin() }
+                            .onSuccess { pin = it; sharedWait = true }
+                            .onFailure { vm.message = it.message ?: "Нет связи с сервером" }
+                        busy = false
+                    }
+                }) { Text("Ссылка не открывается? Подключить по коду") }
                 TextButton(onClick = { ownMode = true }) { Text("Свой бот (для опытных)") }
             }
             else -> {

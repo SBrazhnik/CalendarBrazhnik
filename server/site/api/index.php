@@ -389,21 +389,37 @@ switch ($route) {
         $uname = mb_substr((string) ($m['from']['username'] ?? ''), 0, 64);
         $fname = mb_substr(trim(($m['from']['first_name'] ?? '') . ' ' . ($m['from']['last_name'] ?? '')), 0, 100);
         $pdo = db();
-        if (preg_match('~^/start\s+(\w{6,32})~', $text, $mm)) {
+        $digits = preg_replace('~[\s-]~', '', preg_replace('~^/start\s+~', '', trim($text)));
+        $isPin = preg_match('~^\d{8}$~', $digits) === 1;
+        if ($isPin || preg_match('~^/start\s+(\w{6,32})~', $text, $mm)) {
+            $key = $isPin ? 'p' . $digits : $mm[1];
+            if ($isPin) {
+                // Не больше 10 попыток ввода кода в час с одного чата и 300 со всех — подобрать код невозможно
+                $cnt = $pdo->prepare('SELECT COUNT(*) FROM zr_attempts WHERE k = ? AND at > ?');
+                $cnt->execute(['tgpin:' . $chat, now() - 3600000]); $mine = (int) $cnt->fetchColumn();
+                $all = $pdo->prepare("SELECT COUNT(*) FROM zr_attempts WHERE k LIKE 'tgpin:%' AND at > ?");
+                $all->execute([now() - 3600000]);
+                if ($mine >= 10 || (int) $all->fetchColumn() >= 300) { tg_say($chat, 'Слишком много попыток ввода кода. Попробуйте через час.'); out(['ok' => true]); }
+                $pdo->prepare('INSERT INTO zr_attempts (k, at) VALUES (?, ?)')->execute(['tgpin:' . $chat, now()]);
+            }
             $st = $pdo->prepare('SELECT user_id FROM zr_tg_codes WHERE code = ? AND until > ?');
-            $st->execute([$mm[1], now()]);
+            $st->execute([$key, now()]);
             $uid = $st->fetchColumn();
             if ($uid) {
                 tg_link((int) $uid, $chat, $uname, $fname);
-                $pdo->prepare('DELETE FROM zr_tg_codes WHERE code = ?')->execute([$mm[1]]);
+                $pdo->prepare('DELETE FROM zr_tg_codes WHERE user_id = ?')->execute([(int) $uid]);
                 tg_say($chat, "✅ «Зелёный ритм» подключён. Сюда будут приходить напоминания и сводка, а сообщения боту попадут в приложение.\n\nВернитесь в приложение — оно пришлёт меню.");
-            } else tg_say($chat, 'Ссылка устарела. Откройте приложение «Зелёный ритм» → Подключения → Telegram и нажмите «Подключить» ещё раз.');
+            } elseif ($isPin && (function () use ($pdo, $chat) { $q = $pdo->prepare('SELECT 1 FROM zr_tg WHERE chat_id = ?'); $q->execute([$chat]); return (bool) $q->fetchColumn(); })()) {
+                goto tg_normal; // уже подключённый прислал 8 цифр — это обычное сообщение (например, заметка)
+            } else tg_say($chat, $isPin ? 'Код не подошёл или устарел (действует 30 минут). В приложении «Зелёный ритм»: Профиль и настройки → Telegram → «Подключить по коду» — и пришлите новый код.'
+                : 'Ссылка устарела. Откройте приложение «Зелёный ритм» → Профиль и настройки → Telegram и нажмите «Подключить» ещё раз.');
             out(['ok' => true]);
         }
+        tg_normal:
         $st = $pdo->prepare('SELECT user_id FROM zr_tg WHERE chat_id = ?');
         $st->execute([$chat]);
         $uid = $st->fetchColumn();
-        if (!$uid) { tg_say($chat, 'Этот бот работает с приложением «Зелёный ритм». Подключите его в приложении: Подключения → Telegram → «Подключить».'); out(['ok' => true]); }
+        if (!$uid) { tg_say($chat, "Этот бот работает с приложением «Зелёный ритм».\n\nЧтобы подключиться: в приложении откройте Профиль и настройки → Telegram → «Подключить по коду» и пришлите сюда 8 цифр кода."); out(['ok' => true]); }
         if ($text !== '') {
             $pdo->prepare('INSERT INTO zr_tg_in (user_id, text, created, taken) VALUES (?, ?, ?, 0)')->execute([(int) $uid, mb_substr($text, 0, 4000), now()]);
             $pdo->prepare('UPDATE zr_tg SET msgs_in = msgs_in + 1, last_in = ?, username = ?, name = ? WHERE user_id = ?')->execute([now(), $uname, $fname, (int) $uid]);
@@ -416,9 +432,13 @@ switch ($route) {
         $bot = meta_get('tg_bot');
         if ($bot === '') fail(503, 'Общий бот ещё не настроен');
         $code = bin2hex(random_bytes(6));
-        db()->prepare('DELETE FROM zr_tg_codes WHERE until < ?')->execute([now()]);
-        db()->prepare('INSERT INTO zr_tg_codes (code, user_id, until) VALUES (?, ?, ?)')->execute([$code, (int) $u['id'], now() + 1800000]);
-        out(['ok' => true, 'bot' => $bot, 'url' => "https://t.me/$bot?start=$code"]);
+        // Запасной путь: 8-значный код, который человек сам отправляет боту (если ссылка не открывается)
+        $pin = str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
+        $pdo = db();
+        $pdo->prepare('DELETE FROM zr_tg_codes WHERE until < ? OR (user_id = ? AND code LIKE ?)')->execute([now(), (int) $u['id'], 'p%']);
+        $pdo->prepare('INSERT INTO zr_tg_codes (code, user_id, until) VALUES (?, ?, ?)')->execute([$code, (int) $u['id'], now() + 1800000]);
+        $pdo->prepare('INSERT INTO zr_tg_codes (code, user_id, until) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), until = VALUES(until)')->execute(['p' . $pin, (int) $u['id'], now() + 1800000]);
+        out(['ok' => true, 'bot' => $bot, 'url' => "https://t.me/$bot?start=$code", 'pin' => $pin]);
     }
 
     case 'tg_status': {
