@@ -258,8 +258,9 @@ function tg_api(string $token, string $method, array $params = []): array {
     $url = "https://api.telegram.org/bot$token/$method";
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($params)]);
-        $r = curl_exec($ch); curl_close($ch);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($params)]);
+        $r = curl_exec($ch); $cerr = curl_error($ch); curl_close($ch);
+        if ($r === false) return ['ok' => false, 'description' => 'Сервер не может связаться с Telegram: ' . $cerr];
     } else {
         $r = @file_get_contents($url, false, stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
             'content' => http_build_query($params), 'timeout' => 15, 'ignore_errors' => true]]));

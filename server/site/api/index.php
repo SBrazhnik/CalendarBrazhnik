@@ -48,6 +48,21 @@ switch ($route) {
     case 'ping':
         out(['ok' => true, 'app' => 'Зелёный ритм', 'api' => APP_VERSION]);
 
+    // Проверка, видит ли сервер внешние сервисы (без ключей и данных)
+    case 'netcheck': {
+        limit('net:' . client_ip(), 20, 60);
+        $res = [];
+        foreach (['telegram' => 'https://api.telegram.org/', 'kinopoisk' => 'https://kinopoiskapiunofficial.tech/', 'google' => 'https://www.google.com/'] as $k => $url) {
+            if (!function_exists('curl_init')) { $res[$k] = 'нет curl'; continue; }
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_NOBODY => true]);
+            $t0 = microtime(true); curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+            $res[$k] = $code > 0 ? "ok $code, " . round((microtime(true) - $t0) * 1000) . ' мс' : 'ошибка: ' . $err;
+        }
+        out(['ok' => true, 'php' => PHP_VERSION, 'curl' => function_exists('curl_init'), 'net' => $res]);
+    }
+
     case 'health': {
         // проверка подключения к базе (без данных пользователей)
         try { db()->query('SELECT 1'); out(['ok' => true, 'db' => true, 'https' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']); }
@@ -336,7 +351,7 @@ switch ($route) {
         $t = preg_replace('~[^A-Za-z0-9:_-]~', '', (string) ($b['token'] ?? ''));
         if ($t === '') { foreach (['tg_token', 'tg_bot', 'tg_secret'] as $k) meta_set($k, ''); out(['ok' => true, 'bot' => '']); }
         $me = tg_api($t, 'getMe');
-        if (empty($me['ok'])) fail(400, 'Telegram не принял токен');
+        if (empty($me['ok'])) fail(400, ($me['error_code'] ?? 0) == 401 ? 'Telegram не принял токен (неверный токен)' : (string) ($me['description'] ?? 'Telegram не отвечает'));
         $bot = (string) ($me['result']['username'] ?? '');
         $secret = bin2hex(random_bytes(16));
         $hook = tg_api($t, 'setWebhook', ['url' => 'https://zritm.ru/api/index.php?r=tg_hook', 'secret_token' => $secret,
