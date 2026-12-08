@@ -77,7 +77,9 @@ object Cloud {
             }
             val code = c.responseCode
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            // Если сервер вдруг добавил перед JSON предупреждение PHP — берём JSON с первой «{»
             val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                ?: runCatching { json.parseToJsonElement(text.substring(text.indexOf('{'))).jsonObject }.getOrNull()
                 ?: throw ApiError(code, if (code == 404) "Сервер ещё не готов (сайт не выложен)" else "Сервер ответил неожиданно ($code)")
             if (code == 401 && route != "login") sp(ctx).edit().remove("token").apply()
             if (code !in 200..299 && code != 409) throw ApiError(code, o.str("error") ?: "Ошибка $code")

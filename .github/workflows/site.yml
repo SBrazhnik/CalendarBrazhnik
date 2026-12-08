@@ -64,7 +64,9 @@ jobs:
           curl -sS --max-time 20 -o /dev/null -w "http → %{http_code} %{redirect_url}\n" http://zritm.ru/ || true
           code=$(curl -s --max-time 20 -L --max-redirs 5 -o /tmp/h.json -w "%{http_code}" https://zritm.ru/api/index.php?r=health || echo 000)
           cat /tmp/h.json 2>/dev/null; echo; echo "https health → $code"
-          if [ "$code" != "200" ]; then
+          # Ответ API должен быть чистым JSON (иначе приложение не синхронизируется)
+          if [ "$code" = "200" ] && ! head -c1 /tmp/h.json | grep -q '{'; then echo "::error::API отвечает не чистым JSON — проверьте предупреждения PHP"; exit 1; fi
+          if [ "$code" = "000" ] || [ "${code:0:1}" = "3" ]; then
             # Если хостинг не сообщает PHP/Apache про https, редирект зацикливается — откатываем его, чтобы сайт работал
             echo "::warning::HTTPS не отвечает как надо ($code) — редирект на https отключён"
             sed -i 's/^Rewrite/# Rewrite/' server/site/.htaccess

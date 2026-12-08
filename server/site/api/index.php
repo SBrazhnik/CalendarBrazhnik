@@ -16,6 +16,9 @@
  *   POST role       {id, role}                       → сменить роль (admin): admin / analyst / user
  */
 declare(strict_types=1);
+// Предупреждения PHP не должны попадать в ответ: приложение ждёт чистый JSON
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 require __DIR__ . '/lib.php';
 
 header('X-Content-Type-Options: nosniff');

@@ -46,6 +46,7 @@ function migrate(PDO $pdo): void {
     $id = $my ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $blob = $my ? 'LONGBLOB' : 'BLOB';
     $eng = $my ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+    $int = $my ? 'TINYINT' : 'INTEGER';
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_users (
         id $id, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(190) NOT NULL DEFAULT '',
         pass VARCHAR(255) NOT NULL, created BIGINT NOT NULL)$eng");
@@ -89,7 +90,6 @@ function migrate(PDO $pdo): void {
         $pdo->exec("ALTER TABLE zr_users ADD COLUMN storage VARCHAR(8) NOT NULL DEFAULT 'local'");
         $pdo->exec("UPDATE zr_users SET storage = 'cloud' WHERE id IN (SELECT user_id FROM zr_data)");
     }
-    $int = $my ? 'TINYINT' : 'INTEGER';
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_thanks (
         id $id, user_id INT NOT NULL, amount INT NULL, note VARCHAR(500) NOT NULL DEFAULT '', created BIGINT NOT NULL)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_news (
