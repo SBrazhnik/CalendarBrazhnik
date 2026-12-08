@@ -51,11 +51,15 @@ switch ($route) {
     // Проверка, видит ли сервер внешние сервисы (без ключей и данных)
     case 'netcheck': {
         limit('net:' . client_ip(), 20, 60);
+        @set_time_limit(120);
         $res = [];
-        foreach (['telegram' => 'https://api.telegram.org/', 'kinopoisk' => 'https://kinopoiskapiunofficial.tech/', 'google' => 'https://www.google.com/', 'cloudflare_workers' => 'https://workers.dev/'] as $k => $url) {
+        foreach (['telegram' => 'https://api.telegram.org/', 'kinopoisk' => 'https://kinopoiskapiunofficial.tech/', 'google' => 'https://www.google.com/', 'cloudflare_workers' => 'https://workers.dev/',
+            'relay' => (meta_get('tg_base') ?: 'https://zr-tg.brazhsv.workers.dev') . '/', 'google_script' => 'https://script.google.com/',
+            'deno' => 'https://deno.dev/', 'vercel' => 'https://vercel.app/', 'netlify' => 'https://netlify.app/', 'cf_pages' => 'https://pages.dev/',
+            'yandex_functions' => 'https://functions.yandexcloud.net/', 'telegram_ip' => 'https://149.154.167.220/'] as $k => $url) {
             if (!function_exists('curl_init')) { $res[$k] = 'нет curl'; continue; }
             $ch = curl_init($url);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_NOBODY => true]);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_NOBODY => true, CURLOPT_SSL_VERIFYPEER => strpos($url, '149.154') === false, CURLOPT_SSL_VERIFYHOST => strpos($url, '149.154') === false ? 2 : 0]);
             $t0 = microtime(true); curl_exec($ch);
             $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
             $res[$k] = $code > 0 ? "ok $code, " . round((microtime(true) - $t0) * 1000) . ' мс' : 'ошибка: ' . $err;
