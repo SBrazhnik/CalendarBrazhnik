@@ -255,15 +255,25 @@ function check_quota(int $uid, int $new, int $old): void {
 // ---------- Telegram ----------
 function tg_api(string $token, string $method, array $params = []): array {
     if ($token === '') return ['ok' => false, 'description' => 'нет токена'];
-    // Если хостинг не видит Telegram — запросы идут через ретранслятор (Cloudflare Worker), адрес задаёт администратор
-    $base = rtrim(meta_get('tg_base', 'https://api.telegram.org'), '/');
-    $url = "$base/bot$token/$method";
     if (function_exists('curl_init')) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($params)]);
-        $r = curl_exec($ch); $cerr = curl_error($ch); curl_close($ch);
+        // DNS хостинга отдаёт для api.telegram.org недоступный адрес, а сам Telegram по IP открывается.
+        // Поэтому сначала идём напрямую на известные адреса Telegram (сертификат и имя проверяются как обычно),
+        // и только если не вышло — через ретранслятор, если администратор его указал.
+        $relay = rtrim(meta_get('tg_base'), '/');
+        $tries = [['https://api.telegram.org', 'api.telegram.org:443:149.154.167.220'], ['https://api.telegram.org', 'api.telegram.org:443:149.154.166.110'], ['https://api.telegram.org', null]];
+        if ($relay !== '' && $relay !== 'https://api.telegram.org') $tries[] = [$relay, null];
+        $r = false; $cerr = '';
+        foreach ($tries as [$base, $pin]) {
+            $ch = curl_init("$base/bot$token/$method");
+            $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($params), CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4];
+            if ($pin) $o[CURLOPT_RESOLVE] = [$pin];
+            curl_setopt_array($ch, $o);
+            $r = curl_exec($ch); $cerr = curl_error($ch); curl_close($ch);
+            if ($r !== false) break;
+        }
         if ($r === false) return ['ok' => false, 'description' => 'Сервер не может связаться с Telegram: ' . $cerr];
     } else {
+        $url = "https://api.telegram.org/bot$token/$method";
         $r = @file_get_contents($url, false, stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
             'content' => http_build_query($params), 'timeout' => 15, 'ignore_errors' => true]]));
     }

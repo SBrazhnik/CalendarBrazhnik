@@ -64,6 +64,8 @@ switch ($route) {
             $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
             $res[$k] = $code > 0 ? "ok $code, " . round((microtime(true) - $t0) * 1000) . ' мс' : 'ошибка: ' . $err;
         }
+        $tg = tg_api('0:test', 'getMe');
+        $res['telegram_api'] = ($tg['error_code'] ?? 0) ? 'ok (Telegram ответил: ' . ($tg['description'] ?? '') . ')' : ($tg['description'] ?? 'нет ответа');
         out(['ok' => true, 'php' => PHP_VERSION, 'curl' => function_exists('curl_init'), 'net' => $res]);
     }
 
@@ -364,8 +366,8 @@ switch ($route) {
         if (empty($me['ok'])) fail(400, ($me['error_code'] ?? 0) == 401 ? 'Telegram не принял токен (неверный токен)' : (string) ($me['description'] ?? 'Telegram не отвечает'));
         $bot = (string) ($me['result']['username'] ?? '');
         $secret = bin2hex(random_bytes(16));
-        $relay = meta_get('tg_base');
-        $hookUrl = $relay !== '' && $relay !== 'https://api.telegram.org' ? rtrim($relay, '/') . '/hook' : 'https://zritm.ru/api/index.php?r=tg_hook';
+        // Telegram сам стучится на zritm.ru — входящие соединения хостинг не блокирует
+        $hookUrl = 'https://zritm.ru/api/index.php?r=tg_hook';
         $hook = tg_api($t, 'setWebhook', ['url' => $hookUrl, 'secret_token' => $secret,
             'allowed_updates' => json_encode(['message']), 'drop_pending_updates' => 'false']);
         if (empty($hook['ok'])) fail(502, 'Не удалось включить приём сообщений: ' . ($hook['description'] ?? ''));
