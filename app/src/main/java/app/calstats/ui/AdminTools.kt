@@ -194,7 +194,7 @@ private fun TgAdmin(vm: MainViewModel) {
         Block(if (bot.isBlank()) "Общий бот не настроен" else "Общий бот @$bot") {
             if (j.s("hook_error").isNotBlank()) Text("Ошибка доставки: ${j.s("hook_error")}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             if (j.i("pending") > 0) Muted("В очереди Telegram: ${j.i("pending")}")
-            Muted("Хостинг zritm.ru находится в России и не может напрямую связаться с Telegram. Поэтому нужен ретранслятор — бесплатный Cloudflare Worker: сначала укажите его адрес, потом токен бота.")
+            Muted("Вставьте токен бота от @BotFather — сервер сам включит приём сообщений. Ретранслятор нужен, только если сервер не может связаться с Telegram; обычно поле оставляют пустым.")
             OutlinedTextField(relay, { relay = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Адрес ретранслятора") }, placeholder = { Text("https://zr-tg.имя.workers.dev") })
             OutlinedButton(enabled = !busy, onClick = { go("Сохраняю…") { api(ctx, "tg_setup", buildJsonObject { put("relay", relay); put("commands", commandsJson()) }); "Адрес сохранён" + if (bot.isNotBlank()) ", приём сообщений переключён" else "" } }) { Text("Сохранить адрес") }
             OutlinedTextField(token, { token = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (bot.isBlank()) "Токен бота от @BotFather" else "Новый токен (сменить бота)") })

@@ -231,7 +231,6 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
                 DrawerItem({ ModuleIcon(Tab.ACCOUNTS, false, 22.dp) }, Tab.ACCOUNTS.title, vm.tab == Tab.ACCOUNTS) { go { vm.tab = Tab.ACCOUNTS } }
             }
             DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_user), null, Modifier.size(22.dp)) }, "Профиль и настройки", false) { go { vm.push(Screen.Profile) } }
-            if (app.calstats.Installs.isAdmin(ctx)) DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), null, Modifier.size(22.dp)) }, "Инструменты администратора", false) { go { vm.push(Screen.AdminTools) } }
             if (vm.isEnabled(Tab.GUIDE)) {
                 DrawerItem({ ModuleIcon(Tab.GUIDE, false, 22.dp) }, Tab.GUIDE.title, vm.tab == Tab.GUIDE) { go { vm.tab = Tab.GUIDE } }
             }
