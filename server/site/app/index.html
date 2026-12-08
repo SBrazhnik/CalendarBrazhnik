@@ -374,6 +374,7 @@ async function thanksBox(box) {
   $('#tb').onclick = async () => { try { await call('thanks', {amount: $('#ta').value, note: $('#tn').value}); box.innerHTML = '<p><b>Спасибо!</b> Благодарность отмечена.</p>'; } catch (e) { $('#te').textContent = e.message; } };
 }
 const rub = n => (n || 0).toLocaleString('ru-RU') + ' ₽';
+const toast2 = t => (typeof toast === 'function' ? toast(t) : alert(t));
 const when = ms => new Date(ms).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 
 const R = {
@@ -389,11 +390,28 @@ const R = {
       <div class="cards" style="margin-bottom:16px"><div class="card"><div class="muted">Подключено</div><div class="big">${j.items.length}</div></div>
         <div class="card"><div class="muted">Активны за сутки</div><div class="big">${j.items.filter(i => Date.now() - Math.max(i.last_in, i.last_poll) < 864e5).length}</div></div>
         <div class="card"><div class="muted">Сообщений боту</div><div class="big">${j.items.reduce((a, i) => a + i.msgs_in, 0)}</div><div class="muted">ответов: ${j.items.reduce((a, i) => a + i.msgs_out, 0)}</div></div></div>
+      ${j.bot ? `<div class="card" style="max-width:720px;display:flex;flex-direction:column;gap:8px;margin-bottom:18px"><b>Письмо в Telegram</b>
+        <div class="muted" id="bcto">Получат все подключённые: ${j.items.length}</div>
+        <textarea id="bct" placeholder="Текст сообщения — придёт от бота @${esc(j.bot)}" maxlength="4000"></textarea>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="bcs">Отправить всем</button><button class="btn ghost" id="bcx" hidden>Отправить всем (снять выбор)</button></div><div class="err" id="bce"></div></div>` : ''}
       <h3>Подключения</h3><div class="list">${j.items.map(i => row(esc(i.user.name || i.user.email || 'Аккаунт удалён') + (i.username ? ' <span class="muted" style="font-weight:400">@' + esc(i.username) + '</span>' : ''),
         esc(i.user.email) + ' · подключён ' + ago(i.linked) + ' · писал ' + ago(i.last_in) + ' · ответ ' + ago(i.last_out) + ' · телефон на связи ' + ago(i.last_poll),
-        `<span class="amt">${i.msgs_in} / ${i.msgs_out}</span>`)).join('') || empty('Пока никто не подключился')}</div>
+        `<span class="amt">${i.msgs_in} / ${i.msgs_out}</span><button class="chip" data-tgu="${i.user.id}" data-tgn="${esc(i.user.name || i.user.email)}">Написать</button>`)).join('') || empty('Пока никто не подключился')}</div>
+      ${(j.history || []).length ? `<h3 style="margin-top:22px">Отправленные письма</h3><div class="list">${j.history.map(h => row(esc(h.text || ''), when(h.at) + ' · доставлено ' + (h.ok ?? '?') + ' из ' + (h.to ?? '?'))).join('')}</div>` : ''}
       <p class="muted">Справа: сообщений боту / ответов бота. «Телефон на связи» — когда приложение последний раз забирало сообщения.</p>`;
     const cmds = [['today','План на сегодня'],['tomorrow','Что завтра'],['tasks','Мои задачи'],['money','Финансы и траты'],['debts','Долги'],['habits','Привычки на сегодня'],['health','Здоровье за сегодня'],['shop','Список покупок'],['reminders','Напоминания'],['notes','Последние заметки'],['help','Что умеет бот']].map(([command, description]) => ({command, description}));
+    let target = null;
+    const setTarget = (id, name) => { target = id; $('#bcto').textContent = id ? 'Получит только: ' + name : 'Получат все подключённые: ' + j.items.length; $('#bcs').textContent = id ? 'Отправить' : 'Отправить всем'; $('#bcx').hidden = !id; };
+    el.querySelectorAll('[data-tgu]').forEach(b => b.onclick = () => { setTarget(+b.dataset.tgu, b.dataset.tgn); $('#bct').focus(); window.scrollTo({top: 0, behavior: 'smooth'}); });
+    if ($('#bcx')) $('#bcx').onclick = () => setTarget(null);
+    if ($('#bcs')) $('#bcs').onclick = async () => {
+      const text = $('#bct').value.trim(); if (!text) return;
+      if (!target && !confirm('Отправить сообщение всем подключённым к боту (' + j.items.length + ')?')) return;
+      $('#bce').style.color = 'inherit'; $('#bce').textContent = 'Отправляю…';
+      try { const r = await call('tg_broadcast', Object.assign({text}, target ? {user: target} : {})); $('#bct').value = '';
+        $('#bce').textContent = 'Доставлено ' + r.sent + ' из ' + r.total + (r.errors.length ? ' · ошибки: ' + r.errors.join(', ') : ''); setTimeout(() => R.tg(el), 2500); }
+      catch (e) { $('#bce').style.color = ''; $('#bce').textContent = e.message; }
+    };
     $('#tgs').onclick = async () => { try { await call('tg_setup', {token: $('#tgt').value.trim(), commands: JSON.stringify(cmds)}); R.tg(el); } catch (e) { $('#tge').textContent = e.message; } };
   },
   // Сообщения от администратора (у администратора — ещё и отправка)
@@ -405,6 +423,7 @@ const R = {
     el.innerHTML = (a ? `<div class="card" style="max-width:720px;display:flex;flex-direction:column;gap:8px;margin-bottom:18px"><b>Отправить сообщение всем пользователям</b>
         <div class="muted">Появится в приложении окном при следующем открытии и придёт уведомлением. Пользователей: ${a.users}.</div>
         <input id="nt" placeholder="Заголовок" maxlength="200"><textarea id="nb" placeholder="Текст сообщения" maxlength="5000"></textarea>
+        <label class="opt"><input type="checkbox" id="ntg"><span><b>Также отправить в Telegram</b><br><span class="muted">Всем, кто подключил бота, — заголовок и текст.</span></span></label>
         <label class="opt"><input type="checkbox" id="nk"><span><b>С кнопкой «Поддержать»</b><br><span class="muted">Покажет номер для перевода (из «Благодарностей») и кнопку «Я отправил благодарность». Текст можно не писать — подставится стандартный.</span></span></label>
         <button class="btn" id="ns">Отправить</button><div class="err" id="ne"></div></div>
         <h3>Отправленные</h3><div class="list">${a.items.map(n => row(esc(n.title) + (n.kind === 'thanks' ? ' <span class="badge">«Поддержать»</span>' : ''), when(n.at) + ' · прочитали ' + n.read + ' из ' + a.users + '<br>' + esc(n.body.slice(0, 300)), `<button class="chip" data-del="${n.id}">Удалить</button>`)).join('') || empty('Пока не отправляли')}</div>`
@@ -413,6 +432,8 @@ const R = {
     if (a) {
       $('#ns').onclick = async () => { if (!confirm('Отправить сообщение всем пользователям приложения?')) return;
         const thanks = $('#nk').checked;
+        const tgText = ($('#nt').value.trim() ? $('#nt').value.trim() + '\n\n' : '') + $('#nb').value.trim();
+        if ($('#ntg').checked && tgText.trim()) { try { const r = await call('tg_broadcast', {text: tgText}); toast2('В Telegram доставлено ' + r.sent + ' из ' + r.total); } catch (e) { toast2('Telegram: ' + e.message); } }
         try { await call('news_admin', {title: $('#nt').value.trim() || (thanks ? 'Поддержать приложение' : ''), body: $('#nb').value.trim() || (thanks ? 'Приложение бесплатное и без рекламы. Если оно вам помогает — можно отправить благодарность разработчику.' : ''), kind: thanks ? 'thanks' : 'news'}); R.news(el); } catch (e) { $('#ne').textContent = e.message; } };
       el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Удалить сообщение? У тех, кто не открыл, оно не появится.')) return; await call('news_admin', {delete: +b.dataset.del}); R.news(el); });
     }

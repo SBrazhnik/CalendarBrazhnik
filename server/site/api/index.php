@@ -453,13 +453,40 @@ switch ($route) {
         out(['ok' => true]);
     }
 
+    // Администратор: письмо подключённым к боту — всем или одному
+    case 'tg_broadcast': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $b = body();
+        $text = clean_text($b['text'] ?? '', 4000);
+        if ($text === '') fail(400, 'Пустое сообщение');
+        $token = meta_get('tg_token');
+        if ($token === '') fail(503, 'Общий бот не настроен');
+        $pdo = db();
+        if (!empty($b['user'])) { $st = $pdo->prepare('SELECT user_id, chat_id FROM zr_tg WHERE user_id = ?'); $st->execute([(int) $b['user']]); $rows = $st->fetchAll(); }
+        else $rows = $pdo->query('SELECT user_id, chat_id FROM zr_tg')->fetchAll();
+        @set_time_limit(120);
+        $ok = 0; $fail = [];
+        foreach ($rows as $i => $r) {
+            $res = tg_api($token, 'sendMessage', ['chat_id' => (int) $r['chat_id'], 'text' => $text, 'disable_web_page_preview' => 'true']);
+            if (!empty($res['ok'])) { $ok++; $pdo->prepare('UPDATE zr_tg SET msgs_out = msgs_out + 1, last_out = ? WHERE user_id = ?')->execute([now(), (int) $r['user_id']]); }
+            else $fail[] = (string) ($res['description'] ?? 'ошибка');
+            if ($i % 20 === 19) usleep(1000000); // не больше ~20 сообщений в секунду
+        }
+        $pdo->prepare('INSERT INTO zr_meta (k, v) VALUES (?, ?)')->execute(['tg_bc_' . now(), mb_substr(json_encode(['text' => mb_substr($text, 0, 200), 'to' => count($rows), 'ok' => $ok], JSON_UNESCAPED_UNICODE), 0, 255)]);
+        out(['ok' => true, 'sent' => $ok, 'total' => count($rows), 'errors' => array_values(array_unique($fail))]);
+    }
+
     case 'tg_admin': {
         $u = auth();
         if (!is_admin($u)) fail(403, 'Только для администратора');
         $token = meta_get('tg_token');
         $info = $token !== '' ? (tg_api($token, 'getWebhookInfo')['result'] ?? []) : [];
         $rows = db()->query('SELECT t.*, u.email, u.name AS uname FROM zr_tg t LEFT JOIN zr_users u ON u.id = t.user_id ORDER BY t.linked_at DESC')->fetchAll();
-        out(['ok' => true, 'bot' => meta_get('tg_bot'), 'pending' => (int) ($info['pending_update_count'] ?? 0), 'hook_error' => (string) ($info['last_error_message'] ?? ''),
+        $hist = [];
+        foreach (db()->query("SELECT k, v FROM zr_meta WHERE k LIKE 'tg_bc_%' ORDER BY k DESC LIMIT 20") as $h) $hist[] = ['at' => (int) substr($h['k'], 6)] + (json_decode($h['v'], true) ?: []);
+        out(['ok' => true, 'history' => $hist, 'bot' => meta_get('tg_bot'), 'pending' => (int) ($info['pending_update_count'] ?? 0), 'hook_error' => (string) ($info['last_error_message'] ?? ''),
             'items' => array_map(fn($r) => ['user' => ['id' => (int) $r['user_id'], 'email' => $r['email'] ?? '', 'name' => $r['uname'] ?? ''], 'username' => $r['username'], 'tgname' => $r['name'],
                 'linked' => (int) $r['linked_at'], 'last_in' => (int) $r['last_in'], 'last_out' => (int) $r['last_out'], 'last_poll' => (int) $r['last_poll'],
                 'msgs_in' => (int) $r['msgs_in'], 'msgs_out' => (int) $r['msgs_out']], $rows)]);
