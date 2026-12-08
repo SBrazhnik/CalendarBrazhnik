@@ -66,6 +66,7 @@ switch ($route) {
         }
         $tk = meta_get('tg_token');
         if ($tk !== '') {
+            meta_set('tg_pull_at', '0'); tg_pull();
             $wi = tg_api($tk, 'getWebhookInfo')['result'] ?? [];
             $res['bot'] = meta_get('tg_bot') . ' · hook=' . ($wi['url'] ?? '?') . ' · pending=' . ($wi['pending_update_count'] ?? '?')
                 . ' · err=' . ($wi['last_error_message'] ?? '') . ' @' . (isset($wi['last_error_date']) ? date('H:i:s', $wi['last_error_date']) : '') . ' · now=' . date('H:i:s')
@@ -374,11 +375,10 @@ switch ($route) {
         if (empty($me['ok'])) fail(400, ($me['error_code'] ?? 0) == 401 ? 'Telegram не принял токен (неверный токен)' : (string) ($me['description'] ?? 'Telegram не отвечает'));
         $bot = (string) ($me['result']['username'] ?? '');
         $secret = bin2hex(random_bytes(16));
-        // Telegram сам стучится на zritm.ru — входящие соединения хостинг не блокирует
-        $hookUrl = 'https://zritm.ru/api/index.php?r=tg_hook';
-        $hook = tg_api($t, 'setWebhook', ['url' => $hookUrl, 'secret_token' => $secret,
-            'allowed_updates' => json_encode(['message']), 'drop_pending_updates' => 'false']);
-        if (empty($hook['ok'])) fail(502, 'Не удалось включить приём сообщений: ' . ($hook['description'] ?? ''));
+        // Telegram не может достучаться до zritm.ru, поэтому вебхук выключаем — сервер сам забирает сообщения (tg_pull)
+        $hook = tg_api($t, 'deleteWebhook', ['drop_pending_updates' => 'false']);
+        if (empty($hook['ok'])) fail(502, 'Telegram: ' . ($hook['description'] ?? 'нет ответа'));
+        if ($t !== meta_get('tg_token')) meta_set('tg_offset', '0');
         meta_set('tg_token', $t); meta_set('tg_bot', $bot); meta_set('tg_secret', $secret);
         if (!empty($b['commands'])) tg_api($t, 'setMyCommands', ['commands' => is_string($b['commands']) ? $b['commands'] : json_encode($b['commands'], JSON_UNESCAPED_UNICODE)]);
         if (!empty($b['chat'])) tg_link((int) $u['id'], (int) $b['chat'], '', '');
@@ -390,48 +390,7 @@ switch ($route) {
         $sec = meta_get('tg_secret');
         if ($sec === '' || !hash_equals($sec, (string) ($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? ''))) { http_response_code(403); exit; }
         $up = json_decode(raw_body(), true);
-        $m = $up['message'] ?? null;
-        if (!is_array($m)) out(['ok' => true]);
-        $chat = (int) ($m['chat']['id'] ?? 0);
-        $text = (string) ($m['text'] ?? '');
-        $uname = mb_substr((string) ($m['from']['username'] ?? ''), 0, 64);
-        $fname = mb_substr(trim(($m['from']['first_name'] ?? '') . ' ' . ($m['from']['last_name'] ?? '')), 0, 100);
-        $pdo = db();
-        $digits = preg_replace('~[\s-]~', '', preg_replace('~^/start\s+~', '', trim($text)));
-        $isPin = preg_match('~^\d{8}$~', $digits) === 1;
-        if ($isPin || preg_match('~^/start\s+(\w{6,32})~', $text, $mm)) {
-            $key = $isPin ? 'p' . $digits : $mm[1];
-            if ($isPin) {
-                // Не больше 10 попыток ввода кода в час с одного чата и 300 со всех — подобрать код невозможно
-                $cnt = $pdo->prepare('SELECT COUNT(*) FROM zr_attempts WHERE k = ? AND at > ?');
-                $cnt->execute(['tgpin:' . $chat, now() - 3600000]); $mine = (int) $cnt->fetchColumn();
-                $all = $pdo->prepare("SELECT COUNT(*) FROM zr_attempts WHERE k LIKE 'tgpin:%' AND at > ?");
-                $all->execute([now() - 3600000]);
-                if ($mine >= 10 || (int) $all->fetchColumn() >= 300) { tg_say($chat, 'Слишком много попыток ввода кода. Попробуйте через час.'); out(['ok' => true]); }
-                $pdo->prepare('INSERT INTO zr_attempts (k, at) VALUES (?, ?)')->execute(['tgpin:' . $chat, now()]);
-            }
-            $st = $pdo->prepare('SELECT user_id FROM zr_tg_codes WHERE code = ? AND until > ?');
-            $st->execute([$key, now()]);
-            $uid = $st->fetchColumn();
-            if ($uid) {
-                tg_link((int) $uid, $chat, $uname, $fname);
-                $pdo->prepare('DELETE FROM zr_tg_codes WHERE user_id = ?')->execute([(int) $uid]);
-                tg_say($chat, "✅ «Зелёный ритм» подключён. Сюда будут приходить напоминания и сводка, а сообщения боту попадут в приложение.\n\nВернитесь в приложение — оно пришлёт меню.");
-            } elseif ($isPin && (function () use ($pdo, $chat) { $q = $pdo->prepare('SELECT 1 FROM zr_tg WHERE chat_id = ?'); $q->execute([$chat]); return (bool) $q->fetchColumn(); })()) {
-                goto tg_normal; // уже подключённый прислал 8 цифр — это обычное сообщение (например, заметка)
-            } else tg_say($chat, $isPin ? 'Код не подошёл или устарел (действует 30 минут). В приложении «Зелёный ритм»: Профиль и настройки → Telegram → «Подключить по коду» — и пришлите новый код.'
-                : 'Ссылка устарела. Откройте приложение «Зелёный ритм» → Профиль и настройки → Telegram и нажмите «Подключить» ещё раз.');
-            out(['ok' => true]);
-        }
-        tg_normal:
-        $st = $pdo->prepare('SELECT user_id FROM zr_tg WHERE chat_id = ?');
-        $st->execute([$chat]);
-        $uid = $st->fetchColumn();
-        if (!$uid) { tg_say($chat, "Этот бот работает с приложением «Зелёный ритм».\n\nЧтобы подключиться: в приложении откройте Профиль и настройки → Telegram → «Подключить по коду» и пришлите сюда 8 цифр кода."); out(['ok' => true]); }
-        if ($text !== '') {
-            $pdo->prepare('INSERT INTO zr_tg_in (user_id, text, created, taken) VALUES (?, ?, ?, 0)')->execute([(int) $uid, mb_substr($text, 0, 4000), now()]);
-            $pdo->prepare('UPDATE zr_tg SET msgs_in = msgs_in + 1, last_in = ?, username = ?, name = ? WHERE user_id = ?')->execute([now(), $uname, $fname, (int) $uid]);
-        }
+        if (is_array($up)) tg_handle($up);
         out(['ok' => true]);
     }
 
@@ -451,6 +410,7 @@ switch ($route) {
 
     case 'tg_status': {
         $u = auth();
+        tg_pull();
         $st = db()->prepare('SELECT chat_id, username FROM zr_tg WHERE user_id = ?');
         $st->execute([(int) $u['id']]);
         $r = $st->fetch();
@@ -465,6 +425,7 @@ switch ($route) {
         $pdo->prepare('UPDATE zr_tg SET last_poll = ? WHERE user_id = ?')->execute([now(), $uid]);
         $end = microtime(true) + $wait;
         do {
+            tg_pull();
             $st = $pdo->prepare('SELECT id, text FROM zr_tg_in WHERE user_id = ? AND taken = 0 ORDER BY id LIMIT 20');
             $st->execute([$uid]);
             $rows = $st->fetchAll();
@@ -538,6 +499,7 @@ switch ($route) {
     case 'tg_admin': {
         $u = auth();
         if (!is_admin($u)) fail(403, 'Только для администратора');
+        tg_pull();
         $token = meta_get('tg_token');
         $info = $token !== '' ? (tg_api($token, 'getWebhookInfo')['result'] ?? []) : [];
         $rows = db()->query('SELECT t.*, u.email, u.name AS uname FROM zr_tg t LEFT JOIN zr_users u ON u.id = t.user_id ORDER BY t.linked_at DESC')->fetchAll();
@@ -742,6 +704,7 @@ switch ($route) {
     // Сводка для приложения: новые сообщения рассылки и ответы в чате (у администратора — непрочитанные обращения)
     case 'inbox': {
         $u = auth();
+        tg_pull();
         $uid = (int) $u['id'];
         $pdo = db();
         $st = $pdo->prepare('SELECT COUNT(*) FROM zr_news n WHERE NOT EXISTS (SELECT 1 FROM zr_news_read r WHERE r.news_id = n.id AND r.user_id = ?)');

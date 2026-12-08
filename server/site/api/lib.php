@@ -287,3 +287,71 @@ function tg_link(int $uid, int $chat, string $uname, string $fname): void {
     $pdo->prepare('DELETE FROM zr_tg WHERE user_id = ? OR chat_id = ?')->execute([$uid, $chat]);
     $pdo->prepare('INSERT INTO zr_tg (user_id, chat_id, username, name, linked_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $chat, $uname, $fname, now()]);
 }
+
+/** Обработка одного сообщения из Telegram (вебхук или опрос getUpdates). */
+function tg_handle(array $up): void {
+    $m = $up['message'] ?? null;
+    if (!is_array($m)) return;
+    $chat = (int) ($m['chat']['id'] ?? 0);
+    $text = (string) ($m['text'] ?? '');
+    $uname = mb_substr((string) ($m['from']['username'] ?? ''), 0, 64);
+    $fname = mb_substr(trim(($m['from']['first_name'] ?? '') . ' ' . ($m['from']['last_name'] ?? '')), 0, 100);
+    $pdo = db();
+    $digits = preg_replace('~[\s-]~', '', preg_replace('~^/start\s+~', '', trim($text)));
+    $isPin = preg_match('~^\d{8}$~', $digits) === 1;
+    if ($isPin || preg_match('~^/start\s+(\w{6,32})~', $text, $mm)) {
+        $key = $isPin ? 'p' . $digits : $mm[1];
+        if ($isPin) {
+            // Не больше 10 попыток ввода кода в час с одного чата и 300 со всех — подобрать код невозможно
+            $cnt = $pdo->prepare('SELECT COUNT(*) FROM zr_attempts WHERE k = ? AND at > ?');
+            $cnt->execute(['tgpin:' . $chat, now() - 3600000]); $mine = (int) $cnt->fetchColumn();
+            $all = $pdo->prepare("SELECT COUNT(*) FROM zr_attempts WHERE k LIKE 'tgpin:%' AND at > ?");
+            $all->execute([now() - 3600000]);
+            if ($mine >= 10 || (int) $all->fetchColumn() >= 300) { tg_say($chat, 'Слишком много попыток ввода кода. Попробуйте через час.'); return; }
+            $pdo->prepare('INSERT INTO zr_attempts (k, at) VALUES (?, ?)')->execute(['tgpin:' . $chat, now()]);
+        }
+        $st = $pdo->prepare('SELECT user_id FROM zr_tg_codes WHERE code = ? AND until > ?');
+        $st->execute([$key, now()]);
+        $uid = $st->fetchColumn();
+        if ($uid) {
+            tg_link((int) $uid, $chat, $uname, $fname);
+            $pdo->prepare('DELETE FROM zr_tg_codes WHERE user_id = ?')->execute([(int) $uid]);
+            tg_say($chat, "✅ «Зелёный ритм» подключён. Сюда будут приходить напоминания и сводка, а сообщения боту попадут в приложение.\n\nВернитесь в приложение — оно пришлёт меню.");
+        } elseif ($isPin && (function () use ($pdo, $chat) { $q = $pdo->prepare('SELECT 1 FROM zr_tg WHERE chat_id = ?'); $q->execute([$chat]); return (bool) $q->fetchColumn(); })()) {
+            goto tg_normal; // уже подключённый прислал 8 цифр — это обычное сообщение (например, заметка)
+        } else tg_say($chat, $isPin ? 'Код не подошёл или устарел (действует 30 минут). В приложении «Зелёный ритм»: Профиль и настройки → Telegram → «Подключить по коду» — и пришлите новый код.'
+            : 'Ссылка устарела. Откройте приложение «Зелёный ритм» → Профиль и настройки → Telegram и нажмите «Подключить» ещё раз.');
+        return;
+    }
+    tg_normal:
+    $st = $pdo->prepare('SELECT user_id FROM zr_tg WHERE chat_id = ?');
+    $st->execute([$chat]);
+    $uid = $st->fetchColumn();
+    if (!$uid) { tg_say($chat, "Этот бот работает с приложением «Зелёный ритм».\n\nЧтобы подключиться: в приложении откройте Профиль и настройки → Telegram → «Подключить по коду» и пришлите сюда 8 цифр кода."); return; }
+    if ($text !== '') {
+        $pdo->prepare('INSERT INTO zr_tg_in (user_id, text, created, taken) VALUES (?, ?, ?, 0)')->execute([(int) $uid, mb_substr($text, 0, 4000), now()]);
+        $pdo->prepare('UPDATE zr_tg SET msgs_in = msgs_in + 1, last_in = ?, username = ?, name = ? WHERE user_id = ?')->execute([now(), $uname, $fname, (int) $uid]);
+    }
+}
+
+/** Telegram не может достучаться до zritm.ru (входящие с его адресов не доходят), поэтому сервер сам
+ *  забирает новые сообщения через getUpdates. Вызывается при каждом обращении приложений к боту, не чаще раза в 1,5 с. */
+function tg_pull(): void {
+    $token = meta_get('tg_token');
+    if ($token === '') return;
+    if ((int) meta_get('tg_pull_at', '0') > now() - 1500) return;
+    $pdo = db();
+    if ((int) $pdo->query("SELECT GET_LOCK('zr_tgpull', 0)")->fetchColumn() !== 1) return;
+    try {
+        meta_set('tg_pull_at', (string) now());
+        $off = (int) meta_get('tg_offset', '0');
+        $p = ['offset' => $off, 'timeout' => 0, 'limit' => 50, 'allowed_updates' => json_encode(['message'])];
+        $r = tg_api($token, 'getUpdates', $p);
+        if (empty($r['ok']) && ($r['error_code'] ?? 0) == 409) { tg_api($token, 'deleteWebhook', ['drop_pending_updates' => 'false']); $r = tg_api($token, 'getUpdates', $p); }
+        foreach (($r['result'] ?? []) as $up) {
+            $id = (int) ($up['update_id'] ?? 0);
+            if ($id >= $off) { $off = $id + 1; meta_set('tg_offset', (string) $off); }
+            try { tg_handle($up); } catch (Throwable $e) { error_log('tg_handle: ' . $e->getMessage()); }
+        }
+    } finally { $pdo->query("SELECT RELEASE_LOCK('zr_tgpull')"); }
+}
