@@ -354,6 +354,9 @@ private fun ChatThread(uid: Int, name: String, back: () -> Unit) {
 
 @Composable
 private fun StatsAdmin() {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { InstallStatsCard(0) }
+    }
     Loaded(load("stats", 0)) { j ->
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
             Stat("Установок всего", j.i("installs").toString(), Modifier.weight(1f))

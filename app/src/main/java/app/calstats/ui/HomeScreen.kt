@@ -235,7 +235,6 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
                 DrawerItem({ ModuleIcon(Tab.GUIDE, false, 22.dp) }, Tab.GUIDE.title, vm.tab == Tab.GUIDE) { go { vm.tab = Tab.GUIDE } }
             }
             DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_info), null, Modifier.size(22.dp)) }, "О приложении", false) { go { vm.push(Screen.About) } }
-            DrawerItem({ Icon(painterResource(R.drawable.ic_apps), null, Modifier.size(22.dp)) }, "Модули", false) { go { vm.push(Screen.Modules) } }
             DrawerDivider()
             DrawerItem(
                 { Icon(painterResource(R.drawable.ic_download), null, Modifier.size(22.dp)) },

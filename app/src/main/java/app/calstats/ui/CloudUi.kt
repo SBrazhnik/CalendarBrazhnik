@@ -99,13 +99,12 @@ fun CloudAccount(vm: MainViewModel) {
         }
         AccountExtras(vm)
         TextButton(onClick = { vm.cloudLogout() }) { Text("Выйти из аккаунта") }
-        InstallStatsCard(ver)
     }
 }
 
 /** Для администратора: сколько установок и скачиваний, уведомления о новых. */
 @Composable
-private fun InstallStatsCard(ver: Int) {
+fun InstallStatsCard(ver: Int) {
     val ctx = LocalContext.current
     var stats by remember(ver) { mutableStateOf(app.calstats.Installs.cached(ctx)) }
     var admin by remember(ver) { mutableStateOf(app.calstats.Installs.isAdmin(ctx)) }
@@ -119,8 +118,7 @@ private fun InstallStatsCard(ver: Int) {
     }
     if (!admin) return
     val s = stats
-    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    Text("Установки приложения", style = MaterialTheme.typography.titleSmall)
+    Text("Установки приложения", style = MaterialTheme.typography.titleMedium)
     if (s == null) {
         Text(if (busy) "Загрузка…" else "Нет данных", style = MaterialTheme.typography.bodySmall)
     } else {
