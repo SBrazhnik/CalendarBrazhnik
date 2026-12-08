@@ -285,6 +285,45 @@ switch ($route) {
         out(['ok' => true]);
     }
 
+    // ---------- Кинопоиск через сервер: ключ хранится здесь (не в приложении), ответы кешируются ----------
+    case 'kp': {
+        $u = auth();
+        $key = meta_get('kp_key');
+        if ($key === '') fail(503, 'Ключ Кинопоиска на сервере не задан');
+        $path = (string) ($_GET['path'] ?? '');
+        $ok = preg_match('~^/api/v2\.1/films/search-by-keyword\?keyword=[^&]{1,200}(&page=\d{1,2})?$~u', $path)
+            || preg_match('~^/api/v2\.2/films/\d{1,9}(/seasons)?$~', $path)
+            || preg_match('~^/api/v2\.2/films/collections\?type=[A-Z_]{3,40}(&page=\d{1,2})?$~', $path);
+        if (!$ok) fail(400, 'Недопустимый запрос');
+        $pdo = db();
+        $ttl = strpos($path, 'search') !== false || strpos($path, 'collections') !== false ? 86400000 : (strpos($path, 'seasons') !== false ? 3 * 86400000 : 7 * 86400000);
+        $st = $pdo->prepare('SELECT body, at FROM zr_kpcache WHERE url = ?');
+        $st->execute([$path]);
+        $c = $st->fetch();
+        if ($c && now() - (int) $c['at'] < $ttl) { header('Content-Type: application/json; charset=utf-8'); echo $c['body']; exit; }
+        limit('kp:' . $u['id'], 300, 1440);
+        $url = 'https://kinopoiskapiunofficial.tech' . $path;
+        $code = 0; $resp = false;
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => ['X-API-KEY: ' . $key, 'Accept: application/json']]);
+            $resp = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        } else {
+            $resp = @file_get_contents($url, false, stream_context_create(['http' => ['header' => "X-API-KEY: $key\r\nAccept: application/json\r\n", 'timeout' => 20, 'ignore_errors' => true]]));
+            $code = isset($http_response_header[0]) && preg_match('~ (\d{3})~', $http_response_header[0], $mm) ? (int) $mm[1] : 0;
+        }
+        if ($resp === false || $code === 0) { if ($c) { header('Content-Type: application/json; charset=utf-8'); echo $c['body']; exit; } fail(502, 'Кинопоиск не отвечает'); }
+        if ($code === 401 || $code === 403) fail(502, 'Ключ Кинопоиска на сервере не подошёл');
+        if ($code === 402 || $code === 429) { if ($c) { header('Content-Type: application/json; charset=utf-8'); echo $c['body']; exit; } fail(429, 'Лимит запросов к Кинопоиску на сегодня исчерпан'); }
+        if ($code === 404) fail(404, 'Не найдено');
+        if ($code < 200 || $code >= 300) fail(502, 'Кинопоиск ответил ' . $code);
+        $pdo->prepare('DELETE FROM zr_kpcache WHERE url = ?')->execute([$path]);
+        $pdo->prepare('INSERT INTO zr_kpcache (url, body, at) VALUES (?, ?, ?)')->execute([$path, $resp, now()]);
+        header('Content-Type: application/json; charset=utf-8');
+        echo $resp;
+        exit;
+    }
+
     // ---------- лимиты (администратор) ----------
     case 'quota': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
@@ -361,7 +400,7 @@ switch ($route) {
     // ---------- благодарность ----------
     case 'info': {
         auth();
-        out(['ok' => true, 'phone' => meta_get('thanks_phone'), 'text' => meta_get('thanks_text', THANKS_TEXT)]);
+        out(['ok' => true, 'phone' => meta_get('thanks_phone'), 'text' => meta_get('thanks_text', THANKS_TEXT), 'kp' => meta_get('kp_key') !== '']);
     }
 
     case 'settings': {
@@ -371,6 +410,7 @@ switch ($route) {
         $b = body();
         if (isset($b['thanks_phone'])) meta_set('thanks_phone', clean_text($b['thanks_phone'], 40));
         if (isset($b['thanks_text'])) meta_set('thanks_text', clean_text($b['thanks_text'], 250));
+        if (isset($b['kp_key'])) meta_set('kp_key', preg_replace('~[^a-zA-Z0-9-]~', '', (string) $b['kp_key']));
         out(['ok' => true]);
     }
 

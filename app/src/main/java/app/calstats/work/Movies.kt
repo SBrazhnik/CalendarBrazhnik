@@ -78,6 +78,23 @@ object Movies {
     fun watched(m: Movie, today: LocalDate): Movie = m.copy(status = MovieStatus.WATCHED, watchedDates = m.watchedDates + today.toString(),
         seasons = m.seasons.map { it.copy(watched = it.episodes) }, updated = System.currentTimeMillis())
 
+    /** Сменить статус. «Хочу посмотреть» обнуляет просмотренные серии (начать заново), «Просмотрено» — отмечает просмотр. */
+    fun setStatus(m: Movie, s: MovieStatus, today: LocalDate): Movie = when {
+        s == m.status -> m
+        s == MovieStatus.WATCHED -> watched(m, today)
+        s == MovieStatus.WANT -> m.copy(status = s, seasons = m.seasons.map { it.copy(watched = 0) }, updated = System.currentTimeMillis())
+        s == MovieStatus.WATCHING && m.status == MovieStatus.WATCHED && m.seasons.isNotEmpty() && m.seasons.all { it.watched >= it.episodes } ->
+            m.copy(status = s, seasons = m.seasons.map { it.copy(watched = 0) }, updated = System.currentTimeMillis())
+        else -> m.copy(status = s, updated = System.currentTimeMillis())
+    }
+
+    /** Отменить последнюю серию. */
+    fun prevEpisode(m: Movie): Movie {
+        val s = m.seasons.sortedByDescending { it.number }.firstOrNull { it.watched > 0 } ?: return m
+        return m.copy(seasons = m.seasons.map { if (it.number == s.number) it.copy(watched = it.watched - 1) else it },
+            status = if (m.status == MovieStatus.WATCHED) MovieStatus.WATCHING else m.status, updated = System.currentTimeMillis())
+    }
+
     /** Часы просмотра за год: фильмы по длительности, сериалы — по сериям (≈ 45 мин). */
     fun hoursIn(list: List<Movie>, year: Int): Int {
         val min = list.sumOf { m ->

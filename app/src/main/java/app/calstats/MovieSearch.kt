@@ -49,15 +49,55 @@ object MovieSearch {
                 headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
                 val code = c.responseCode
                 if (code in 300..399 && hops++ < 4) { u = URL(u, c.getHeaderField("Location")); continue }
-                if (code == 401 || code == 403) throw IllegalStateException("Ключ Кинопоиска не подошёл — проверьте его в настройках модуля")
-                if (code == 402 || code == 429) throw IllegalStateException("Лимит запросов к Кинопоиску на сегодня исчерпан")
-                if (code !in 200..299) throw IllegalStateException("Сервис фильмов ответил $code")
+                if (code !in 200..299) {
+                    val msg = runCatching { (json.parseToJsonElement(c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()).jsonObject["error"] as JsonPrimitive).content }.getOrNull()
+                    if (code == 503 && url.contains("r=kp")) throw NoServerKey()
+                    throw IllegalStateException(msg ?: when (code) {
+                        401, 403 -> "Ключ Кинопоиска не подошёл — проверьте его в настройках модуля"
+                        402, 429 -> "Лимит запросов к Кинопоиску на сегодня исчерпан — попробуйте завтра"
+                        else -> "Сервис фильмов ответил $code"
+                    })
+                }
                 return json.parseToJsonElement(c.inputStream.bufferedReader().use { it.readText() })
             } finally { c.disconnect() }
         }
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private class NoServerKey : Exception()
+    @Volatile private var serverNoKeyUntil = 0L
+
+    /** Запрос к Кинопоиску: своим ключом напрямую или через zritm.ru (ключ на сервере, ответы кешируются). null — ключа нет нигде. */
+    private fun kp(ctx: Context, path: String): JsonElement? {
+        val k = key(ctx)
+        if (k.isNotBlank()) return get("https://kinopoiskapiunofficial.tech$path", mapOf("X-API-KEY" to k))
+        val t = Cloud.token(ctx) ?: return null
+        if (System.currentTimeMillis() < serverNoKeyUntil) return null
+        return try {
+            get(Cloud.SITE + "/api/index.php?r=kp&path=" + enc(path), mapOf("Authorization" to "Bearer $t", "X-Auth-Token" to t))
+        } catch (e: NoServerKey) { serverNoKeyUntil = System.currentTimeMillis() + 3600_000L; null }
+    }
+
+    /** Есть ли доступ к Кинопоиску (свой ключ или общий на сервере). */
+    fun hasKp(ctx: Context) = key(ctx).isNotBlank() || (Cloud.loggedIn(ctx) && System.currentTimeMillis() >= serverNoKeyUntil)
+
+    /** Отправить ключ на сервер — для всех пользователей (только администратор). */
+    fun shareKey(ctx: Context, k: String) {
+        Cloud.request(ctx, "settings", kotlinx.serialization.json.buildJsonObject { put("kp_key", JsonPrimitive(k)) }.toString())
+        serverNoKeyUntil = 0L
+    }
+
+    // ---------- подборки Кинопоиска ----------
+    val COLLECTIONS = listOf("TOP_POPULAR_ALL" to "Популярное", "TOP_POPULAR_MOVIES" to "Популярные фильмы", "TOP_250_MOVIES" to "Топ-250 фильмов", "TOP_250_TV_SHOWS" to "Топ-250 сериалов")
+    fun collection(ctx: Context, type: String, page: Int = 1): List<Hit>? {
+        val o = kp(ctx, "/api/v2.2/films/collections?type=$type&page=$page")?.jsonObject ?: return null
+        return o.arr("items").map { f ->
+            Hit(f.s("nameRu").ifBlank { f.s("nameOriginal") }.ifBlank { f.s("nameEn") }, f.s("nameOriginal").ifBlank { f.s("nameEn") }, f.i("year"), kpKind(f.s("type")),
+                f.s("posterUrlPreview").ifBlank { f.s("posterUrl") }, kpId = (f["kinopoiskId"] as? JsonPrimitive)?.longOrNull, imdbId = f.s("imdbId").ifBlank { null },
+                kpRating = f.d("ratingKinopoisk"), extra = f.arr("genres").joinToString { it.s("genre") })
+        }
+    }
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it != "null" }.orEmpty()
     private fun JsonObject.i(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
     private fun JsonObject.d(k: String) = (this[k] as? JsonPrimitive)?.let { it.doubleOrNull ?: it.contentOrNull?.replace(',', '.')?.toDoubleOrNull() }
@@ -69,9 +109,9 @@ object MovieSearch {
 
     // ---------- поиск ----------
     fun search(ctx: Context, q: String): List<Hit> {
-        val k = key(ctx)
-        if (k.isNotBlank()) {
-            val o = get("https://kinopoiskapiunofficial.tech/api/v2.1/films/search-by-keyword?keyword=${enc(q)}&page=1", mapOf("X-API-KEY" to k)).jsonObject
+        val r = kp(ctx, "/api/v2.1/films/search-by-keyword?keyword=${enc(q.trim())}&page=1")
+        if (r != null) {
+            val o = r.jsonObject
             return o.arr("films").map { f ->
                 Hit(f.s("nameRu").ifBlank { f.s("nameEn") }, f.s("nameEn"), f.s("year").take(4).toIntOrNull(), kpKind(f.s("type")),
                     f.s("posterUrlPreview").ifBlank { f.s("posterUrl") }, kpId = (f["filmId"] as? JsonPrimitive)?.longOrNull,
@@ -93,10 +133,9 @@ object MovieSearch {
     // ---------- подробности: описание, оценки, сезоны ----------
     fun details(ctx: Context, base: Movie): Movie {
         var m = base
-        val k = key(ctx)
-        if (k.isNotBlank() && m.kpId != null) {
-            val h = mapOf("X-API-KEY" to k)
-            val f = get("https://kinopoiskapiunofficial.tech/api/v2.2/films/${m.kpId}", h).jsonObject
+        val fk = if (m.kpId != null) kp(ctx, "/api/v2.2/films/${m.kpId}") else null
+        if (fk != null) {
+            val f = fk.jsonObject
             m = m.copy(
                 title = f.s("nameRu").ifBlank { m.title }, original = f.s("nameOriginal").ifBlank { f.s("nameEn") }.ifBlank { m.original },
                 year = f.i("year") ?: m.year, kind = if (f.s("type").isNotBlank()) kpKind(f.s("type")) else m.kind,
@@ -109,7 +148,7 @@ object MovieSearch {
                 ratingsAt = System.currentTimeMillis(),
             )
             if (f.s("serial") == "true" || m.kind == MovieKind.SERIES || m.kind == MovieKind.SHOW) runCatching {
-                val s = get("https://kinopoiskapiunofficial.tech/api/v2.2/films/${m.kpId}/seasons", h).jsonObject
+                val s = kp(ctx, "/api/v2.2/films/${m.kpId}/seasons")!!.jsonObject
                 val seasons = s.arr("items").map { it.i("number") to it.arr("episodes") }.filter { (n, _) -> n != null && n > 0 }.map { (n, eps) ->
                     Season(n!!, eps.size, m.seasons.firstOrNull { it.number == n }?.watched ?: 0, eps.firstOrNull()?.s("releaseDate")?.ifBlank { null })
                 }

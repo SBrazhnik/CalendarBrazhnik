@@ -70,6 +70,7 @@ function migrate(PDO $pdo): void {
         updated BIGINT NOT NULL, body $blob NOT NULL, PRIMARY KEY (user_id, name))$eng");
     try { $pdo->query('SELECT quota_mb FROM zr_users LIMIT 1'); }
     catch (Throwable $e) { $pdo->exec('ALTER TABLE zr_users ADD COLUMN quota_mb INT NULL'); }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_kpcache (url VARCHAR(255) PRIMARY KEY, body " . ($my ? 'MEDIUMTEXT' : 'TEXT') . " NOT NULL, at BIGINT NOT NULL)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_meta (k VARCHAR(64) PRIMARY KEY, v VARCHAR(255) NOT NULL)$eng");
     // Роли доступа: admin — всё и управление доступами, analyst — статистика установок, user — только свои данные
     try { $pdo->query('SELECT role FROM zr_users LIMIT 1'); }

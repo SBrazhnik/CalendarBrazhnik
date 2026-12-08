@@ -425,8 +425,12 @@ const R = {
         <div class="muted">Показывается пользователям в приложении. Номер виден всем пользователям.</div>
         <input id="tp" placeholder="Номер телефона для перевода, например +7 900 000-00-00" value="${esc(i.phone)}" maxlength="40">
         <textarea id="tx" maxlength="250">${esc(i.text)}</textarea><button class="btn" id="tsv" style="align-self:flex-start">Сохранить</button><div class="err" id="tse"></div></div>
+      <div class="card" style="max-width:720px;display:flex;flex-direction:column;gap:8px;margin-bottom:18px"><b>Ключ Кинопоиска для модуля «Кино»</b>
+        <div class="muted">${i.kp ? 'Ключ задан — у всех пользователей работают поиск, оценки КП и IMDb, сезоны.' : 'Ключ не задан.'} Ключ хранится только на сервере и в приложение не попадает; ответы Кинопоиска кешируются, чтобы хватало бесплатного лимита.</div>
+        <input id="kpk" placeholder="${i.kp ? 'Новый ключ (чтобы заменить)' : 'API-ключ с kinopoiskapiunofficial.tech'}"><button class="btn ghost" id="kps" style="align-self:flex-start">Сохранить ключ</button><div class="err" id="kpe"></div></div>
       <div class="cards"><div class="card"><div class="muted">Благодарностей</div><div class="big">${j.items.length}</div></div><div class="card"><div class="muted">Сумма (со слов отправивших)</div><div class="big">${rub(sum)}</div></div></div>
       <h3 style="margin-top:22px">Кто отправлял</h3><div class="list">${j.items.map(t => row(esc(t.user.name || 'Без имени') + ' <span class="muted" style="font-weight:400">' + esc(t.user.email) + '</span>', when(t.at) + (t.note ? ' · ' + esc(t.note) : ''), t.amount ? `<span class="amt plus">${rub(t.amount)}</span>` : '')).join('') || empty('Пока никто не отмечал')}</div>`;
+    $('#kps').onclick = async () => { try { await call('settings', {kp_key: $('#kpk').value.trim()}); R.thanks(el); } catch (e) { $('#kpe').textContent = e.message; } };
     $('#tsv').onclick = async () => { try { await call('settings', {thanks_phone: $('#tp').value, thanks_text: $('#tx').value}); $('#tse').style.color = 'inherit'; $('#tse').textContent = 'Сохранено'; } catch (e) { $('#tse').textContent = e.message; } };
   },
   // Только администратор: кто зарегистрирован и у кого какой доступ
