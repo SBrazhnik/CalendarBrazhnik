@@ -90,6 +90,11 @@ function migrate(PDO $pdo): void {
         $pdo->exec("ALTER TABLE zr_users ADD COLUMN storage VARCHAR(8) NOT NULL DEFAULT 'local'");
         $pdo->exec("UPDATE zr_users SET storage = 'cloud' WHERE id IN (SELECT user_id FROM zr_data)");
     }
+    // Почта подтверждена (код из письма); коды для входа, регистрации и сброса пароля
+    try { $pdo->query('SELECT email_ok FROM zr_users LIMIT 1'); }
+    catch (Throwable $e) { $pdo->exec("ALTER TABLE zr_users ADD COLUMN email_ok $int NOT NULL DEFAULT 0"); }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_mail_codes (ticket CHAR(32) PRIMARY KEY, user_id INT NOT NULL, purpose VARCHAR(10) NOT NULL,
+        code_hash CHAR(64) NOT NULL, until BIGINT NOT NULL, tries INT NOT NULL DEFAULT 0, sent BIGINT NOT NULL DEFAULT 0, device VARCHAR(190) NOT NULL DEFAULT '')$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_thanks (
         id $id, user_id INT NOT NULL, amount INT NULL, note VARCHAR(500) NOT NULL DEFAULT '', created BIGINT NOT NULL)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_news (
@@ -355,3 +360,40 @@ function tg_pull(): void {
         }
     } finally { $pdo->query("SELECT RELEASE_LOCK('zr_tgpull')"); }
 }
+
+// ---------- письма и коды подтверждения ----------
+const CODE_TTL = 15 * 60000;
+
+function send_mail(string $to, string $subject, string $text): bool {
+    $from = 'noreply@zritm.ru';
+    $headers = "From: =?UTF-8?B?" . base64_encode('Зелёный ритм') . "?= <$from>\r\nReply-To: $from\r\nMIME-Version: 1.0\r\n"
+        . "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\nX-Mailer: zritm";
+    $ok = @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', chunk_split(base64_encode($text)), $headers, "-f$from");
+    if (!$ok) error_log("mail to $to failed");
+    return $ok;
+}
+
+function mask_email(string $e): string {
+    [$a, $d] = array_pad(explode('@', $e, 2), 2, '');
+    return mb_substr($a, 0, 2) . str_repeat('•', max(1, mb_strlen($a) - 2)) . '@' . $d;
+}
+
+/** Создать (или обновить) код и отправить письмо. Возвращает ticket. */
+function mail_code(array $u, string $purpose, string $device = '', ?string $ticket = null): string {
+    $pdo = db();
+    limit('mail:' . $u['id'], 6, 60);
+    $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $ticket = $ticket ?? bin2hex(random_bytes(16));
+    $pdo->prepare('DELETE FROM zr_mail_codes WHERE until < ?')->execute([now()]);
+    $pdo->prepare('DELETE FROM zr_mail_codes WHERE ticket = ?')->execute([$ticket]);
+    $pdo->prepare('INSERT INTO zr_mail_codes (ticket, user_id, purpose, code_hash, until, tries, sent, device) VALUES (?, ?, ?, ?, ?, 0, ?, ?)')
+        ->execute([$ticket, (int) $u['id'], $purpose, hash('sha256', $ticket . $code), now() + CODE_TTL, now(), mb_substr($device, 0, 190)]);
+    $what = ['reg' => 'подтверждения почты', 'login' => 'входа', 'reset' => 'сброса пароля'][$purpose] ?? 'подтверждения';
+    $text = "Здравствуйте" . ($u['name'] !== '' ? ', ' . $u['name'] : '') . "!\n\nКод для $what в «Зелёном ритме»: $code\n\n"
+        . "Код действует 15 минут. Никому его не сообщайте — сотрудники и бот его никогда не спрашивают.\n"
+        . "Если это были не вы — просто проигнорируйте письмо" . ($purpose === 'login' ? " и смените пароль: кто-то знает ваш текущий." : ".")
+        . "\n\n— Зелёный ритм, zritm.ru";
+    if (!send_mail($u['email'], "Код $code — Зелёный ритм", $text)) fail(502, 'Не удалось отправить письмо. Попробуйте позже');
+    return $ticket;
+}
+

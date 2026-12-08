@@ -96,7 +96,33 @@ object Cloud {
     /** Вход или регистрация. Возвращает версию данных на сервере (0 — данных нет). */
     fun login(ctx: Context, email: String, password: String, name: String?, register: Boolean, storage: String = "local"): Int {
         val o = request(ctx, if (register) "register" else "login",
-            body("email" to email.trim(), "password" to password, "name" to (name ?: ""), "device" to device, "storage" to storage))
+            body("email" to email.trim(), "password" to password, "name" to (name ?: ""), "device" to device, "storage" to storage, "twofa" to "1"))
+        if (o.str("token") == null) o.str("ticket")?.let { throw NeedCode(it, o.str("email") ?: email, if (register) "reg" else "login") }
+        return finishLogin(ctx, o, email, name)
+    }
+
+    /** Нужен код из письма (вход, подтверждение регистрации или сброс пароля). */
+    class NeedCode(val ticket: String, val email: String, val mode: String) : Exception("Введите код из письма")
+
+    /** Второй шаг: код из письма → вход. Для сброса пароля передаётся новый пароль. */
+    fun verify(ctx: Context, ticket: String, code: String, newPassword: String? = null): Int {
+        val o = request(ctx, "verify", buildJsonObject {
+            put("ticket", ticket); put("code", code.filter(Char::isDigit)); put("device", device)
+            if (newPassword != null) put("password", newPassword)
+        }.toString())
+        return finishLogin(ctx, o, o["user"]?.jsonObject?.str("email").orEmpty(), null)
+    }
+
+    fun resend(ctx: Context, ticket: String) { request(ctx, "resend", body("ticket" to ticket)) }
+
+    /** Забыли пароль: письмо с кодом. */
+    fun reset(ctx: Context, email: String): NeedCode {
+        val o = request(ctx, "reset", body("email" to email.trim(), "device" to device))
+        return NeedCode(o.str("ticket") ?: throw ApiError(500, "Сервер не выдал код"), o.str("email") ?: email, "reset")
+    }
+
+    private fun finishLogin(ctx: Context, o: JsonObject, email: String, name: String?): Int {
+        if (o.str("token") == null) throw ApiError(500, "Сервер не выдал вход")
         val u = o["user"]?.jsonObject
         CloudFiles.reset(ctx); baseFile(ctx).delete()
         sp(ctx).edit().putString("token", o.str("token")).putString("email", u?.str("email") ?: email)

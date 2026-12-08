@@ -227,16 +227,46 @@ function authView(mode = 'login', msg = '') {
       ${location.protocol === 'http:' && location.hostname !== '127.0.0.1' ? '<div class="err">⚠ Соединение пока без шифрования (сертификат SSL ещё выпускается). Лучше не входить с общественного Wi-Fi.</div>' : ''}
       <div class="err" id="err">${esc(msg)}</div>
       <button class="btn" type="submit">${mode === 'login' ? 'Войти' : 'Создать аккаунт'}</button>
-      <div class="muted">${mode === 'login' ? 'Нет аккаунта? <a href="#" id="sw">Зарегистрироваться</a>' : 'Уже есть аккаунт? <a href="#" id="sw">Войти</a>'}</div>
+      <div class="muted">${mode === 'login' ? 'Нет аккаунта? <a href="#" id="sw">Зарегистрироваться</a> · <a href="#" id="fp">Забыли пароль?</a>' : 'Уже есть аккаунт? <a href="#" id="sw">Войти</a>'}</div>
       <div class="muted">Данные появятся здесь после синхронизации в приложении: Настройки → «Аккаунт и синхронизация».</div>
     </form></div>`;
   $('#sw').onclick = e => { e.preventDefault(); authView(mode === 'login' ? 'reg' : 'login'); };
+  if ($('#fp')) $('#fp').onclick = async e => {
+    e.preventDefault();
+    const email = $('#f').email.value.trim();
+    if (!email) { $('#err').textContent = 'Введите email — пришлём код для сброса пароля'; return; }
+    try { const j = await call('reset', {email, device: 'Браузер'}); codeView(j, 'reset'); } catch (err) { $('#err').textContent = err.message; }
+  };
   $('#f').onsubmit = async e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
-    f.device = 'Браузер';
-    try { const j = await call(mode === 'login' ? 'login' : 'register', f); saveToken(j.token); load(); }
+    f.device = 'Браузер'; f.twofa = 1;
+    try { const j = await call(mode === 'login' ? 'login' : 'register', f); if (j.need_code) codeView(j, mode); else { saveToken(j.token); load(); } }
     catch (err) { $('#err').textContent = err.message; }
+  };
+}
+
+// Второй шаг входа: код из письма (а при сбросе — ещё и новый пароль)
+function codeView(j, mode) {
+  $('#root').innerHTML = `<div class="auth">
+    <div style="text-align:center;margin-bottom:18px"><img src="../img/mark.svg" width="64" alt=""><h2>Зелёный ритм</h2></div>
+    <form class="card" id="cf">
+      <h3>${mode === 'reset' ? 'Сброс пароля' : mode === 'reg' ? 'Подтвердите почту' : 'Подтвердите вход'}</h3>
+      <div class="muted">Мы отправили 6-значный код на ${esc(j.email || 'вашу почту')}. Если письма нет — проверьте «Спам».</div>
+      <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="Код из письма" required style="font-size:22px;letter-spacing:4px;text-align:center">
+      ${mode === 'reset' ? '<input name="password" type="password" placeholder="Новый пароль (не короче 8 символов)" required autocomplete="new-password">' : ''}
+      <div class="err" id="cerr"></div>
+      <button class="btn" type="submit">${mode === 'reset' ? 'Сменить пароль и войти' : 'Подтвердить'}</button>
+      <div class="muted"><a href="#" id="rs">Отправить код ещё раз</a> · <a href="#" id="bk">Назад</a></div>
+    </form></div>`;
+  $('#cf').code.focus();
+  $('#bk').onclick = e => { e.preventDefault(); authView('login'); };
+  $('#rs').onclick = async e => { e.preventDefault(); try { await call('resend', {ticket: j.ticket}); $('#cerr').style.color = 'inherit'; $('#cerr').textContent = 'Новый код отправлен'; } catch (err) { $('#cerr').style.color = ''; $('#cerr').textContent = err.message; } };
+  $('#cf').onsubmit = async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    try { const r = await call('verify', Object.assign({ticket: j.ticket, device: 'Браузер'}, f)); saveToken(r.token); load(); }
+    catch (err) { $('#cerr').style.color = ''; $('#cerr').textContent = err.message; }
   };
 }
 

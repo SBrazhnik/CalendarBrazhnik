@@ -93,6 +93,41 @@ fun StorageChoice(mode: String, enabled: Boolean = true, onChange: (String) -> U
     }
 }
 
+/** Второй шаг входа: 6-значный код из письма (при сбросе пароля — ещё и новый пароль). */
+@Composable
+fun EmailCodeDialog(vm: MainViewModel) {
+    val ec = vm.emailCode ?: return
+    val need = ec.need
+    var code by remember(need) { mutableStateOf("") }
+    var pass by remember(need) { mutableStateOf("") }
+    var err by remember(need) { mutableStateOf<String?>(null) }
+    var info by remember(need) { mutableStateOf<String?>(null) }
+    val reset = need.mode == "reset"
+    val ok = code.length == 6 && (!reset || pass.length >= 8)
+    val submit = { if (ok && !vm.cloudBusy) { err = null; vm.cloudVerify(code, pass.takeIf { reset }) { e -> err = e } } }
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(when (need.mode) { "reset" -> "Сброс пароля"; "reg" -> "Подтвердите почту"; else -> "Подтвердите вход" }) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Мы отправили 6-значный код на ${need.email}. Если письма нет — загляните в «Спам».", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(code, { v -> code = v.filter(Char::isDigit).take(6); if (code.length == 6 && !reset) submit() }, Modifier.fillMaxWidth(),
+                    label = { Text("Код из письма") }, singleLine = true,
+                    textStyle = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 6.sp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                if (reset) OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Новый пароль (от 8 символов)") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (vm.cloudBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                info?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                TextButton(onClick = { info = null; vm.cloudResend { e -> err = e; if (e == null) info = "Новый код отправлен" } }) { Text("Отправить код ещё раз") }
+            }
+        },
+        confirmButton = { TextButton(enabled = ok && !vm.cloudBusy, onClick = submit) { Text(if (reset) "Сменить пароль" else "Подтвердить") } },
+        dismissButton = { TextButton(onClick = { vm.emailCode = null }) { Text("Отмена") } },
+    )
+}
+
 /** Обязательная регистрация при первом запуске. */
 @Composable
 fun RegisterGate(vm: MainViewModel) {
@@ -103,6 +138,7 @@ fun RegisterGate(vm: MainViewModel) {
     var storage by remember { mutableStateOf("local") }
     var err by remember { mutableStateOf<String?>(null) }
     var offline by remember { mutableStateOf(false) }
+    EmailCodeDialog(vm)
     Scaffold { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
@@ -140,6 +176,10 @@ fun RegisterGate(vm: MainViewModel) {
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (register) "Зарегистрироваться" else "Войти") }
+            if (!register) TextButton(enabled = !vm.cloudBusy, onClick = {
+                if (!email.contains('@')) err = "Введите email — пришлём код для сброса пароля"
+                else { err = null; vm.cloudReset(email) { e -> err = e } }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Забыли пароль?") }
             TextButton(onClick = { register = !register; err = null }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (register) "У меня уже есть аккаунт — войти" else "Нет аккаунта — зарегистрироваться")
             }

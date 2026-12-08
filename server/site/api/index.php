@@ -75,6 +75,7 @@ switch ($route) {
         } else $res['bot'] = 'токен не задан';
         $tg = tg_api('0:test', 'getMe');
         $res['telegram_api'] = ($tg['error_code'] ?? 0) ? 'ok (Telegram ответил: ' . ($tg['description'] ?? '') . ')' : ($tg['description'] ?? 'нет ответа');
+        $res['mail'] = function_exists('mail') ? 'mail() есть, sendmail=' . ini_get('sendmail_path') : 'mail() недоступна';
         out(['ok' => true, 'php' => PHP_VERSION, 'curl' => function_exists('curl_init'), 'net' => $res]);
     }
 
@@ -102,14 +103,19 @@ switch ($route) {
         $name = mb_substr(trim((string) ($b['name'] ?? '')), 0, 100);
         if (!valid_email($email)) fail(400, 'Проверьте email');
         if (mb_strlen($pass) < 8) fail(400, 'Пароль — не короче 8 символов');
-        $st = db()->prepare('SELECT id FROM zr_users WHERE email = ?');
+        $st = db()->prepare('SELECT id, email_ok, created, (SELECT COUNT(*) FROM zr_tokens t WHERE t.user_id = zr_users.id) AS tk FROM zr_users WHERE email = ?');
         $st->execute([$email]);
-        if ($st->fetch()) fail(409, 'Такой email уже зарегистрирован — войдите');
+        $old = $st->fetch();
+        // Незавершённая регистрация (код так и не ввели, моложе суток) — можно начать заново
+        if ($old && !(int) $old['email_ok'] && !(int) $old['tk'] && (int) $old['created'] > now() - 86400000) { db()->prepare('DELETE FROM zr_users WHERE id = ?')->execute([(int) $old['id']]); $old = false; }
+        if ($old) fail(409, 'Такой email уже зарегистрирован — войдите (код придёт на почту)');
         $storage = ($b['storage'] ?? '') === 'cloud' ? 'cloud' : 'local';
+        if (empty($b['twofa'])) fail(426, 'Обновите приложение: регистрация теперь подтверждается кодом из письма');
         db()->prepare('INSERT INTO zr_users (email, name, pass, created, storage) VALUES (?, ?, ?, ?, ?)')
             ->execute([$email, $name, password_hash($pass, PASSWORD_DEFAULT), now(), $storage]);
         $id = (int) db()->lastInsertId();
-        out(['ok' => true, 'token' => new_token($id, (string) ($b['device'] ?? '')), 'user' => ['id' => $id, 'email' => $email, 'name' => $name]]);
+        $ticket = mail_code(['id' => $id, 'email' => $email, 'name' => $name], 'reg', (string) ($b['device'] ?? ''));
+        out(['ok' => true, 'need_code' => true, 'ticket' => $ticket, 'email' => mask_email($email)]);
     }
 
     case 'login': {
@@ -124,7 +130,70 @@ switch ($route) {
         if (!$u || !password_verify((string) ($b['password'] ?? ''), $u['pass'])) fail(401, 'Неверный email или пароль');
         if (password_needs_rehash($u['pass'], PASSWORD_DEFAULT))
             db()->prepare('UPDATE zr_users SET pass = ? WHERE id = ?')->execute([password_hash((string) $b['password'], PASSWORD_DEFAULT), $u['id']]);
-        out(['ok' => true, 'token' => new_token((int) $u['id'], (string) ($b['device'] ?? '')), 'user' => user_out($u), 'data' => meta((int) $u['id'])]);
+        // Второй шаг: код из письма. Старые версии приложения его не умеют — просим обновиться
+        if (empty($b['twofa'])) fail(426, 'Обновите приложение: вход теперь подтверждается кодом из письма');
+        $ticket = mail_code($u, 'login', (string) ($b['device'] ?? ''));
+        out(['ok' => true, 'need_code' => true, 'ticket' => $ticket, 'email' => mask_email($u['email'])]);
+    }
+
+    // Код из письма → токен (вход, подтверждение регистрации, сброс пароля)
+    case 'verify': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        limit('verify:' . client_ip(), 30, 15);
+        $b = body();
+        $pdo = db();
+        $ticket = preg_replace('~[^a-f0-9]~', '', (string) ($b['ticket'] ?? ''));
+        $code = preg_replace('~\D~', '', (string) ($b['code'] ?? ''));
+        $st = $pdo->prepare('SELECT * FROM zr_mail_codes WHERE ticket = ?');
+        $st->execute([$ticket]);
+        $c = $st->fetch();
+        if (!$c || (int) $c['until'] < now()) fail(410, 'Код устарел — запросите новый');
+        if ((int) $c['tries'] >= 5) fail(429, 'Слишком много неверных попыток — запросите новый код');
+        if (!hash_equals((string) $c['code_hash'], hash('sha256', $ticket . $code))) {
+            $pdo->prepare('UPDATE zr_mail_codes SET tries = tries + 1 WHERE ticket = ?')->execute([$ticket]);
+            fail(401, 'Неверный код. Осталось попыток: ' . (4 - (int) $c['tries']));
+        }
+        $uid = (int) $c['user_id'];
+        if ($c['purpose'] === 'reset') {
+            $np = (string) ($b['password'] ?? '');
+            if (mb_strlen($np) < 8) fail(400, 'Новый пароль — не короче 8 символов');
+            $pdo->prepare('UPDATE zr_users SET pass = ? WHERE id = ?')->execute([password_hash($np, PASSWORD_DEFAULT), $uid]);
+            $pdo->prepare('DELETE FROM zr_tokens WHERE user_id = ?')->execute([$uid]); // выход на всех устройствах
+        }
+        $pdo->prepare('DELETE FROM zr_mail_codes WHERE ticket = ?')->execute([$ticket]);
+        $pdo->prepare('UPDATE zr_users SET email_ok = 1 WHERE id = ?')->execute([$uid]);
+        $st = $pdo->prepare('SELECT * FROM zr_users WHERE id = ?');
+        $st->execute([$uid]);
+        $u = $st->fetch();
+        if (!$u) fail(404, 'Аккаунт не найден');
+        out(['ok' => true, 'token' => new_token($uid, (string) ($b['device'] ?? $c['device'])), 'user' => user_out($u), 'data' => meta($uid)]);
+    }
+
+    case 'resend': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $b = body();
+        $ticket = preg_replace('~[^a-f0-9]~', '', (string) ($b['ticket'] ?? ''));
+        $st = db()->prepare('SELECT c.purpose, c.sent, c.device, u.* FROM zr_mail_codes c JOIN zr_users u ON u.id = c.user_id WHERE c.ticket = ?');
+        $st->execute([$ticket]);
+        $r = $st->fetch();
+        if (!$r) fail(410, 'Начните вход заново');
+        if ((int) $r['sent'] > now() - 45000) fail(429, 'Подождите минуту перед повторной отправкой');
+        mail_code($r, $r['purpose'], (string) $r['device'], $ticket);
+        out(['ok' => true]);
+    }
+
+    // Забыли пароль: код на почту, затем verify с новым паролем
+    case 'reset': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        limit('reset:' . client_ip(), 5, 60);
+        $b = body();
+        $email = mb_strtolower(trim((string) ($b['email'] ?? '')));
+        $st = db()->prepare('SELECT * FROM zr_users WHERE email = ?');
+        $st->execute([$email]);
+        $u = $st->fetch();
+        // Не выдаём, есть ли такой email: без аккаунта письмо просто не уходит
+        $ticket = $u ? mail_code($u, 'reset', (string) ($b['device'] ?? '')) : bin2hex(random_bytes(16));
+        out(['ok' => true, 'need_code' => true, 'ticket' => $ticket, 'email' => mask_email($email)]);
     }
 
     case 'logout': {
@@ -285,13 +354,13 @@ switch ($route) {
     case 'users': {
         $u = auth();
         if (!is_admin($u)) fail(403, 'Только для администратора');
-        $rows = db()->query('SELECT u.id, u.email, u.name, u.role, u.storage, u.quota_mb, u.created, d.size, d.updated,
+        $rows = db()->query('SELECT u.id, u.email, u.email_ok, u.name, u.role, u.storage, u.quota_mb, u.created, d.size, d.updated,
             (SELECT COALESCE(SUM(f.size), 0) FROM zr_files f WHERE f.user_id = u.id) AS fsize,
             (SELECT MAX(t.used) FROM zr_tokens t WHERE t.user_id = u.id) AS seen,
             (SELECT COUNT(*) FROM zr_thanks h WHERE h.user_id = u.id) AS thanks
             FROM zr_users u LEFT JOIN zr_data d ON d.user_id = u.id ORDER BY u.id')->fetchAll();
         out(['ok' => true, 'roles' => ROLES, 'me' => (int) $u['id'], 'default_quota_mb' => default_quota_mb(), 'users' => array_map(fn($r) => [
-            'id' => (int) $r['id'], 'email' => $r['email'], 'name' => $r['name'], 'role' => isset(ROLES[$r['role']]) ? $r['role'] : 'user',
+            'id' => (int) $r['id'], 'email' => $r['email'], 'email_ok' => (int) $r['email_ok'] === 1, 'name' => $r['name'], 'role' => isset(ROLES[$r['role']]) ? $r['role'] : 'user',
             'created' => (int) $r['created'], 'seen' => $r['seen'] === null ? null : (int) $r['seen'],
             'size' => (int) ($r['size'] ?? 0), 'synced' => $r['updated'] === null ? null : (int) $r['updated'],
             'storage' => $r['storage'] === 'cloud' ? 'cloud' : 'local', 'thanks' => (int) $r['thanks'],

@@ -44,6 +44,7 @@ fun CloudAccount(vm: MainViewModel) {
         var pass by remember { mutableStateOf("") }
         var name by remember { mutableStateOf("") }
         var err by remember { mutableStateOf<String?>(null) }
+        app.calstats.ui.EmailCodeDialog(vm)
         Text(
             "Зарегистрируйтесь — данные будут храниться и на вашем сервере zritm.ru, и их можно смотреть с компьютера в веб-кабинете. " +
                 "Если телефон потеряется или сменится, всё восстановится после входа.",
@@ -62,6 +63,10 @@ fun CloudAccount(vm: MainViewModel) {
             }) { Text(if (register) "Зарегистрироваться" else "Войти") }
             TextButton(onClick = { register = !register; err = null }) { Text(if (register) "У меня есть аккаунт" else "Регистрация") }
         }
+        if (!register) TextButton(enabled = !vm.cloudBusy, onClick = {
+            if (!email.contains('@')) err = "Введите email — пришлём код для сброса пароля"
+            else { err = null; vm.cloudReset(email) { e -> err = e } }
+        }) { Text("Забыли пароль?") }
     } else {
         val last = remember(ver) { Cloud.lastSync(ctx) }
         val error = remember(ver) { Cloud.lastError(ctx) }

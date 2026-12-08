@@ -890,18 +890,65 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { runCatching { Account.markRead(ctx, listOf(n.id)) }; checkInbox() }
     }
 
+    /** Ожидаемый код из письма: вход, регистрация или сброс пароля. */
+    class EmailCode(val need: Cloud.NeedCode, val done: (String?) -> Unit)
+    var emailCode by mutableStateOf<EmailCode?>(null)
+
+    private fun loginError(e: Throwable) = if (e is Cloud.ApiError) e.message ?: "Ошибка" else "Нет связи с сервером zritm.ru — проверьте интернет"
+
+    private fun afterLogin(ctx: android.content.Context) { cloudSync(); Installs.check(ctx); Installs.helloIfDue(ctx); checkInbox() }
+
     fun cloudLogin(email: String, password: String, name: String?, register: Boolean, storage: String = "local", done: (String?) -> Unit) {
         val ctx = getApplication<android.app.Application>()
         cloudBusy = true
         viewModelScope.launch(Dispatchers.IO) {
-            val err = runCatching { Cloud.login(ctx, email, password, name, register, storage) }.exceptionOrNull()?.let { e ->
-                if (e is Cloud.ApiError) e.message else "Нет связи с сервером zritm.ru — проверьте интернет"
-            }
+            val r = runCatching { Cloud.login(ctx, email, password, name, register, storage) }
             withContext(Dispatchers.Main) {
                 cloudBusy = false; cloudVer++
-                done(err)
-                if (err == null) { cloudSync(); Installs.check(ctx); Installs.helloIfDue(ctx); checkInbox() }
+                val e = r.exceptionOrNull()
+                when {
+                    e is Cloud.NeedCode -> emailCode = EmailCode(e, done)
+                    e != null -> done(loginError(e))
+                    else -> { done(null); afterLogin(ctx) }
+                }
             }
+        }
+    }
+
+    fun cloudReset(email: String, done: (String?) -> Unit) {
+        val ctx = getApplication<android.app.Application>()
+        cloudBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = runCatching { Cloud.reset(ctx, email) }
+            withContext(Dispatchers.Main) {
+                cloudBusy = false
+                r.onSuccess { emailCode = EmailCode(it, done) }.onFailure { done(loginError(it)) }
+            }
+        }
+    }
+
+    /** Ввод кода из письма. result(null) — успех, иначе текст ошибки. */
+    fun cloudVerify(code: String, newPassword: String?, result: (String?) -> Unit) {
+        val ctx = getApplication<android.app.Application>()
+        val ec = emailCode ?: return
+        cloudBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = runCatching { Cloud.verify(ctx, ec.need.ticket, code, newPassword) }
+            withContext(Dispatchers.Main) {
+                cloudBusy = false; cloudVer++
+                val e = r.exceptionOrNull()
+                if (e != null) result(loginError(e))
+                else { emailCode = null; result(null); ec.done(null); afterLogin(ctx) }
+            }
+        }
+    }
+
+    fun cloudResend(result: (String?) -> Unit) {
+        val ctx = getApplication<android.app.Application>()
+        val ec = emailCode ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val e = runCatching { Cloud.resend(ctx, ec.need.ticket) }.exceptionOrNull()
+            withContext(Dispatchers.Main) { result(e?.let { loginError(it) }) }
         }
     }
 
