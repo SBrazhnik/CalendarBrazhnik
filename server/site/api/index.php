@@ -64,6 +64,14 @@ switch ($route) {
             $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
             $res[$k] = $code > 0 ? "ok $code, " . round((microtime(true) - $t0) * 1000) . ' мс' : 'ошибка: ' . $err;
         }
+        $tk = meta_get('tg_token');
+        if ($tk !== '') {
+            $wi = tg_api($tk, 'getWebhookInfo')['result'] ?? [];
+            $res['bot'] = meta_get('tg_bot') . ' · hook=' . ($wi['url'] ?? '?') . ' · pending=' . ($wi['pending_update_count'] ?? '?')
+                . ' · err=' . ($wi['last_error_message'] ?? '') . ' @' . (isset($wi['last_error_date']) ? date('H:i:s', $wi['last_error_date']) : '') . ' · now=' . date('H:i:s')
+                . ' · linked=' . (int) db()->query('SELECT COUNT(*) FROM zr_tg')->fetchColumn() . ' · codes=' . (int) db()->query('SELECT COUNT(*) FROM zr_tg_codes')->fetchColumn()
+                . ' · in=' . (int) db()->query('SELECT COUNT(*) FROM zr_tg_in')->fetchColumn();
+        } else $res['bot'] = 'токен не задан';
         $tg = tg_api('0:test', 'getMe');
         $res['telegram_api'] = ($tg['error_code'] ?? 0) ? 'ok (Telegram ответил: ' . ($tg['description'] ?? '') . ')' : ($tg['description'] ?? 'нет ответа');
         out(['ok' => true, 'php' => PHP_VERSION, 'curl' => function_exists('curl_init'), 'net' => $res]);
