@@ -150,9 +150,17 @@ private fun SwitchRow(title: String, sub: String? = null, on: Boolean, onChange:
 
 /** Профиль: имя и фото, тариф, обновления, скачивание, Telegram-бот. */
 @Composable
-fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
+fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) = SettingsScreen(vm, snackbar, startTab = 0)
+
+/** Содержимое вкладки «Профиль» в объединённом экране «Профиль и настройки». */
+@Composable
+fun ProfileContent(vm: MainViewModel) {
     val ctx = LocalContext.current
     var name by remember { mutableStateOf(vm.work.meName.takeIf { it != "Я" } ?: "") }
+    val curName = androidx.compose.runtime.rememberUpdatedState(name)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { val n = curName.value.trim().ifBlank { "Я" }; if (n != vm.work.meName) vm.updateWork { it.copy(meName = n) } }
+    }
     var editBmp by remember { mutableStateOf<Bitmap?>(null) }
     var avatarMenu by remember { mutableStateOf(false) }
     var emojiSheet by remember { mutableStateOf(false) }
@@ -198,25 +206,8 @@ fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     }
     LaunchedEffect(Unit) { vm.checkUpdate(manual = false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text("Профиль", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        vm.updateWork { it.copy(meName = name.trim().ifBlank { "Я" }) }
-                        vm.pop()
-                    }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { pad ->
-        Column(
-            Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    run {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.clip(CircleShape).clickable { avatarMenu = true }) {
@@ -231,7 +222,7 @@ fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     )
                     Text(
-                        "Тариф: бесплатный (бета). Данные хранятся на этом телефоне; события — в Google Календаре.",
+                        "Приложение бесплатное. " + (if (app.calstats.Cloud.loggedIn(ctx) && app.calstats.Cloud.storage(ctx) == "cloud") "Данные — в облаке zritm.ru и на телефоне." else "Данные хранятся на этом телефоне.") + " События — в Google Календаре.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -248,7 +239,7 @@ fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Button(onClick = { Updater.shareDownloadLink(ctx) }) { Text("Поделиться ссылкой") }
                     OutlinedButton(onClick = { openUrl(ctx, Updater.RELEASES_PAGE) }) { Text("Открыть") }
                 }
@@ -261,8 +252,6 @@ fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     if (!vm.isEnabled(Tab.ACCOUNTS)) vm.setModuleEnabled(Tab.ACCOUNTS, true)
                     vm.pop(); vm.tab = Tab.ACCOUNTS
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ProfileLink("Настройки", "Тема, резервная копия, напоминания") { vm.push(Screen.Settings) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileLink("Модули", "Включить, выключить, порядок в меню") { vm.push(Screen.Modules) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -432,7 +421,7 @@ fun TelegramCard(vm: MainViewModel) {
                 SwitchRow("Напоминания", "Документы, подписки, пробные периоды", st.reminders) { vm.telegram.setFlag("reminders", it); vm.refreshTelegram() }
                 SwitchRow("Новые версии", "Сообщить о выходе обновления", st.updates) { vm.telegram.setFlag("updates", it); vm.refreshTelegram() }
                 SwitchRow("Принимать сообщения", "Кнопки меню, вопросы («сколько потратил?»), записи («кофе 250», «купить хлеб»)", st.inbox) { vm.telegram.setFlag("inbox", it); vm.refreshTelegram() }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(onClick = {
                         scope.launch { vm.telegram.setupMenu(); vm.message = if (vm.telegram.send("👋 Проверка связи. Меню — кнопки внизу и «/» слева.\n\n" + app.calstats.BotBrain.HELP, keyboard = true)) "Отправлено — в боте появилось меню" else "Не удалось отправить" }
                     }) { Text("Проверить и показать меню") }

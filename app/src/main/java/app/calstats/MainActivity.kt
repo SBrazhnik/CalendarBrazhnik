@@ -233,6 +233,7 @@ fun App(vm: MainViewModel) {
         is Screen.Edit -> EditScreen(vm, screen, snackbar)
         Screen.Colors -> ColorsScreen(vm, snackbar)
         Screen.Settings -> SettingsScreen(vm, snackbar)
+        Screen.AdminTools -> SettingsScreen(vm, snackbar, startTab = 5)
         is Screen.IssueDetail -> app.calstats.ui.IssueScreen(vm, screen.id, snackbar)
         Screen.People -> app.calstats.ui.PeopleScreen(vm, snackbar)
         is Screen.ProjectEdit -> app.calstats.ui.ProjectEditScreen(vm, screen.id, snackbar)

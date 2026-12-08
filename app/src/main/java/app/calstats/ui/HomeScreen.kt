@@ -230,13 +230,13 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
             if (vm.isEnabled(Tab.ACCOUNTS)) {
                 DrawerItem({ ModuleIcon(Tab.ACCOUNTS, false, 22.dp) }, Tab.ACCOUNTS.title, vm.tab == Tab.ACCOUNTS) { go { vm.tab = Tab.ACCOUNTS } }
             }
-            DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_user), null, Modifier.size(22.dp)) }, "Профиль", false) { go { vm.push(Screen.Profile) } }
+            DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_user), null, Modifier.size(22.dp)) }, "Профиль и настройки", false) { go { vm.push(Screen.Profile) } }
+            if (app.calstats.Installs.isAdmin(ctx)) DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), null, Modifier.size(22.dp)) }, "Инструменты администратора", false) { go { vm.push(Screen.AdminTools) } }
             if (vm.isEnabled(Tab.GUIDE)) {
                 DrawerItem({ ModuleIcon(Tab.GUIDE, false, 22.dp) }, Tab.GUIDE.title, vm.tab == Tab.GUIDE) { go { vm.tab = Tab.GUIDE } }
             }
             DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_info), null, Modifier.size(22.dp)) }, "О приложении", false) { go { vm.push(Screen.About) } }
             DrawerItem({ Icon(painterResource(R.drawable.ic_apps), null, Modifier.size(22.dp)) }, "Модули", false) { go { vm.push(Screen.Modules) } }
-            DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), null, Modifier.size(22.dp)) }, "Настройки", false) { go { vm.push(Screen.Settings) } }
             DrawerDivider()
             DrawerItem(
                 { Icon(painterResource(R.drawable.ic_download), null, Modifier.size(22.dp)) },

@@ -255,7 +255,9 @@ function check_quota(int $uid, int $new, int $old): void {
 // ---------- Telegram ----------
 function tg_api(string $token, string $method, array $params = []): array {
     if ($token === '') return ['ok' => false, 'description' => 'нет токена'];
-    $url = "https://api.telegram.org/bot$token/$method";
+    // Если хостинг не видит Telegram — запросы идут через ретранслятор (Cloudflare Worker), адрес задаёт администратор
+    $base = rtrim(meta_get('tg_base', 'https://api.telegram.org'), '/');
+    $url = "$base/bot$token/$method";
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($params)]);

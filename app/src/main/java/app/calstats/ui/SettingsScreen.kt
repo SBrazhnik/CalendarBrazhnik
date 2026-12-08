@@ -58,13 +58,14 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.imePadding
 import app.calstats.DrinkReminder
 import app.calstats.Fmt
 import java.time.LocalTime
 import app.calstats.MainViewModel
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
+fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int = 1) {
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
     val ctx = LocalContext.current
     var permTick by remember { mutableStateOf(0) }
@@ -89,11 +90,14 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         if (uri != null) vm.exportCsv(uri)
     }
 
-    var settingsTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var settingsTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(startTab) }
+    val isAdmin = remember { app.calstats.Installs.isAdmin(ctx) }
+    val tabs = if (isAdmin) SETTINGS_TABS + "Инструменты" else SETTINGS_TABS
+    if (settingsTab >= tabs.size) settingsTab = 1
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Настройки", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text("Профиль и настройки", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") }
                 },
@@ -105,12 +109,38 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             Modifier
                 .padding(pad)
                 .fillMaxSize()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           androidx.compose.runtime.CompositionLocalProvider(LocalSettingsTab provides settingsTab) {
-            // Тема — сверху, как на corpdance: карточки-превью.
+            // Разделы — сеткой «пилюль», ниже содержимое выбранного (как на corpdance).
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = 3,
+            ) {
+                tabs.forEachIndexed { i, title ->
+                    val sel = settingsTab == i
+                    Box(
+                        Modifier.weight(1f).height(44.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .clickable { settingsTab = i },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, color = if (sel) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            if (settingsTab == 0) ProfileContent(vm)
+            if (isAdmin && settingsTab == SETTINGS_TABS.size) AdminTools(vm)
+            if (settingsTab == 1) {
+            // Тема — карточки-превью.
             Text("Тема", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 app.calstats.ThemeMode.entries.forEach { t ->
@@ -144,28 +174,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
-            // Разделы — сеткой «пилюль», ниже содержимое выбранного (как на corpdance).
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                maxItemsInEachRow = 2,
-            ) {
-                SETTINGS_TABS.forEachIndexed { i, title ->
-                    val sel = settingsTab == i
-                    Box(
-                        Modifier.weight(1f).height(44.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                            .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                            .clickable { settingsTab = i },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(title, style = MaterialTheme.typography.labelLarge, color = if (sel) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
-                    }
-                }
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
             Section("Защита") { LockSettings(vm) }
 
@@ -437,16 +446,16 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     }
 }
 
-private val SETTINGS_TABS = listOf("Общие", "Уведомления", "Календарь", "Резервные копии")
+private val SETTINGS_TABS = listOf("Профиль", "Общие", "Уведомления", "Календарь", "Копии")
 private val SECTION_TAB = mapOf(
-    "Модули" to 0, "Защита" to 0, "Корзина" to 0, "Синхронизация с Google" to 2, "Какие календари считать" to 2, "Подсчёт" to 2,
-    "Даты из модулей в календаре" to 2, "Уведомления" to 1, "Учёт алкоголя" to 1, "Резервная копия" to 3,
+    "Модули" to 1, "Защита" to 1, "Корзина" to 1, "Синхронизация с Google" to 3, "Какие календари считать" to 3, "Подсчёт" to 3,
+    "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    if ((SECTION_TAB[title] ?: 0) != LocalSettingsTab.current) return
+    if ((SECTION_TAB[title] ?: 1) != LocalSettingsTab.current) return
     Card(Modifier.fillMaxWidth(), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)

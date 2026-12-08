@@ -119,6 +119,8 @@ sealed interface Screen {
     data class Book(val id: String) : Screen
     data class ExpenseEdit(val bookId: String, val expenseId: String?) : Screen
     data object Settings : Screen
+    /** Инструменты администратора — вкладка объединённого экрана «Профиль и настройки». */
+    data object AdminTools : Screen
     data object Search : Screen
     data object Trash : Screen
     data class Reader(val bookId: String) : Screen

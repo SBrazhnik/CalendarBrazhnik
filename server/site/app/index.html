@@ -386,7 +386,10 @@ const R = {
     el.innerHTML = `<div class="card" style="max-width:720px;display:flex;flex-direction:column;gap:8px;margin-bottom:18px">
         <b>${j.bot ? 'Общий бот: <a href="https://t.me/' + esc(j.bot) + '" target="_blank" rel="noopener">@' + esc(j.bot) + '</a>' : 'Общий бот не настроен'}</b>
         <div class="muted">${j.bot ? 'Пользователи подключаются в приложении одной кнопкой (Подключения → Telegram), сообщения идут через сервер. Токен хранится только на сервере.' + (j.pending ? ' · в очереди Telegram: ' + j.pending : '') + (j.hook_error ? '<br><span class="minus">Ошибка доставки: ' + esc(j.hook_error) + '</span>' : '') : 'Проще всего — в приложении: Подключения → Telegram → «Сделать бот общим для всех». Или вставьте токен бота от @BotFather:'}</div>
-        <input id="tgt" placeholder="${j.bot ? 'Новый токен (чтобы сменить бота)' : 'Токен бота от @BotFather'}"><button class="btn ghost" id="tgs" style="align-self:flex-start">Сохранить</button><div class="err" id="tge"></div></div>
+        <input id="tgt" placeholder="${j.bot ? 'Новый токен (чтобы сменить бота)' : 'Токен бота от @BotFather'}"><button class="btn ghost" id="tgs" style="align-self:flex-start">Сохранить</button><div class="err" id="tge"></div>
+        <details${j.relay ? ' open' : ''}><summary class="muted">Ретранслятор (если хостинг не видит Telegram)</summary>
+        <div class="muted" style="margin:6px 0">Хостинг в России не может напрямую связаться с api.telegram.org. Ретранслятор — бесплатный Cloudflare Worker, который пересылает запросы. Адрес вида https://имя.workers.dev</div>
+        <input id="tgr" value="${esc(j.relay || '')}" placeholder="https://zr-tg.имя.workers.dev"><button class="btn ghost" id="tgrs" style="align-self:flex-start;margin-top:6px">Сохранить адрес</button></details></div>
       <div class="cards" style="margin-bottom:16px"><div class="card"><div class="muted">Подключено</div><div class="big">${j.items.length}</div></div>
         <div class="card"><div class="muted">Активны за сутки</div><div class="big">${j.items.filter(i => Date.now() - Math.max(i.last_in, i.last_poll) < 864e5).length}</div></div>
         <div class="card"><div class="muted">Сообщений боту</div><div class="big">${j.items.reduce((a, i) => a + i.msgs_in, 0)}</div><div class="muted">ответов: ${j.items.reduce((a, i) => a + i.msgs_out, 0)}</div></div></div>
@@ -412,6 +415,7 @@ const R = {
         $('#bce').textContent = 'Доставлено ' + r.sent + ' из ' + r.total + (r.errors.length ? ' · ошибки: ' + r.errors.join(', ') : ''); setTimeout(() => R.tg(el), 2500); }
       catch (e) { $('#bce').style.color = ''; $('#bce').textContent = e.message; }
     };
+    $('#tgrs').onclick = async () => { try { await call('tg_setup', {relay: $('#tgr').value.trim(), commands: JSON.stringify(cmds)}); R.tg(el); } catch (e) { $('#tge').textContent = e.message; } };
     $('#tgs').onclick = async () => { try { await call('tg_setup', {token: $('#tgt').value.trim(), commands: JSON.stringify(cmds)}); R.tg(el); } catch (e) { $('#tge').textContent = e.message; } };
   },
   // Сообщения от администратора (у администратора — ещё и отправка)

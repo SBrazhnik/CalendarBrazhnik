@@ -52,7 +52,7 @@ switch ($route) {
     case 'netcheck': {
         limit('net:' . client_ip(), 20, 60);
         $res = [];
-        foreach (['telegram' => 'https://api.telegram.org/', 'kinopoisk' => 'https://kinopoiskapiunofficial.tech/', 'google' => 'https://www.google.com/'] as $k => $url) {
+        foreach (['telegram' => 'https://api.telegram.org/', 'kinopoisk' => 'https://kinopoiskapiunofficial.tech/', 'google' => 'https://www.google.com/', 'cloudflare_workers' => 'https://workers.dev/'] as $k => $url) {
             if (!function_exists('curl_init')) { $res[$k] = 'нет curl'; continue; }
             $ch = curl_init($url);
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_NOBODY => true]);
@@ -348,13 +348,21 @@ switch ($route) {
         $u = auth();
         if (!is_admin($u)) fail(403, 'Только для администратора');
         $b = body();
+        if (array_key_exists('relay', $b)) {
+            $r = trim((string) $b['relay']);
+            if ($r !== '' && !preg_match('~^https://[a-z0-9.-]+(/[A-Za-z0-9._/-]*)?$~i', $r)) fail(400, 'Адрес ретранслятора должен начинаться с https://');
+            meta_set('tg_base', rtrim($r, '/'));
+            if (!array_key_exists('token', $b)) { $tk = meta_get('tg_token'); if ($tk === '') out(['ok' => true, 'bot' => '']); $b['token'] = $tk; }
+        }
         $t = preg_replace('~[^A-Za-z0-9:_-]~', '', (string) ($b['token'] ?? ''));
         if ($t === '') { foreach (['tg_token', 'tg_bot', 'tg_secret'] as $k) meta_set($k, ''); out(['ok' => true, 'bot' => '']); }
         $me = tg_api($t, 'getMe');
         if (empty($me['ok'])) fail(400, ($me['error_code'] ?? 0) == 401 ? 'Telegram не принял токен (неверный токен)' : (string) ($me['description'] ?? 'Telegram не отвечает'));
         $bot = (string) ($me['result']['username'] ?? '');
         $secret = bin2hex(random_bytes(16));
-        $hook = tg_api($t, 'setWebhook', ['url' => 'https://zritm.ru/api/index.php?r=tg_hook', 'secret_token' => $secret,
+        $relay = meta_get('tg_base');
+        $hookUrl = $relay !== '' && $relay !== 'https://api.telegram.org' ? rtrim($relay, '/') . '/hook' : 'https://zritm.ru/api/index.php?r=tg_hook';
+        $hook = tg_api($t, 'setWebhook', ['url' => $hookUrl, 'secret_token' => $secret,
             'allowed_updates' => json_encode(['message']), 'drop_pending_updates' => 'false']);
         if (empty($hook['ok'])) fail(502, 'Не удалось включить приём сообщений: ' . ($hook['description'] ?? ''));
         meta_set('tg_token', $t); meta_set('tg_bot', $bot); meta_set('tg_secret', $secret);
@@ -501,7 +509,7 @@ switch ($route) {
         $rows = db()->query('SELECT t.*, u.email, u.name AS uname FROM zr_tg t LEFT JOIN zr_users u ON u.id = t.user_id ORDER BY t.linked_at DESC')->fetchAll();
         $hist = [];
         foreach (db()->query("SELECT k, v FROM zr_meta WHERE k LIKE 'tg_bc_%' ORDER BY k DESC LIMIT 20") as $h) $hist[] = ['at' => (int) substr($h['k'], 6)] + (json_decode($h['v'], true) ?: []);
-        out(['ok' => true, 'history' => $hist, 'bot' => meta_get('tg_bot'), 'pending' => (int) ($info['pending_update_count'] ?? 0), 'hook_error' => (string) ($info['last_error_message'] ?? ''),
+        out(['ok' => true, 'history' => $hist, 'relay' => meta_get('tg_base'), 'bot' => meta_get('tg_bot'), 'pending' => (int) ($info['pending_update_count'] ?? 0), 'hook_error' => (string) ($info['last_error_message'] ?? ''),
             'items' => array_map(fn($r) => ['user' => ['id' => (int) $r['user_id'], 'email' => $r['email'] ?? '', 'name' => $r['uname'] ?? ''], 'username' => $r['username'], 'tgname' => $r['name'],
                 'linked' => (int) $r['linked_at'], 'last_in' => (int) $r['last_in'], 'last_out' => (int) $r['last_out'], 'last_poll' => (int) $r['last_poll'],
                 'msgs_in' => (int) $r['msgs_in'], 'msgs_out' => (int) $r['msgs_out']], $rows)]);
