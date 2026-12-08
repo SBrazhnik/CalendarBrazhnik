@@ -244,7 +244,7 @@ switch ($route) {
         if (!password_verify((string) ($b['password'] ?? ''), (string) $st->fetchColumn())) fail(401, 'Неверный пароль');
         if (is_admin($u) && (int) db()->query("SELECT COUNT(*) FROM zr_users WHERE role = 'admin'")->fetchColumn() <= 1)
             fail(400, 'Вы единственный администратор — сначала назначьте другого');
-        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_news_read', 'zr_files'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
+        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_news_read', 'zr_files', 'zr_tg', 'zr_tg_in'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
         db()->prepare('DELETE FROM zr_users WHERE id = ?')->execute([$u['id']]);
         out(['ok' => true]);
     }
@@ -324,6 +324,144 @@ switch ($route) {
         exit;
     }
 
+    // ---------- общий Telegram-бот: один бот администратора для всех пользователей ----------
+    case 'tg_setup': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $b = body();
+        $t = preg_replace('~[^A-Za-z0-9:_-]~', '', (string) ($b['token'] ?? ''));
+        if ($t === '') { foreach (['tg_token', 'tg_bot', 'tg_secret'] as $k) meta_set($k, ''); out(['ok' => true, 'bot' => '']); }
+        $me = tg_api($t, 'getMe');
+        if (empty($me['ok'])) fail(400, 'Telegram не принял токен');
+        $bot = (string) ($me['result']['username'] ?? '');
+        $secret = bin2hex(random_bytes(16));
+        $hook = tg_api($t, 'setWebhook', ['url' => 'https://zritm.ru/api/index.php?r=tg_hook', 'secret_token' => $secret,
+            'allowed_updates' => json_encode(['message']), 'drop_pending_updates' => 'false']);
+        if (empty($hook['ok'])) fail(502, 'Не удалось включить приём сообщений: ' . ($hook['description'] ?? ''));
+        meta_set('tg_token', $t); meta_set('tg_bot', $bot); meta_set('tg_secret', $secret);
+        if (!empty($b['commands'])) tg_api($t, 'setMyCommands', ['commands' => is_string($b['commands']) ? $b['commands'] : json_encode($b['commands'], JSON_UNESCAPED_UNICODE)]);
+        if (!empty($b['chat'])) tg_link((int) $u['id'], (int) $b['chat'], '', '');
+        out(['ok' => true, 'bot' => $bot]);
+    }
+
+    case 'tg_hook': {
+        // Сообщения от Telegram. Проверяем секрет, отвечаем быстро.
+        $sec = meta_get('tg_secret');
+        if ($sec === '' || !hash_equals($sec, (string) ($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? ''))) { http_response_code(403); exit; }
+        $up = json_decode(raw_body(), true);
+        $m = $up['message'] ?? null;
+        if (!is_array($m)) out(['ok' => true]);
+        $chat = (int) ($m['chat']['id'] ?? 0);
+        $text = (string) ($m['text'] ?? '');
+        $uname = mb_substr((string) ($m['from']['username'] ?? ''), 0, 64);
+        $fname = mb_substr(trim(($m['from']['first_name'] ?? '') . ' ' . ($m['from']['last_name'] ?? '')), 0, 100);
+        $pdo = db();
+        if (preg_match('~^/start\s+(\w{6,32})~', $text, $mm)) {
+            $st = $pdo->prepare('SELECT user_id FROM zr_tg_codes WHERE code = ? AND until > ?');
+            $st->execute([$mm[1], now()]);
+            $uid = $st->fetchColumn();
+            if ($uid) {
+                tg_link((int) $uid, $chat, $uname, $fname);
+                $pdo->prepare('DELETE FROM zr_tg_codes WHERE code = ?')->execute([$mm[1]]);
+                tg_say($chat, "✅ «Зелёный ритм» подключён. Сюда будут приходить напоминания и сводка, а сообщения боту попадут в приложение.\n\nВернитесь в приложение — оно пришлёт меню.");
+            } else tg_say($chat, 'Ссылка устарела. Откройте приложение «Зелёный ритм» → Подключения → Telegram и нажмите «Подключить» ещё раз.');
+            out(['ok' => true]);
+        }
+        $st = $pdo->prepare('SELECT user_id FROM zr_tg WHERE chat_id = ?');
+        $st->execute([$chat]);
+        $uid = $st->fetchColumn();
+        if (!$uid) { tg_say($chat, 'Этот бот работает с приложением «Зелёный ритм». Подключите его в приложении: Подключения → Telegram → «Подключить».'); out(['ok' => true]); }
+        if ($text !== '') {
+            $pdo->prepare('INSERT INTO zr_tg_in (user_id, text, created, taken) VALUES (?, ?, ?, 0)')->execute([(int) $uid, mb_substr($text, 0, 4000), now()]);
+            $pdo->prepare('UPDATE zr_tg SET msgs_in = msgs_in + 1, last_in = ?, username = ?, name = ? WHERE user_id = ?')->execute([now(), $uname, $fname, (int) $uid]);
+        }
+        out(['ok' => true]);
+    }
+
+    case 'tg_link': {
+        $u = auth();
+        $bot = meta_get('tg_bot');
+        if ($bot === '') fail(503, 'Общий бот ещё не настроен');
+        $code = bin2hex(random_bytes(6));
+        db()->prepare('DELETE FROM zr_tg_codes WHERE until < ?')->execute([now()]);
+        db()->prepare('INSERT INTO zr_tg_codes (code, user_id, until) VALUES (?, ?, ?)')->execute([$code, (int) $u['id'], now() + 1800000]);
+        out(['ok' => true, 'bot' => $bot, 'url' => "https://t.me/$bot?start=$code"]);
+    }
+
+    case 'tg_status': {
+        $u = auth();
+        $st = db()->prepare('SELECT chat_id, username FROM zr_tg WHERE user_id = ?');
+        $st->execute([(int) $u['id']]);
+        $r = $st->fetch();
+        out(['ok' => true, 'bot' => meta_get('tg_bot'), 'linked' => (bool) $r, 'chat' => $r ? (int) $r['chat_id'] : 0, 'username' => $r['username'] ?? '']);
+    }
+
+    case 'tg_poll': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $pdo = db();
+        $wait = max(0, min(20, (int) ($_GET['timeout'] ?? 0)));
+        $pdo->prepare('UPDATE zr_tg SET last_poll = ? WHERE user_id = ?')->execute([now(), $uid]);
+        $end = microtime(true) + $wait;
+        do {
+            $st = $pdo->prepare('SELECT id, text FROM zr_tg_in WHERE user_id = ? AND taken = 0 ORDER BY id LIMIT 20');
+            $st->execute([$uid]);
+            $rows = $st->fetchAll();
+            if ($rows) {
+                $ids = array_column($rows, 'id');
+                $pdo->prepare('UPDATE zr_tg_in SET taken = 1 WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')')->execute();
+                $pdo->prepare('DELETE FROM zr_tg_in WHERE taken = 1 AND created < ?')->execute([now() - 7 * 86400000]);
+                out(['ok' => true, 'items' => array_column($rows, 'text')]);
+            }
+            if ($wait > 0) usleep(1000000);
+        } while (microtime(true) < $end);
+        $st = $pdo->prepare('SELECT 1 FROM zr_tg WHERE user_id = ?');
+        $st->execute([$uid]);
+        out(['ok' => true, 'items' => [], 'linked' => (bool) $st->fetchColumn()]);
+    }
+
+    case 'tg_send': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        $st = db()->prepare('SELECT chat_id FROM zr_tg WHERE user_id = ?');
+        $st->execute([$uid]);
+        $chat = (int) $st->fetchColumn();
+        if (!$chat) fail(404, 'Telegram не подключён');
+        limit('tgsend:' . $uid, 60, 10);
+        $b = body();
+        $token = meta_get('tg_token');
+        if (($b['action'] ?? '') === 'typing') { tg_api($token, 'sendChatAction', ['chat_id' => $chat, 'action' => 'typing']); out(['ok' => true]); }
+        $p = ['chat_id' => $chat, 'text' => mb_substr((string) ($b['text'] ?? ''), 0, 4000), 'disable_web_page_preview' => 'true'];
+        if (!empty($b['keyboard'])) $p['reply_markup'] = (string) $b['keyboard'];
+        $r = tg_api($token, 'sendMessage', $p);
+        if (empty($r['ok']) && isset($p['reply_markup'])) { unset($p['reply_markup']); $r = tg_api($token, 'sendMessage', $p); }
+        if (empty($r['ok'])) fail(502, 'Telegram: ' . ($r['description'] ?? 'нет ответа'));
+        db()->prepare('UPDATE zr_tg SET msgs_out = msgs_out + 1, last_out = ? WHERE user_id = ?')->execute([now(), $uid]);
+        out(['ok' => true]);
+    }
+
+    case 'tg_unlink': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        db()->prepare('DELETE FROM zr_tg WHERE user_id = ?')->execute([(int) $u['id']]);
+        db()->prepare('DELETE FROM zr_tg_in WHERE user_id = ?')->execute([(int) $u['id']]);
+        out(['ok' => true]);
+    }
+
+    case 'tg_admin': {
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $token = meta_get('tg_token');
+        $info = $token !== '' ? (tg_api($token, 'getWebhookInfo')['result'] ?? []) : [];
+        $rows = db()->query('SELECT t.*, u.email, u.name AS uname FROM zr_tg t LEFT JOIN zr_users u ON u.id = t.user_id ORDER BY t.linked_at DESC')->fetchAll();
+        out(['ok' => true, 'bot' => meta_get('tg_bot'), 'pending' => (int) ($info['pending_update_count'] ?? 0), 'hook_error' => (string) ($info['last_error_message'] ?? ''),
+            'items' => array_map(fn($r) => ['user' => ['id' => (int) $r['user_id'], 'email' => $r['email'] ?? '', 'name' => $r['uname'] ?? ''], 'username' => $r['username'], 'tgname' => $r['name'],
+                'linked' => (int) $r['linked_at'], 'last_in' => (int) $r['last_in'], 'last_out' => (int) $r['last_out'], 'last_poll' => (int) $r['last_poll'],
+                'msgs_in' => (int) $r['msgs_in'], 'msgs_out' => (int) $r['msgs_out']], $rows)]);
+    }
+
     // ---------- лимиты (администратор) ----------
     case 'quota': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
@@ -400,7 +538,7 @@ switch ($route) {
     // ---------- благодарность ----------
     case 'info': {
         auth();
-        out(['ok' => true, 'phone' => meta_get('thanks_phone'), 'text' => meta_get('thanks_text', THANKS_TEXT), 'kp' => meta_get('kp_key') !== '']);
+        out(['ok' => true, 'phone' => meta_get('thanks_phone'), 'text' => meta_get('thanks_text', THANKS_TEXT), 'kp' => meta_get('kp_key') !== '', 'tg_bot' => meta_get('tg_bot')]);
     }
 
     case 'settings': {
@@ -444,11 +582,11 @@ switch ($route) {
             }
             out(['ok' => true]);
         }
-        $st = db()->prepare('SELECT n.id, n.title, n.body, n.created, (SELECT COUNT(*) FROM zr_news_read r WHERE r.news_id = n.id AND r.user_id = ?) AS rd
+        $st = db()->prepare('SELECT n.id, n.title, n.body, n.created, n.kind, (SELECT COUNT(*) FROM zr_news_read r WHERE r.news_id = n.id AND r.user_id = ?) AS rd
             FROM zr_news n ORDER BY n.id DESC LIMIT 50');
         $st->execute([$uid]);
         out(['ok' => true, 'items' => array_map(fn($r) => ['id' => (int) $r['id'], 'title' => $r['title'], 'body' => $r['body'],
-            'at' => (int) $r['created'], 'read' => (int) $r['rd'] > 0], $st->fetchAll())]);
+            'at' => (int) $r['created'], 'read' => (int) $r['rd'] > 0, 'kind' => $r['kind'] ?: 'news'], $st->fetchAll())]);
     }
 
     case 'news_admin': {
@@ -465,12 +603,13 @@ switch ($route) {
             $title = clean_text($b['title'] ?? '', 200);
             $text = clean_text($b['body'] ?? '', 5000);
             if ($title === '' || $text === '') fail(400, 'Нужны заголовок и текст');
-            $pdo->prepare('INSERT INTO zr_news (title, body, created, author) VALUES (?, ?, ?, ?)')->execute([$title, $text, now(), (int) $u['id']]);
+            $kind = ($b['kind'] ?? '') === 'thanks' ? 'thanks' : 'news';
+            $pdo->prepare('INSERT INTO zr_news (title, body, created, author, kind) VALUES (?, ?, ?, ?, ?)')->execute([$title, $text, now(), (int) $u['id'], $kind]);
             out(['ok' => true]);
         }
-        $rows = $pdo->query('SELECT n.id, n.title, n.body, n.created, (SELECT COUNT(*) FROM zr_news_read r WHERE r.news_id = n.id) AS rd FROM zr_news n ORDER BY n.id DESC LIMIT 100')->fetchAll();
+        $rows = $pdo->query('SELECT n.id, n.title, n.body, n.created, n.kind, (SELECT COUNT(*) FROM zr_news_read r WHERE r.news_id = n.id) AS rd FROM zr_news n ORDER BY n.id DESC LIMIT 100')->fetchAll();
         out(['ok' => true, 'users' => (int) $pdo->query('SELECT COUNT(*) FROM zr_users')->fetchColumn(),
-            'items' => array_map(fn($r) => ['id' => (int) $r['id'], 'title' => $r['title'], 'body' => $r['body'], 'at' => (int) $r['created'], 'read' => (int) $r['rd']], $rows)]);
+            'items' => array_map(fn($r) => ['id' => (int) $r['id'], 'title' => $r['title'], 'body' => $r['body'], 'at' => (int) $r['created'], 'read' => (int) $r['rd'], 'kind' => $r['kind'] ?: 'news'], $rows)]);
     }
 
     // ---------- чат обратной связи ----------

@@ -20,7 +20,7 @@ import kotlinx.serialization.json.put
  */
 object Account {
     data class Info(val phone: String, val text: String)
-    data class News(val id: Int, val title: String, val body: String, val at: Long, val read: Boolean)
+    data class News(val id: Int, val title: String, val body: String, val at: Long, val read: Boolean, val kind: String = "news")
     data class Msg(val id: Int, val fromDev: Boolean, val text: String, val at: Long)
     data class Inbox(val news: Int, val chat: Int, val adminChat: Int, val thanks: Int)
 
@@ -47,7 +47,7 @@ object Account {
     fun infoShown(ctx: Context) = sp(ctx).getBoolean("info_shown", false)
     fun setInfoShown(ctx: Context) = sp(ctx).edit().putBoolean("info_shown", true).apply()
 
-    fun news(ctx: Context): List<News> = Cloud.request(ctx, "news").items().map { News(it.i("id"), it.s("title"), it.s("body"), it.l("at"), it.b("read")) }
+    fun news(ctx: Context): List<News> = Cloud.request(ctx, "news").items().map { News(it.i("id"), it.s("title"), it.s("body"), it.l("at"), it.b("read"), it.s("kind").ifBlank { "news" }) }
     fun markRead(ctx: Context, ids: List<Int>) {
         if (ids.isEmpty()) return
         Cloud.request(ctx, "news", buildJsonObject { put("read", buildJsonArray { ids.forEach { add(JsonPrimitive(it)) } }) }.toString())

@@ -576,8 +576,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Без «бота на связи» сообщения забираются при открытии приложения — и бот сразу отвечает. */
+    private var tgShareTried = false
     fun pullTelegram() {
         TelegramService.access = botAccess
+        // Администратор: свой бот становится общим для всех пользователей (один раз, если на сервере бота ещё нет)
+        val ctx0 = getApplication<android.app.Application>()
+        if (!tgShareTried && Installs.isAdmin(ctx0) && telegramState.connected && !telegramState.shared) {
+            tgShareTried = true
+            viewModelScope.launch(Dispatchers.IO) {
+                if (telegram.sharedBot().isBlank()) runCatching {
+                    TelegramService.stop(ctx0)
+                    telegram.shareOwnBot()
+                    withContext(Dispatchers.Main) { refreshTelegram(); message = "Ваш бот @${telegramState.botName} теперь общий для всех пользователей" }
+                }
+                TelegramService.start(ctx0)
+            }
+        }
         if (TelegramService.enabled(getApplication())) {
             if (!TelegramService.running) TelegramService.start(getApplication())
             BotWatchdog.schedule(getApplication())

@@ -152,7 +152,7 @@ fun RegisterGate(vm: MainViewModel) {
 
 /** «Приложение бесплатное» + благодарность переводом по номеру телефона. */
 @Composable
-fun ThanksDialog(vm: MainViewModel, first: Boolean = false, onClose: () -> Unit) {
+fun ThanksDialog(vm: MainViewModel, first: Boolean = false, news: Account.News? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(Account.cachedInfo(ctx)) }
@@ -165,14 +165,14 @@ fun ThanksDialog(vm: MainViewModel, first: Boolean = false, onClose: () -> Unit)
     AlertDialog(
         onDismissRequest = onClose,
         icon = { Icon(painterResource(R.drawable.ic_x_heart), null) },
-        title = { Text(if (sent) "Спасибо!" else if (first) "Приложение бесплатное" else "Поддержать приложение") },
+        title = { Text(if (sent) "Спасибо!" else news?.title ?: if (first) "Приложение бесплатное" else "Поддержать приложение") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (sent) {
                     Text("Благодарность отмечена — разработчик её увидит. Это очень помогает развивать приложение.")
                     return@Column
                 }
-                Text(info?.text ?: "Приложение бесплатное и без рекламы. Если оно вам помогает — можно отправить благодарность разработчику переводом по номеру телефона (СБП).")
+                Text(news?.body?.takeIf { it.isNotBlank() } ?: info?.text ?: "Приложение бесплатное и без рекламы. Если оно вам помогает — можно отправить благодарность разработчику переводом по номеру телефона (СБП).")
                 val phone = info?.phone.orEmpty()
                 if (phone.isNotBlank()) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -209,7 +209,7 @@ fun ThanksDialog(vm: MainViewModel, first: Boolean = false, onClose: () -> Unit)
             }) { Text("Я отправил благодарность") }
             else TextButton(onClick = onClose) { Text(if (sent) "Закрыть" else "Понятно") }
         },
-        dismissButton = { if (!sent && info?.phone?.isNotBlank() == true) TextButton(onClick = onClose) { Text(if (first) "Позже" else "Закрыть") } },
+        dismissButton = { if (!sent && info?.phone?.isNotBlank() == true) TextButton(onClick = onClose) { Text(if (first || news != null) "Позже" else "Закрыть") } },
     )
 }
 
@@ -243,7 +243,6 @@ fun FeedbackScreen(vm: MainViewModel, startNews: Boolean) {
             TopAppBar(
                 title = { Text("Связь с разработчиком") },
                 navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(painterResource(R.drawable.ic_x_back), "Назад") } },
-                actions = { IconButton(onClick = { vm.thanksOpen = true }) { Icon(painterResource(R.drawable.ic_x_heart), "Поддержать") } },
             )
         },
     ) { pad ->
@@ -372,7 +371,57 @@ fun AccountExtras(vm: MainViewModel) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
         OutlinedButton(onClick = { vm.push(app.calstats.Screen.Feedback()) }) { IconText(painterResource(R.drawable.ic_x_message), "Обратная связь") }
-        OutlinedButton(onClick = { vm.thanksOpen = true }) { IconText(painterResource(R.drawable.ic_x_heart), "Поддержать") }
     }
 }
 
+
+/** После входа — предложить подключить общий Telegram-бот (один раз). */
+@Composable
+fun TelegramOffer(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sp = remember { ctx.getSharedPreferences("account", android.content.Context.MODE_PRIVATE) }
+    if (sp.getBoolean("tg_offered", false) || vm.telegramState.connected) return
+    var bot by remember { mutableStateOf<String?>(null) }
+    var waiting by remember { mutableStateOf(false) }
+    var hidden by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { bot = vm.telegram.sharedBot() }
+    LaunchedEffect(waiting) {
+        if (!waiting) return@LaunchedEffect
+        repeat(60) {
+            if (runCatching { vm.telegram.sharedCheck() }.getOrDefault(false)) {
+                vm.refreshTelegram(); app.calstats.TelegramService.setEnabled(ctx, true)
+                sp.edit().putBoolean("tg_offered", true).apply(); vm.message = "Telegram подключён"; hidden = true
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(3000)
+        }
+        waiting = false
+    }
+    val b = bot
+    if (hidden || b.isNullOrBlank()) return
+    fun later() { sp.edit().putBoolean("tg_offered", true).apply(); hidden = true }
+    AlertDialog(
+        onDismissRequest = { later() },
+        icon = { Icon(painterResource(R.drawable.ic_x_send), null) },
+        title = { Text("Подключить Telegram?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Бот @$b присылает утреннюю сводку и напоминания, а ваши сообщения ему — «кофе 250», «купить хлеб», «что сегодня?» — сразу попадают в приложение.")
+                Text("Нажмите «Подключить», в Telegram — «Старт» и вернитесь сюда. Отключить можно в любой момент в «Подключениях».",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !waiting, onClick = {
+                scope.launch {
+                    runCatching { vm.telegram.sharedLink() }
+                        .onSuccess { url -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }; waiting = true }
+                        .onFailure { vm.message = it.message ?: "Нет связи с сервером" }
+                }
+            }) { Text(if (waiting) "Жду «Старт»…" else "Подключить") }
+        },
+        dismissButton = { TextButton(onClick = { later() }) { Text("Не сейчас") } },
+    )
+}

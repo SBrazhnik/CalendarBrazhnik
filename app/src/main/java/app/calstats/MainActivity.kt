@@ -194,10 +194,13 @@ fun App(vm: MainViewModel) {
         app.calstats.ui.RegisterGate(vm)
         return
     }
-    var infoShown by remember(vm.cloudVer) { mutableStateOf(Account.infoShown(lockCtx)) }
-    if (logged && !infoShown) app.calstats.ui.ThanksDialog(vm, first = true) { Account.setInfoShown(lockCtx); infoShown = true }
-    else if (vm.thanksOpen) app.calstats.ui.ThanksDialog(vm) { vm.thanksOpen = false }
-    vm.newsShow?.let { n -> app.calstats.ui.NewsDialog(n, onRead = { vm.newsRead(n) }, onAll = { vm.newsRead(n); vm.push(Screen.Feedback(news = true)) }) }
+    if (vm.thanksOpen) app.calstats.ui.ThanksDialog(vm) { vm.thanksOpen = false }
+    vm.newsShow?.let { n ->
+        // «Благодарность» администратор отправляет вручную — окно с номером и кнопкой «Я отправил»
+        if (n.kind == "thanks") app.calstats.ui.ThanksDialog(vm, news = n) { vm.newsRead(n) }
+        else app.calstats.ui.NewsDialog(n, onRead = { vm.newsRead(n) }, onAll = { vm.newsRead(n); vm.push(Screen.Feedback(news = true)) })
+    }
+    if (logged && vm.newsShow == null) app.calstats.ui.TelegramOffer(vm)
 
     // «Назад»: закрыть экран → вернуться к предыдущему модулю/виду → выйти двойным нажатием.
     val activity = LocalContext.current as? Activity

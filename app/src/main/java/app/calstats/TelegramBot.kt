@@ -14,6 +14,10 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
+ * Telegram-бот. Два режима:
+ *  • общий бот (по умолчанию): один бот администратора на zritm.ru, пользователь только нажимает «Подключить» —
+ *    сообщения идут через сервер, токен бота на телефоны не попадает;
+ *  • свой бот (для опытных): личный токен от @BotFather, связь напрямую с Telegram.
  * Личный Telegram-бот. Пользователь создаёт бота у @BotFather, вставляет токен и нажимает «Старт» в боте.
  * Дальше приложение само шлёт в бот напоминания и сводку, а сообщения боту превращает в заметки, задачи и траты.
  * Токен хранится только на телефоне; сервер не нужен.
@@ -29,8 +33,9 @@ class TelegramBot(ctx: Context) {
         val reminders: Boolean,
         val updates: Boolean,
         val inbox: Boolean,
+        val shared: Boolean = false,
     ) {
-        val hasToken get() = token.isNotBlank()
+        val hasToken get() = token.isNotBlank() || shared
         val connected get() = hasToken && chatId != 0L
     }
 
@@ -42,11 +47,54 @@ class TelegramBot(ctx: Context) {
         prefs.getBoolean("reminders", true),
         prefs.getBoolean("updates", true),
         prefs.getBoolean("inbox", true),
+        prefs.getBoolean("shared", false),
     )
+    private val app = ctx.applicationContext
+    private val shared get() = prefs.getBoolean("shared", false)
+
+    // ---------- общий бот через zritm.ru ----------
+    /** Имя общего бота на сервере (пусто — не настроен). */
+    suspend fun sharedBot(): String = withContext(Dispatchers.IO) {
+        runCatching { (Cloud.request(app, "info")["tg_bot"] as? JsonPrimitive)?.content.orEmpty() }.getOrDefault("")
+    }
+
+    /** Ссылка «Старт» с одноразовым кодом: открыть в Telegram — и чат привяжется к аккаунту. */
+    suspend fun sharedLink(): String = withContext(Dispatchers.IO) {
+        val o = Cloud.request(app, "tg_link")
+        prefs.edit().putString("bot", (o["bot"] as? JsonPrimitive)?.content.orEmpty()).apply()
+        (o["url"] as JsonPrimitive).content
+    }
+
+    /** Проверить, нажал ли пользователь «Старт»; если да — включить общий режим и прислать меню. */
+    suspend fun sharedCheck(): Boolean = withContext(Dispatchers.IO) {
+        val o = runCatching { Cloud.request(app, "tg_status") }.getOrNull() ?: return@withContext false
+        if ((o["linked"] as? JsonPrimitive)?.content != "true") return@withContext false
+        val wasLinked = shared && prefs.getLong("chat", 0) != 0L
+        prefs.edit().putBoolean("shared", true).remove("token").putString("bot", (o["bot"] as? JsonPrimitive)?.content.orEmpty())
+            .putLong("chat", (o["chat"] as? JsonPrimitive)?.longOrNull ?: 1L).remove("offset").apply()
+        if (!wasLinked) send("✅ Готово! Меню — кнопки внизу и «/» слева.\n\n" + BotBrain.HELP, keyboard = true)
+        true
+    }
+
+    /** Администратор: сделать свой бот общим для всех (токен уходит только на сервер). */
+    suspend fun shareOwnBot(): String = withContext(Dispatchers.IO) {
+        val st = state()
+        val cmds = BotBrain.COMMANDS.joinToString(",", "[", "]") { (c, d) -> """{"command":"$c","description":"$d"}""" }
+        val o = Cloud.request(app, "tg_setup", kotlinx.serialization.json.buildJsonObject {
+            put("token", JsonPrimitive(st.token)); put("chat", JsonPrimitive(st.chatId)); put("commands", JsonPrimitive(cmds))
+        }.toString())
+        val bot = (o["bot"] as? JsonPrimitive)?.content.orEmpty()
+        // Сам администратор тоже переходит на общий режим: тот же бот, тот же чат
+        prefs.edit().putBoolean("shared", true).remove("token").putString("bot", bot).remove("offset").apply()
+        bot
+    }
 
     fun setFlag(key: String, on: Boolean) = prefs.edit().putBoolean(key, on).apply()
 
-    fun disconnect() = prefs.edit().remove("token").remove("bot").remove("chat").remove("offset").apply()
+    fun disconnect() {
+        if (shared) runCatching { Thread { runCatching { Cloud.request(app, "tg_unlink", "{}") } }.start() }
+        prefs.edit().remove("token").remove("bot").remove("chat").remove("offset").remove("shared").apply()
+    }
 
     /** Проверить токен; вернёт имя бота (@username). */
     suspend fun connect(token: String): String = withContext(Dispatchers.IO) {
@@ -77,7 +125,7 @@ class TelegramBot(ctx: Context) {
     /** Меню команд у кнопки «Меню» в Telegram. Заодно снимаем вебхук: с ним Telegram не отдаёт сообщения приложению. */
     suspend fun setupMenu() = withContext(Dispatchers.IO) {
         val st = state()
-        if (!st.hasToken) return@withContext
+        if (!st.hasToken || st.shared) return@withContext
         runCatching { post(st.token, "deleteWebhook", "drop_pending_updates=false") }.onFailure { err(it) }
         val cmds = BotBrain.COMMANDS.joinToString(",", "[", "]") { (c, d) -> """{"command":"$c","description":"$d"}""" }
         runCatching { post(st.token, "setMyCommands", "commands=" + URLEncoder.encode(cmds, "UTF-8")) }
@@ -87,6 +135,7 @@ class TelegramBot(ctx: Context) {
     suspend fun poll(timeout: Int): List<String> = withContext(Dispatchers.IO) {
         val st = state()
         if (!st.connected) return@withContext emptyList()
+        if (st.shared) return@withContext sharedPoll(minOf(timeout, 20))
         val ups = try { updates(st.token, prefs.getLong("offset", 0), timeout).also { err(null) } } catch (e: Exception) {
             err(e)
             // 409: включён вебхук или бот опрашивает другое устройство/программа
@@ -102,6 +151,7 @@ class TelegramBot(ctx: Context) {
     suspend fun pull(): List<String> = withContext(Dispatchers.IO) {
         val st = state()
         if (!st.connected) return@withContext emptyList()
+        if (st.shared) return@withContext sharedPoll(0)
         val ups = updates(st.token, prefs.getLong("offset", 0))
         if (ups.isEmpty()) return@withContext emptyList()
         prefs.edit().putLong("offset", ups.last().id + 1).apply()
@@ -111,6 +161,12 @@ class TelegramBot(ctx: Context) {
     suspend fun send(text: String, keyboard: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val st = state()
         if (!st.connected) return@withContext false
+        if (st.shared) return@withContext runCatching {
+            Cloud.request(app, "tg_send", kotlinx.serialization.json.buildJsonObject {
+                put("text", JsonPrimitive(text.take(4000))); if (keyboard) put("keyboard", JsonPrimitive(BotBrain.KEYBOARD))
+            }.toString())
+            err(null); true
+        }.onFailure { err(it) }.getOrDefault(false)
         runCatching {
             val body = "chat_id=${st.chatId}&text=" + URLEncoder.encode(text.take(4000), "UTF-8") + "&disable_web_page_preview=true"
             try {
@@ -127,7 +183,15 @@ class TelegramBot(ctx: Context) {
     /** «Печатает…» — пока бот готовит ответ. */
     suspend fun typing() = withContext(Dispatchers.IO) {
         val st = state()
-        if (st.connected) runCatching { post(st.token, "sendChatAction", "chat_id=${st.chatId}&action=typing") }
+        if (st.connected && st.shared) runCatching { Cloud.request(app, "tg_send", "{\"action\":\"typing\"}") }
+        else if (st.connected) runCatching { post(st.token, "sendChatAction", "chat_id=${st.chatId}&action=typing") }
+    }
+
+    /** Сообщения из общего бота: сервер ждёт до timeout секунд. Если чат отвязали — выключаем общий режим. */
+    private fun sharedPoll(timeout: Int): List<String> {
+        val o = try { Cloud.request(app, "tg_poll&timeout=$timeout").also { err(null) } } catch (e: Exception) { err(e); throw e }
+        if ((o["linked"] as? JsonPrimitive)?.content == "false") { prefs.edit().remove("chat").apply(); return emptyList() }
+        return (o["items"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.filter { it.isNotBlank() }
     }
 
     private data class Update(val id: Long, val chatId: Long, val text: String)

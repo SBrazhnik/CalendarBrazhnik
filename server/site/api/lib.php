@@ -71,6 +71,14 @@ function migrate(PDO $pdo): void {
     try { $pdo->query('SELECT quota_mb FROM zr_users LIMIT 1'); }
     catch (Throwable $e) { $pdo->exec('ALTER TABLE zr_users ADD COLUMN quota_mb INT NULL'); }
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_kpcache (url VARCHAR(255) PRIMARY KEY, body " . ($my ? 'MEDIUMTEXT' : 'TEXT') . " NOT NULL, at BIGINT NOT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_tg (user_id INT PRIMARY KEY, chat_id BIGINT NOT NULL, username VARCHAR(64) NOT NULL DEFAULT '', name VARCHAR(100) NOT NULL DEFAULT '',
+        linked_at BIGINT NOT NULL, last_in BIGINT NOT NULL DEFAULT 0, last_out BIGINT NOT NULL DEFAULT 0, last_poll BIGINT NOT NULL DEFAULT 0,
+        msgs_in INT NOT NULL DEFAULT 0, msgs_out INT NOT NULL DEFAULT 0)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_tg_codes (code VARCHAR(32) PRIMARY KEY, user_id INT NOT NULL, until BIGINT NOT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_tg_in (id $id, user_id INT NOT NULL, text TEXT NOT NULL, created BIGINT NOT NULL, taken $int NOT NULL DEFAULT 0)$eng");
+    // Сообщения администратора: kind = news (обычное) или thanks (с кнопкой «Поддержать»)
+    try { $pdo->query('SELECT kind FROM zr_news LIMIT 1'); }
+    catch (Throwable $e) { try { $pdo->exec("ALTER TABLE zr_news ADD COLUMN kind VARCHAR(16) NOT NULL DEFAULT 'news'"); } catch (Throwable $e2) {} }
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_meta (k VARCHAR(64) PRIMARY KEY, v VARCHAR(255) NOT NULL)$eng");
     // Роли доступа: admin — всё и управление доступами, analyst — статистика установок, user — только свои данные
     try { $pdo->query('SELECT role FROM zr_users LIMIT 1'); }
@@ -242,4 +250,27 @@ function check_quota(int $uid, int $new, int $old): void {
     if ($q === null) return;
     $after = used_bytes($uid) - $old + $new;
     if ($new > $old && $after > $q) fail(413, 'Превышен лимит хранения: нужно ' . mb($after) . ', доступно ' . mb($q) . '. Освободите место или попросите администратора увеличить лимит');
+}
+
+// ---------- Telegram ----------
+function tg_api(string $token, string $method, array $params = []): array {
+    if ($token === '') return ['ok' => false, 'description' => 'нет токена'];
+    $url = "https://api.telegram.org/bot$token/$method";
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($params)]);
+        $r = curl_exec($ch); curl_close($ch);
+    } else {
+        $r = @file_get_contents($url, false, stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
+            'content' => http_build_query($params), 'timeout' => 15, 'ignore_errors' => true]]));
+    }
+    $j = is_string($r) ? json_decode($r, true) : null;
+    return is_array($j) ? $j : ['ok' => false, 'description' => 'Telegram не отвечает'];
+}
+function tg_say(int $chat, string $text): void { tg_api(meta_get('tg_token'), 'sendMessage', ['chat_id' => $chat, 'text' => $text]); }
+function tg_link(int $uid, int $chat, string $uname, string $fname): void {
+    $pdo = db();
+    // Один чат — один аккаунт
+    $pdo->prepare('DELETE FROM zr_tg WHERE user_id = ? OR chat_id = ?')->execute([$uid, $chat]);
+    $pdo->prepare('INSERT INTO zr_tg (user_id, chat_id, username, name, linked_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $chat, $uname, $fname, now()]);
 }

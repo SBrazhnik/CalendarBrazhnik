@@ -269,8 +269,7 @@ fun ProfileScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                 ProfileLink("О приложении", "Что нового, история версий, статистика") { vm.push(Screen.About) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileLink("Связь с разработчиком", "Предложения, вопросы, сообщения") { vm.push(Screen.Feedback()) }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ProfileLink("Поддержать приложение", "Приложение бесплатное — можно отправить благодарность") { vm.thanksOpen = true }
+
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -334,6 +333,25 @@ fun TelegramCard(vm: MainViewModel) {
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var waiting by remember { mutableStateOf(false) }
+    var sharedBot by remember { mutableStateOf<String?>(null) }
+    var sharedWait by remember { mutableStateOf(false) }
+    var ownMode by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { sharedBot = vm.telegram.sharedBot() }
+    // Общий бот: ждём, пока пользователь нажмёт «Старт» по ссылке
+    LaunchedEffect(sharedWait) {
+        if (!sharedWait) return@LaunchedEffect
+        repeat(60) {
+            if (runCatching { vm.telegram.sharedCheck() }.getOrDefault(false)) {
+                vm.refreshTelegram()
+                app.calstats.TelegramService.setEnabled(ctx, true)
+                vm.message = "Telegram подключён"
+                sharedWait = false
+                return@LaunchedEffect
+            }
+            delay(3000)
+        }
+        sharedWait = false
+    }
 
     // Ждём, пока пользователь нажмёт «Старт» в боте.
     LaunchedEffect(waiting) {
@@ -355,7 +373,22 @@ fun TelegramCard(vm: MainViewModel) {
     SectionCard("Telegram-бот") {
         when {
             st.connected -> {
-                Text("✅ Подключён: @${st.botName}", style = MaterialTheme.typography.bodyMedium)
+                Text("✅ Подключён: @${st.botName}" + if (st.shared) " (общий бот «Зелёного ритма»)" else " (свой бот)", style = MaterialTheme.typography.bodyMedium)
+                if (!st.shared && app.calstats.Installs.isAdmin(ctx)) {
+                    Text("Сделайте этот бот общим: пользователи будут подключаться к нему в одно нажатие, без своих ботов. Токен хранится только на сервере.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            app.calstats.TelegramService.stop(ctx)
+                            runCatching { vm.telegram.shareOwnBot() }
+                                .onSuccess { vm.refreshTelegram(); sharedBot = it; vm.message = "Бот @$it теперь общий для всех" }
+                                .onFailure { vm.message = it.message ?: "Не удалось" }
+                            app.calstats.TelegramService.start(ctx)
+                            busy = false
+                        }
+                    }) { Text("Сделать бот общим для всех") }
+                }
                 var live by remember { mutableStateOf(app.calstats.TelegramService.enabled(ctx)) }
                 SwitchRow("⚡ Бот на связи", "Отвечает за 1–2 секунды, даже когда приложение закрыто. В шторке будет тихое уведомление", live) { on ->
                     live = on
@@ -407,7 +440,7 @@ fun TelegramCard(vm: MainViewModel) {
                     TextButton(onClick = { app.calstats.TelegramService.setEnabled(ctx, false); vm.telegram.disconnect(); vm.refreshTelegram() }) { Text("Отключить", color = MaterialTheme.colorScheme.error) }
                 }
             }
-            st.hasToken -> {
+            st.hasToken && !st.shared -> {
                 Text("Бот @${st.botName} найден. Откройте его и нажмите «Старт» (или напишите любое сообщение).", style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { waiting = true; openUrl(ctx, "https://t.me/${st.botName}?start=go") }) { Text("Открыть бот") }
@@ -416,7 +449,26 @@ fun TelegramCard(vm: MainViewModel) {
                 }
                 TextButton(onClick = { vm.telegram.disconnect(); vm.refreshTelegram() }) { Text("Другой бот") }
             }
+            !sharedBot.isNullOrBlank() && !ownMode -> {
+                Text("Напоминания, утренняя сводка и быстрые записи через Telegram — бот @$sharedBot. Нажмите «Подключить», в Telegram — «Старт», и вернитесь сюда.",
+                    style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            runCatching { vm.telegram.sharedLink() }
+                                .onSuccess { openUrl(ctx, it); sharedWait = true }
+                                .onFailure { vm.message = it.message ?: "Нет связи с сервером" }
+                            busy = false
+                        }
+                    }) { Text("Подключить") }
+                    if (sharedWait) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else TextButton(onClick = { sharedWait = true }) { Text("Я нажал «Старт»") }
+                }
+                TextButton(onClick = { ownMode = true }) { Text("Свой бот (для опытных)") }
+            }
             else -> {
+                if (!sharedBot.isNullOrBlank()) TextButton(onClick = { ownMode = false }) { Text("← К общему боту @$sharedBot") }
                 Text(
                     "Напоминания, утренняя сводка и быстрые записи через Telegram. Бот ваш личный, данные идут напрямую из телефона.",
                     style = MaterialTheme.typography.bodySmall,
