@@ -90,8 +90,14 @@ object MovieSearch {
 
     // ---------- подборки Кинопоиска ----------
     val COLLECTIONS = listOf("TOP_POPULAR_ALL" to "Популярное", "TOP_POPULAR_MOVIES" to "Популярные фильмы", "TOP_250_MOVIES" to "Топ-250 фильмов", "TOP_250_TV_SHOWS" to "Топ-250 сериалов")
-    fun collection(ctx: Context, type: String, page: Int = 1): List<Hit>? {
+    /** Одна страница подборки (Кинопоиск отдаёт по 20) и сколько всего страниц. */
+    class Page(val hits: List<Hit>, val pages: Int)
+    fun collection(ctx: Context, type: String, page: Int = 1): List<Hit>? = collectionPage(ctx, type, page)?.hits
+    fun collectionPage(ctx: Context, type: String, page: Int = 1): Page? {
         val o = kp(ctx, "/api/v2.2/films/collections?type=$type&page=$page")?.jsonObject ?: return null
+        return Page(parseHits(o), o.i("totalPages") ?: o.i("pagesCount") ?: 1)
+    }
+    private fun parseHits(o: JsonObject): List<Hit> {
         return o.arr("items").map { f ->
             Hit(f.s("nameRu").ifBlank { f.s("nameOriginal") }.ifBlank { f.s("nameEn") }, f.s("nameOriginal").ifBlank { f.s("nameEn") }, f.i("year"), kpKind(f.s("type")),
                 f.s("posterUrlPreview").ifBlank { f.s("posterUrl") }, kpId = (f["kinopoiskId"] as? JsonPrimitive)?.longOrNull, imdbId = f.s("imdbId").ifBlank { null },

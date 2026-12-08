@@ -298,21 +298,38 @@ private fun TopCollections(vm: MainViewModel, mine: List<Movie>, onAdd: (Movie) 
     var list by remember(type) { mutableStateOf<List<MovieSearch.Hit>?>(null) }
     var err by remember(type) { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<Long?>(null) }
+    var page by remember(type) { mutableStateOf(1) }
+    var pages by remember(type) { mutableStateOf(1) }
+    var more by remember(type) { mutableStateOf(false) }
     LaunchedEffect(type) {
-        val r = withContext(Dispatchers.IO) { runCatching { MovieSearch.collection(ctx, type) } }
-        list = r.getOrNull() ?: emptyList()
+        val r = withContext(Dispatchers.IO) { runCatching { MovieSearch.collectionPage(ctx, type, 1) } }
+        list = r.getOrNull()?.hits ?: emptyList()
+        pages = r.getOrNull()?.pages ?: 1
         err = r.exceptionOrNull()?.message ?: if (r.getOrNull() == null) "Подборки доступны с ключом Кинопоиска (шестерёнка вверху)" else null
     }
+    val loadMore = {
+        if (!more && page < pages) {
+            more = true
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { runCatching { MovieSearch.collectionPage(ctx, type, page + 1) } }
+                r.getOrNull()?.let { p -> val have = list.orEmpty(); list = have + p.hits.filter { h -> have.none { it.kpId == h.kpId } }; page++; pages = p.pages }
+                if (r.isFailure) vm.message = r.exceptionOrNull()?.message ?: "Нет связи"
+                more = false
+            }
+        }
+    }
+    val ranked = type.startsWith("TOP_250")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(MovieSearch.COLLECTIONS) { (k, t) -> FilterChip(type == k, { type = k }, label = { Text(t) }) }
         }
         if (list == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         err?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        list.orEmpty().forEach { h ->
+        list.orEmpty().forEachIndexed { idx, h ->
             val have = mine.any { (h.kpId != null && it.kpId == h.kpId) || (h.imdbId != null && it.imdbId == h.imdbId) }
             Flat {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (ranked) Text("${idx + 1}", Modifier.width(30.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Poster(h.poster, 46.dp, 69.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -332,6 +349,12 @@ private fun TopCollections(vm: MainViewModel, mine: List<Movie>, onAdd: (Movie) 
                         }
                     }) { Icon(painterResource(R.drawable.ic_x_add), "Хочу посмотреть") }
                 }
+            }
+        }
+        if (list != null && page < pages) {
+            androidx.compose.material3.OutlinedButton(enabled = !more, onClick = loadMore, modifier = Modifier.fillMaxWidth()) {
+                if (more) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("Показать ещё" + if (ranked) " · ${list.orEmpty().size} из 250" else "")
             }
         }
     }
