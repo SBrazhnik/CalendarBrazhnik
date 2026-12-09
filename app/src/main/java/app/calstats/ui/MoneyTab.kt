@@ -93,6 +93,7 @@ private val MINUS = Color(0xFFD64545)
 @Composable
 fun MoneyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
+    val header = LocalModuleHeader.current
     var creating by remember { mutableStateOf(false) }
     val books = w.books.filter { !it.archived }.sortedByDescending { b -> w.expenses.filter { it.bookId == b.id }.maxOfOrNull { it.created } ?: b.created }
     val myNet = remember(w.expenses) {
@@ -127,7 +128,7 @@ fun MoneyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LocalModuleHeader.current?.let { h -> item(key = "_group_header") { h() } }
+            header?.let { h -> item(key = "_group_header") { h() } }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp)) {
