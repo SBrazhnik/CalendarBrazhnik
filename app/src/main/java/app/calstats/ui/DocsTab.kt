@@ -150,6 +150,7 @@ fun DocsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            LocalModuleHeader.current?.let { h -> androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp)) { h() } }
             SubTabs("docs", DView.entries.map { it.name to it.title }, view.name, Modifier.padding(horizontal = 16.dp)) { view = DView.valueOf(it) }
             when {
                 view == DView.SUBS -> SubsView(vm)

@@ -104,7 +104,8 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         app.calstats.Usage.module(ctx, vm.tab)
         ModuleGroups.remember(vm.tab)
         // «Тренировки» теперь раздел «Здоровья»
-        if (vm.tab == Tab.WORKOUTS) { vm.subViews["health"] = HView.TRAIN; if (!vm.isEnabled(Tab.HEALTH)) vm.setModuleEnabled(Tab.HEALTH, true); vm.tab = Tab.HEALTH }
+        // Тренировки, привычки и меню — разделы «Здоровья»
+        ModuleGroups.IN_HEALTH[vm.tab]?.let { v -> vm.subViews["health"] = v; if (!vm.isEnabled(Tab.HEALTH)) vm.setModuleEnabled(Tab.HEALTH, true); vm.tab = Tab.HEALTH }
     }
 
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -241,9 +242,7 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
                 }
             }
             DrawerDivider()
-            if (vm.isEnabled(Tab.ACCOUNTS)) {
-                DrawerItem({ ModuleIcon(Tab.ACCOUNTS, false, 22.dp) }, Tab.ACCOUNTS.title, vm.tab == Tab.ACCOUNTS) { go { vm.tab = Tab.ACCOUNTS } }
-            }
+            // «Подключения» — в «Профиль и настройки» → «Профиль»
             DrawerItem({ Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_user), null, Modifier.size(22.dp)) }, "Профиль и настройки", false) { go { vm.push(Screen.Profile) } }
             if (vm.isEnabled(Tab.GUIDE)) {
                 DrawerItem({ ModuleIcon(Tab.GUIDE, false, 22.dp) }, Tab.GUIDE.title, vm.tab == Tab.GUIDE) { go { vm.tab = Tab.GUIDE } }

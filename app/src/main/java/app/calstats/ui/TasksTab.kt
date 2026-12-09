@@ -174,6 +174,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            LocalModuleHeader.current?.let { h -> androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp)) { h() } }
             if (w.projects.isEmpty()) {
                 EmptyProjects(vm)
                 return@Column

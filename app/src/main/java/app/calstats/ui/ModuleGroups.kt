@@ -25,10 +25,17 @@ object ModuleGroups {
         Tab.HOME_UTIL to "Коммуналка", Tab.SHOPPING to "Покупки", Tab.CHORES to "Дела по дому", Tab.PLANTS to "Растения", Tab.PETS to "Питомцы",
     ))
     val FIN = Group(Tab.FINANCE, "Финансы", listOf(Tab.FINANCE to "Финансы", Tab.MONEY to "Общие расходы"))
-    val ALL = listOf(HOME, FIN)
+    val TASKS = Group(Tab.TASKS, "Задачи", listOf(Tab.TASKS to "Задачи", Tab.GOALS to "Цели"))
+    val NOTES = Group(Tab.NOTES, "Заметки", listOf(Tab.NOTES to "Заметки", Tab.JOURNAL to "Дневник"))
+    val DOCS = Group(Tab.DOCS, "Документы", listOf(Tab.DOCS to "Документы", Tab.CARDS to "Карты"))
+    val LEISURE = Group(Tab.MOVIES, "Досуг", listOf(Tab.MOVIES to "Кино", Tab.READING to "Чтение", Tab.TRIPS to "Поездки"))
+    val ALL = listOf(HOME, FIN, TASKS, NOTES, DOCS, LEISURE)
+
+    /** Разделы «Здоровья»: открываются там, а не отдельным модулем. */
+    val IN_HEALTH: Map<Tab, HView> = mapOf(Tab.WORKOUTS to HView.TRAIN, Tab.HABITS to HView.HABITS, Tab.MEALS to HView.MENU)
 
     /** Модули, которых больше нет отдельным пунктом меню. */
-    val CHILDREN: Set<Tab> = ALL.flatMap { g -> g.members.map { it.first }.filter { it != g.parent } }.toSet() + Tab.WORKOUTS
+    val CHILDREN: Set<Tab> = ALL.flatMap { g -> g.members.map { it.first }.filter { it != g.parent } }.toSet() + IN_HEALTH.keys
 
     fun of(t: Tab): Group? = ALL.firstOrNull { g -> g.members.any { it.first == t } }
 

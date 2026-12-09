@@ -206,7 +206,7 @@ fun CardsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             TopAppBar(
                 navigationIcon = { MenuButton() },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text("Карты", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text(LocalGroupTitle.current ?: "Карты", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             )
         },
         floatingActionButton = {
@@ -224,10 +224,8 @@ fun CardsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     ) { pad ->
         var part by navView(vm, "cards", "CARDS")
         Column(Modifier.padding(pad).fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.FilterChip(part == "CARDS", { part = "CARDS" }, label = { Text("Карты") })
-            androidx.compose.material3.FilterChip(part == "CASHBACK", { part = "CASHBACK" }, label = { Text("Кешбэк") })
-        }
+        LocalModuleHeader.current?.let { h -> androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp)) { h() } }
+        PillGrid(listOf("CARDS" to "Бонусные карты", "CASHBACK" to "Кешбэк"), part, Modifier.padding(horizontal = 16.dp)) { part = it }
         if (part == "CASHBACK") { CashbackPart(vm); return@Column }
         LazyVerticalGrid(
             GridCells.Fixed(2),
