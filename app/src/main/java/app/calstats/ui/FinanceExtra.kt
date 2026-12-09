@@ -396,7 +396,7 @@ fun BanksScreen(vm: MainViewModel, onImport: () -> Unit, onDismiss: () -> Unit) 
 }
 
 @Composable
-private fun AccountPicker(vm: MainViewModel, accounts: List<app.calstats.work.Account>, label: String, key: String, tick: Int) {
+internal fun AccountPicker(vm: MainViewModel, accounts: List<app.calstats.work.Account>, label: String, key: String, tick: Int) {
     var open by remember { mutableStateOf(false) }
     val cur = remember(tick) { vm.bankAccount(key) }
     val name = accounts.firstOrNull { it.id == cur }?.name ?: if (key.startsWith("card:")) "как у банка" else "по умолчанию (${accounts.first().name})"

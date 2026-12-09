@@ -429,7 +429,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun accountFor(t: app.calstats.work.PendingTx, w: app.calstats.work.Workspace): app.calstats.work.Account? {
         val active = w.accounts.filter { !it.archived }
         val id = (if (t.card.isNotBlank()) bankAccount("card:${t.card}") else null) ?: bankAccount("bank:${t.bank}")
-        return active.firstOrNull { it.id == id } ?: active.firstOrNull()
+        // Без настройки — первый счёт того же банка (по названию банка у счёта), иначе первый счёт
+        return active.firstOrNull { it.id == id } ?: active.firstOrNull { app.calstats.work.FinanceMath.sameBank(it.bank, t.bank) } ?: active.firstOrNull()
     }
     private fun autoAcceptBank() {
         val txs = bankPending.filter { !it.isBill }

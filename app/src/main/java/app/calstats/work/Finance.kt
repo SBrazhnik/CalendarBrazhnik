@@ -202,6 +202,13 @@ object FinanceMath {
         return b
     }
 
+    /** «Альфа-Банк» = «альфа банк» = «Альфа»: сравниваем по первому слову без регистра и знаков. */
+    fun sameBank(a: String, b: String): Boolean {
+        fun core(s: String) = s.lowercase().replace("ё", "е").split(Regex("[^a-zа-я0-9]+")).firstOrNull { it.isNotBlank() && it != "банк" }.orEmpty()
+        val x = core(a); val y = core(b)
+        return x.length >= 2 && x == y
+    }
+
     fun total(w: Workspace): Long = w.accounts.filter { !it.archived && it.includeInTotal }.sumOf { balance(it, w.transactions) }
 
     fun inMonth(txs: List<Transaction>, m: YearMonth) = txs.filter { YearMonth.from(it.localDate) == m }

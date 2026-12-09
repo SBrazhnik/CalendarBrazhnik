@@ -130,6 +130,7 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
     var view by navView(vm, "fin", "OVERVIEW")
     var month by remember { mutableStateOf(YearMonth.now()) }
+    var openBank by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var showTransfers by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // Старое сохранённое «Операции» / «Расходы и доходы» → «Расходы»
     LaunchedEffect(view) { if (view == "TXS") view = "EXP" }
@@ -248,7 +249,7 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     "BUDGETS" -> budgets(vm, month)
                     "PAYMENTS" -> payments(vm)
                     "GOALS" -> goals(vm)
-                    "ACCOUNTS" -> accounts(vm) { accountDialog = it }
+                    "ACCOUNTS" -> accounts(vm, openBank, { openBank = it }) { accountDialog = it }
                     "SPLIT" -> item { LaunchedEffect(Unit) { view = "OVERVIEW"; ModuleGroups.open(vm, Tab.MONEY) } }
                 }
             }
@@ -894,25 +895,72 @@ private fun GoalDialog(vm: MainViewModel, g: Goal, onDismiss: () -> Unit) {
 
 // ======================= СЧЕТА =======================
 
-private fun LazyListScope.accounts(vm: MainViewModel, onEdit: (Account) -> Unit) {
+private fun LazyListScope.accounts(vm: MainViewModel, openBank: String?, setBank: (String?) -> Unit, onEdit: (Account) -> Unit) {
     val w = vm.work
-    item(key = "atotal") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Всего: ${money(FinanceMath.total(w))}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size], bank = "?")) }) { Text("+ Банк") }
-        }
-    }
-    // Банк → его счета; без банка — отдельной группой
-    val groups = w.accounts.sortedBy { it.archived }.groupBy { it.bank.trim() }.entries.sortedWith(compareBy({ it.key.isEmpty() }, { it.key.lowercase() }))
-    groups.forEach { (bank, list) ->
-        item(key = "bank_$bank") {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (bank.isEmpty()) "Без банка" else "🏦 $bank", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Text(money(list.filter { !it.archived && it.includeInTotal }.sumOf { FinanceMath.balance(it, w.transactions) }), style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size], bank = bank)) }) { Text("+ Счёт") }
+    // Банк → его счета и карты. Без банка (наличные и т.п.) — отдельной строкой «Без банка»
+    val groups = w.accounts.sortedBy { it.archived }.groupBy { it.bank.trim() }
+    val bank = openBank?.takeIf { it in groups.keys }
+    if (bank == null) {
+        item(key = "atotal") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Всего: ${money(FinanceMath.total(w))}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size], bank = "?")) }) { Text("+ Банк") }
             }
         }
-        accountItems(vm, list, onEdit)
+        groups.entries.sortedWith(compareBy({ it.key.isEmpty() }, { it.key.lowercase() })).forEach { (b, list) ->
+            item(key = "bank_$b") {
+                val active = list.filter { !it.archived }
+                Card(onClick = { setBank(b) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(list.first().color)), contentAlignment = Alignment.Center) {
+                            Text(if (b.isEmpty()) "💵" else "🏦", fontSize = 20.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (b.isEmpty()) "Без банка" else b, style = MaterialTheme.typography.titleMedium)
+                            Text(active.joinToString(" · ") { it.name }.ifEmpty { "все счета в архиве" }, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        val sum = active.filter { it.includeInTotal }.sumOf { FinanceMath.balance(it, w.transactions) }
+                        Text(money(sum), fontWeight = FontWeight.Bold, color = if (sum < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+        return
+    }
+    // Внутри банка: счета и карты с остатками, и куда относить операции из его уведомлений
+    val list = groups[bank].orEmpty()
+    item(key = "bank_head") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { setBank(null) }) { Text("← Банки") }
+            Text(if (bank.isEmpty()) "Без банка" else bank, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(money(list.filter { !it.archived && it.includeInTotal }.sumOf { FinanceMath.balance(it, w.transactions) }), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+    accountItems(vm, list, onEdit)
+    item(key = "bank_add") {
+        androidx.compose.material3.OutlinedButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size], bank = bank)) }, modifier = Modifier.fillMaxWidth()) {
+            Text("+ Счёт или карта")
+        }
+    }
+    val active = list.filter { !it.archived }
+    if (bank.isNotEmpty() && active.isNotEmpty()) item(key = "bank_notif") {
+        val ctx = LocalContext.current
+        val tick = vm.bankMapTick
+        // Имя банка, как его называют уведомления («Альфа-Банк»), и карты, с которых уже приходили операции
+        val seen = remember(tick) { app.calstats.BankQueue.seen(ctx) }.map { it.substringBefore('|') to it.substringAfter('|') }
+            .filter { FinanceMath.sameBank(it.first, bank) }
+        val notifBank = seen.firstOrNull()?.first ?: bank
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Операции из уведомлений банка", style = MaterialTheme.typography.titleSmall)
+                Text("Банк не всегда пишет, с какой карты списание. Если в уведомлении есть последние цифры карты — операция попадёт на выбранный для этой карты счёт, иначе — на счёт по умолчанию.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AccountPicker(vm, active, "По умолчанию", "bank:$notifBank", tick)
+                seen.map { it.second }.filter { it.isNotBlank() }.distinct().forEach { card -> AccountPicker(vm, active, "Карта •• $card", "card:$card", tick) }
+            }
+        }
     }
 }
 
