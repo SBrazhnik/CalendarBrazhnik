@@ -215,7 +215,7 @@ fun HabitsBody(vm: MainViewModel, modifier: Modifier = Modifier, edit0: Habit? =
             if (archived.isNotEmpty()) {
                 item { Text("Архив", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
                 items(archived, key = { "a" + it.id }) { h ->
-                    Card(onClick = { edit = h }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Card(onClick = { setEdit(h) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Text("${h.emoji} ${h.name}", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -224,7 +224,6 @@ fun HabitsBody(vm: MainViewModel, modifier: Modifier = Modifier, edit0: Habit? =
                 item { TextButton(onClick = { vm.showAlcoholHabit(true) }) { Text("Показать «Без алкоголя»") } }
             }
         }
-    }
 
     edit?.let { h -> HabitDialog(vm, h) { setEdit(null) } }
     detail?.let { id ->
