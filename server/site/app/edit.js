@@ -241,7 +241,7 @@ const SCHEMA = {
       ['categoryId', 'Категория', 'r', {list: 'finCategories', none: 'Без категории', lab: c => (c.emoji ? c.emoji + ' ' : '') + c.name}], ['date', 'Дата', 'd', {required: true}], ['note', 'Описание', 't']],
     make: () => ({id: uid(), type: 'EXPENSE', amount: 0, accountId: (L('accounts').find(a => !a.archived) || {}).id || '', date: today, note: '', source: 'Веб-кабинет', created: Date.now()}),
     check: o => !o.accountId ? 'Сначала добавьте счёт (вкладка «Счета»)' : !o.amount ? 'Укажите сумму' : o.type === 'TRANSFER' && !o.toAccountId ? 'Выберите счёт, на который перевод' : null},
-  accounts: {title: 'Счёт', label: o => o.name, fields: [['name', 'Название', 't'], ['type', 'Тип', 's', E.acc], ['startBalance', 'Начальный остаток', 'm'], ['includeInTotal', 'Учитывать в общем балансе', 'b'], ['archived', 'В архиве', 'b']],
+  accounts: {title: 'Счёт', label: o => o.name, fields: [['name', 'Название', 't'], ['type', 'Тип', 's', E.acc], ['bank', 'Банк', 't'], ['startBalance', 'Остаток', 'm'], ['balanceDate', 'Остаток на дату', 'd'], ['includeInTotal', 'Учитывать в общем балансе', 'b'], ['archived', 'В архиве', 'b']],
     make: () => ({id: uid(), name: '', type: 'CARD', startBalance: 0, color: argbInt(PAL[1]), includeInTotal: true, archived: false, created: Date.now()}), check: o => need(o, [['name', 'Введите название']])},
   finCategories: {title: 'Категория', label: o => o.name, fields: [['name', 'Название', 't'], ['emoji', 'Значок (эмодзи)', 't'], ['income', 'Это доходы', 'b'], ['archived', 'В архиве', 'b']],
     make: () => ({id: uid(), name: '', emoji: '💰', income: false, color: argbInt(PAL[2]), archived: false}), check: o => need(o, [['name', 'Введите название']])},

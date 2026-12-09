@@ -29,6 +29,10 @@ data class Account(
     val includeInTotal: Boolean = true,
     val archived: Boolean = false,
     val created: Long = System.currentTimeMillis(),
+    /** Банк, к которому относится счёт: счета группируются «Банк → счета». Пусто — без банка (наличные и т.п.). */
+    val bank: String = "",
+    /** Дата, на которую внесён остаток startBalance: операции до неё (включительно) в баланс не идут. Пусто — остаток «с самого начала». */
+    val balanceDate: String? = null,
 )
 
 enum class TxType(val title: String) { EXPENSE("Расход"), INCOME("Доход"), TRANSFER("Перевод") }
@@ -183,7 +187,9 @@ object FinanceDefaults {
 object FinanceMath {
     fun balance(a: Account, txs: List<Transaction>): Long {
         var b = a.startBalance
+        val from = a.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         for (t in txs) {
+            if (from != null && !t.localDate.isAfter(from)) continue
             when (t.type) {
                 TxType.EXPENSE -> if (t.accountId == a.id) b -= t.amount
                 TxType.INCOME -> if (t.accountId == a.id) b += t.amount
@@ -311,7 +317,7 @@ object BankImport {
     }
 
     fun parseAmount(s: String): Long? {
-        val t = s.replace(" ", "").replace(" ", "").replace("₽", "").replace("RUB", "").replace(',', '.').trim()
+        val t = s.replace(Regex("[\\s\\u00A0\\u202F]"), "").replace("₽", "").replace("RUB", "").replace(',', '.').trim()
         if (t.isEmpty()) return null
         val v = t.toBigDecimalOrNull() ?: return null
         return v.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong()

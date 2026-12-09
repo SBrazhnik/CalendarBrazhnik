@@ -100,7 +100,12 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     }
     // Выключенный модуль открыт — уходим на главную.
     LaunchedEffect(vm.disabledModules) { if (!vm.isEnabled(vm.tab)) vm.tab = Tab.HOME }
-    LaunchedEffect(vm.tab) { app.calstats.Usage.module(ctx, vm.tab) }
+    LaunchedEffect(vm.tab) {
+        app.calstats.Usage.module(ctx, vm.tab)
+        ModuleGroups.remember(vm.tab)
+        // «Тренировки» теперь раздел «Здоровья»
+        if (vm.tab == Tab.WORKOUTS) { vm.subViews["health"] = HView.TRAIN; if (!vm.isEnabled(Tab.HEALTH)) vm.setModuleEnabled(Tab.HEALTH, true); vm.tab = Tab.HEALTH }
+    }
 
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -115,6 +120,11 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
             Box(Modifier.fillMaxSize()) {
                 Crossfade(targetState = vm.tab, label = "tab") { t ->
+                    val group = ModuleGroups.of(t)
+                    CompositionLocalProvider(
+                        LocalGroupTitle provides group?.title?.takeIf { t != Tab.FINANCE },
+                        LocalModuleHeader provides (if (group != null && t != Tab.FINANCE) ({ GroupChips(vm, t) }) else null),
+                    ) {
                     when (t) {
                         Tab.HOME -> DashboardTab(vm, snackbar)
                         Tab.CALENDAR -> CalendarTab(vm, snackbar)
@@ -146,6 +156,7 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Tab.PARCELS -> ParcelsTab(vm, snackbar)
                         Tab.DEV -> DevTab(vm, snackbar)
                         Tab.MOVIES -> MoviesTab(vm, snackbar)
+                    }
                     }
                 }
                 vm.update?.let { UpdateBar(vm, it, Modifier.align(Alignment.BottomCenter)) }
@@ -197,7 +208,7 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
                 }
             }
             if (editMenu) {
-                val all = vm.moduleOrder.filter { it != Tab.HOME && it != Tab.ACCOUNTS && it != Tab.GUIDE }
+                val all = vm.moduleOrder.filter { it != Tab.HOME && it != Tab.ACCOUNTS && it != Tab.GUIDE && it !in ModuleGroups.CHILDREN }
                 val shown = all.filter { vm.isEnabled(it) }
                 Text(
                     "Стрелками меняйте порядок, переключателем — показывать ли модуль.",
@@ -222,8 +233,11 @@ private fun AppDrawer(vm: MainViewModel, drawer: DrawerState) {
                     }
                 }
             } else {
-                vm.enabledModules.filter { it != Tab.ACCOUNTS && it != Tab.GUIDE && it != Tab.HOME }.forEach { t ->
-                    DrawerItem({ ModuleIcon(t, false, 22.dp) }, t.title, vm.tab == t) { go { vm.tab = t } }
+                // Объединённые модули — одним пунктом: «Дом» (коммуналка, покупки, дела, растения, питомцы), «Финансы» (+ общие расходы)
+                vm.moduleOrder.filter { it != Tab.ACCOUNTS && it != Tab.GUIDE && it != Tab.HOME && it !in ModuleGroups.CHILDREN && ModuleGroups.visibleInMenu(vm, it) }.forEach { t ->
+                    val g = ModuleGroups.of(t)
+                    val sel = vm.tab == t || (g != null && g.members.any { it.first == vm.tab })
+                    DrawerItem({ ModuleIcon(t, false, 22.dp) }, g?.title ?: t.title, sel) { go { ModuleGroups.open(vm, ModuleGroups.entry(vm, t)) } }
                 }
             }
             DrawerDivider()

@@ -63,9 +63,28 @@ object BankQueue {
         val m = ctx.getSharedPreferences("bank_map", Context.MODE_PRIVATE)
         m.edit().putStringSet("seen", seen(ctx) + "${t.bank}|${t.card}").apply()
         val cur = list(ctx)
-        // одна и та же операция часто приходит дважды (обновление уведомления)
-        if (cur.any { it.id == t.id || (it.amount == t.amount && it.merchant == t.merchant && it.date == t.date && it.income == t.income) }) return
-        p(ctx).edit().putString("q", json.encodeToString((cur + t).takeLast(100))).apply()
+        // одна и та же операция часто приходит дважды: обновление уведомления, пуш + SMS, пуш от двух приложений банка
+        val now = t.at.takeIf { it > 0 } ?: System.currentTimeMillis()
+        fun twin(a: Long, amount: Long, income: Boolean, bank: String) =
+            amount == t.amount && income == t.income && bank == t.bank && kotlin.math.abs(a - now) < TWIN_MS
+        if (cur.any { it.id == t.id || (it.amount == t.amount && it.merchant == t.merchant && it.date == t.date && it.income == t.income) ||
+                (it.at > 0 && twin(it.at, it.amount, it.income, it.bank)) }) return
+        // уже принятые в «Финансы» за последние минуты
+        if (recent(ctx).any { twin(it.at, it.amount, it.income, it.bank) }) return
+        p(ctx).edit().putString("q", json.encodeToString((cur + t.copy(at = now)).takeLast(100))).apply()
+    }
+
+    private const val TWIN_MS = 15 * 60_000L
+
+    /** Недавно принятые операции — защита от дублей, когда SMS приходит уже после автодобавления пуша. */
+    @kotlinx.serialization.Serializable
+    data class Seen(val amount: Long, val income: Boolean, val bank: String, val at: Long)
+    fun recent(ctx: Context): List<Seen> = runCatching { json.decodeFromString<List<Seen>>(p(ctx).getString("recent", "[]")!!) }.getOrDefault(emptyList())
+    @Synchronized
+    fun remember(ctx: Context, txs: List<PendingTx>) {
+        val cut = System.currentTimeMillis() - 24 * 3600_000L
+        val add = txs.map { Seen(it.amount, it.income, it.bank, it.at.takeIf { a -> a > 0 } ?: System.currentTimeMillis()) }
+        p(ctx).edit().putString("recent", json.encodeToString((recent(ctx).filter { it.at > cut } + add).takeLast(200))).apply()
     }
 
     // ---------- «Это реклама»: похожие уведомления больше не попадают ----------

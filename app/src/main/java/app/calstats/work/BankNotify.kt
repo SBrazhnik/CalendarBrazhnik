@@ -19,6 +19,8 @@ data class PendingTx(
     val kind: String = "tx",
     /** Приложение, откуда пришло уведомление — чтобы открыть банк для оплаты. */
     val pkg: String = "",
+    /** Когда пришло уведомление (мс) — чтобы не задвоить одну операцию из пуша и SMS. */
+    val at: Long = 0L,
 ) {
     val isBill get() = kind == "bill"
 }
@@ -37,7 +39,8 @@ object BankNotify {
 
     private val EXPENSE = Regex("(?iu)(покупк|оплат|списан|перевод\\s|снят|платеж|платёж|расход)")
     private val INCOME = Regex("(?iu)(зачислен|пополнен|поступлен|возврат|перевод от|входящий|кэшбэк|cashback)")
-    private val MONEY = Regex("([+−-]?)\\s?(\\d{1,3}(?:[\\s\\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?)\\s?(?:₽|р\\b|руб|RUB|RUR)")
+    // Число целиком: «69388.12», «1 955,00», «2 000» — не с середины («1955» → не «955»)
+    private val MONEY = Regex("([+−-]?)\\s?(?<![\\d.,])((?:\\d{1,3}(?:[\\s\\u00A0\\u202F]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?)\\s?(?:₽|р\\b|руб|RUB|RUR)")
     /** Отмена/возврат операции — деньги вернулись. */
     private val REFUND = Regex("(?iu)(отмен[аеиы]|отменен|отменён|возврат|refund|reversal|отказ в операции)")
     /** Счёт к оплате, а не сама оплата. */
@@ -60,6 +63,7 @@ object BankNotify {
     /** Признаки настоящей операции — с ними даже «рекламные» слова не мешают. */
     private val REAL = Regex("(?iu)(списан|зачислен|покупка(?![а-яё])|баланс|остаток|доступно|[*•]\\s?\\d{4}|mir-\\d{4}|сч[её]т\\s?[*•]|отмен[аеы]|возврат средств)")
 
+    private val DATE_TIME = Regex("\\b\\d{1,2}[.:/]\\d{2}(?:[.:/]\\d{2,4})?(?:\\s?г\\.?)?")
     private val NOISE = Regex("(?iu)(баланс|доступно|остаток|комисси)[^\\n]*")
 
     /** Последние 4 цифры карты/счёта: «*1234», «•• 1234», «MIR-1234», «карта 1234», «счёт *1234». */
@@ -83,11 +87,17 @@ object BankNotify {
         val amount = BankImport.parseAmount(m.groupValues[2]) ?: return null
         if (amount <= 0) return null
         val income = !bill && (isIncome || m.groupValues[1] == "+")
-        val after = clean.substring(m.range.last + 1).trim().trim('.', ',', ' ', '·', '—', '-')
-        val merchant = after.split(Regex("[.\\n]")).firstOrNull()?.trim()?.take(60).orEmpty()
-            .ifBlank { title?.takeIf { !EXPENSE.containsMatchIn(it) && !INCOME.containsMatchIn(it) }.orEmpty() }
+        // Получатель/магазин — текст после суммы до конца предложения; даты, время и «огрызки» вроде «07» не годятся
+        val after = clean.substring(m.range.last + 1).replace(DATE_TIME, " ").trim().trim('.', ',', ' ', '·', '—', '-')
+        val cand = after.split(Regex("(?<=[^\\d])[.!?](?=\\s|$)|\\n")).firstOrNull()?.trim()?.trim('.', ',', ' ', '·', '—', '-')?.take(60).orEmpty()
+        val titleName = title?.trim()?.takeIf { it.isNotBlank() && !EXPENSE.containsMatchIn(it) && !INCOME.containsMatchIn(it) && !it.equals(bank, true) }.orEmpty()
+        val merchant = when {
+            bill && !title.isNullOrBlank() && !title.trim().equals(bank, true) -> title.trim().take(60)
+            cand.count { it.isLetter() } >= 3 -> cand
+            else -> titleName
+        }
         val card = CARD.find(full)?.groupValues?.get(1).orEmpty()
-        return PendingTx(id, bank, amount, income, merchant.replace(CARD, "").trim(), date, full.take(300), card, if (bill) "bill" else "tx", pkg)
+        return PendingTx(id, bank, amount, income, merchant.replace(CARD, "").trim(), date, full.take(300), card, if (bill) "bill" else "tx", pkg, System.currentTimeMillis())
     }
 }
 

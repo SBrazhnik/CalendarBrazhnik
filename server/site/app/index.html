@@ -286,11 +286,13 @@ async function load() {
 const W = () => D.workspace || {};
 const L = k => W()[k] || [];
 function balances() {
-  const acc = {}; L('accounts').forEach(a => acc[a.id] = a.startBalance || 0);
+  const acc = {}, from = {}; L('accounts').forEach(a => { acc[a.id] = a.startBalance || 0; if (a.balanceDate) from[a.id] = a.balanceDate; });
+  // Остаток «на дату»: операции до неё (включительно) уже учтены в остатке
+  const add = (id, d, v) => { if (!id || (from[id] && d <= from[id])) return; acc[id] = (acc[id] || 0) + v; };
   L('transactions').forEach(t => {
-    if (t.type === 'EXPENSE') acc[t.accountId] = (acc[t.accountId] || 0) - t.amount;
-    else if (t.type === 'INCOME') acc[t.accountId] = (acc[t.accountId] || 0) + t.amount;
-    else if (t.type === 'TRANSFER') { acc[t.accountId] = (acc[t.accountId] || 0) - t.amount; if (t.toAccountId) acc[t.toAccountId] = (acc[t.toAccountId] || 0) + (t.toAmount || t.amount); }
+    if (t.type === 'EXPENSE') add(t.accountId, t.date, -t.amount);
+    else if (t.type === 'INCOME') add(t.accountId, t.date, t.amount);
+    else if (t.type === 'TRANSFER') { add(t.accountId, t.date, -t.amount); add(t.toAccountId, t.date, t.toAmount || t.amount); }
   });
   return acc;
 }

@@ -153,7 +153,13 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 HView.TODAY -> TodayView(vm, day, { day = it }, onFood = { foodFor = day to it }, onProfile = { view = HView.PROFILE }, onWeight = { weightDialog = true })
                 HView.FOOD -> FoodView(vm, day, { day = it }) { foodFor = day to it }
                 HView.HABITS -> HabitsBody(vm)
-                HView.BODY, HView.SLEEPV, HView.TRAIN, HView.WEIGHT -> BodyView(vm, view) { weightDialog = true }
+                HView.BODY, HView.SLEEPV, HView.WEIGHT -> BodyView(vm, view) { weightDialog = true }
+                // Тренировки: модуль «Тренировки» целиком (программы, подходы, веса, рекорды) + сводка Samsung Health сверху
+                HView.TRAIN -> androidx.compose.runtime.CompositionLocalProvider(
+                    LocalEmbedded provides true,
+                    LocalGroupTitle provides null,
+                    LocalModuleHeader provides { TrainHeader(vm) },
+                ) { WorkoutsTab(vm, snackbar) }
                 HView.STATS -> StatsView(vm) { d -> day = d; view = HView.TODAY }
                 HView.MEDS -> MedsView(vm)
                 HView.BREATH -> BreathView(vm)
@@ -760,9 +766,6 @@ private fun BodyView(vm: MainViewModel, part: HView, onWeight: () -> Unit) {
                 }
             }
         }
-        if (part == HView.TRAIN && vm.isEnabled(app.calstats.Tab.WORKOUTS)) item {
-            androidx.compose.material3.OutlinedButton(onClick = { vm.tab = app.calstats.Tab.WORKOUTS }, modifier = Modifier.fillMaxWidth()) { Text("Подходы и веса — модуль «Тренировки»") }
-        }
         if (part == HView.WEIGHT) item {
             val log = vm.work.weightLog.takeLast(30)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -791,6 +794,31 @@ private fun BodyView(vm: MainViewModel, part: HView, onWeight: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Сводка тренировок из Samsung Health и привычка «Тренировка» — над модулем «Тренировки» в «Здоровье». */
+@Composable
+private fun TrainHeader(vm: MainViewModel) {
+    val h = vm.health
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (h != null && vm.healthGranted != 0) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val wk = h.workouts.filter { !it.date.isBefore(vm.today.minusDays(6)) }
+                    Text("Samsung Health", style = MaterialTheme.typography.titleMedium)
+                    Text("За 7 дней: ${wk.size} тренировок, ${Fmt.duration(wk.sumOf { it.minutes })}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    h.workouts.take(5).forEach { t ->
+                        Row {
+                            Text(t.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text("${Fmt.dateNoYear(t.date)} · ${Fmt.duration(t.minutes)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            AutoHabitCard(vm, "WORKOUT")
+        }
+        Text("Мои тренировки", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

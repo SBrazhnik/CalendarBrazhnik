@@ -125,6 +125,26 @@ internal fun ModuleScaffold(
     actions: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
+    val header = LocalModuleHeader.current
+    val fullContent: LazyListScope.() -> Unit = {
+        if (header != null) item(key = "_group_header") { header() }
+        content()
+    }
+    // Внутри другого модуля («Тренировки» в «Здоровье»): без своей шапки, кнопка добавления — сверху списка
+    if (LocalEmbedded.current) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (header != null) item(key = "_group_header") { header() }
+            fab?.let { (t, a) -> item(key = "_fab") { androidx.compose.material3.OutlinedButton(onClick = a, modifier = Modifier.fillMaxWidth()) { Text("+ $t") } } }
+            item(key = "_actions") { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() } }
+            content()
+        }
+        return
+    }
+    val shownTitle = LocalGroupTitle.current ?: title
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -137,7 +157,7 @@ internal fun ModuleScaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
                 ),
-                title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text(shownTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 actions = { actions() },
                 scrollBehavior = scroll,
             )
@@ -149,7 +169,7 @@ internal fun ModuleScaffold(
             Modifier.padding(pad).fillMaxSize(),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
+            content = fullContent,
         )
     }
 }

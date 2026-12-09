@@ -438,6 +438,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun acceptBank(ids: Set<String>, quiet: Boolean = false) {
         val list = bankPending.filter { it.id in ids && !it.isBill }
+        runCatching { BankQueue.remember(getApplication(), list) }
         updateWork { w0 ->
             val w = app.calstats.work.FinanceOps.ensureDefaults(w0)
             if (w.accounts.none { !it.archived }) return@updateWork w0

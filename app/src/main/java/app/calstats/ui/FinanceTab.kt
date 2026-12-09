@@ -117,7 +117,7 @@ import java.time.temporal.ChronoUnit
 
 private val INCOME_C = Color(0xFF2E8B6B)
 private val EXPENSE_C = Color(0xFFD9667A)
-private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "TXS" to "Операции", "DEBTS" to "Долги", "BUDGETS" to "Бюджеты", "PAYMENTS" to "Платежи", "GOALS" to "Цели", "ACCOUNTS" to "Счета")
+private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "TXS" to "Расходы и доходы", "ACCOUNTS" to "Счета", "BUDGETS" to "Бюджеты", "PAYMENTS" to "Платежи", "DEBTS" to "Долги", "GOALS" to "Цели", "SPLIT" to "Общие расходы")
 
 private fun money(k: Long) = SplitMath.money(k)
 
@@ -130,6 +130,7 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
     var view by navView(vm, "fin", "OVERVIEW")
     var month by remember { mutableStateOf(YearMonth.now()) }
+    var txFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("ALL") }
     var txSheet by remember { mutableStateOf<Transaction?>(null) }
     var accountDialog by remember { mutableStateOf<Account?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -214,7 +215,8 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            SubTabs("fin", FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { view = it }
+            // «Общие расходы» (чеки на компанию) — бывший модуль «Расходы», открывается как раздел Финансов
+            SubTabs("fin", FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { if (it == "SPLIT") ModuleGroups.open(vm, Tab.MONEY) else view = it }
             if (view in listOf("OVERVIEW", "TXS", "BUDGETS")) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { month = month.minusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
@@ -239,12 +241,13 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     "OVERVIEW" -> {
                         overview(vm, month, onTx = { txSheet = it }, onView = { view = it })
                     }
-                    "TXS" -> transactions(vm, month) { txSheet = it }
+                    "TXS" -> transactions(vm, month, txFilter, { txFilter = it }) { txSheet = it }
                     "DEBTS" -> debtsSection(vm, onDebt = { debtDialog = it }, onParty = { partyDialog = it }, onOpen = { debtSheet = it.id })
                     "BUDGETS" -> budgets(vm, month)
                     "PAYMENTS" -> payments(vm)
                     "GOALS" -> goals(vm)
                     "ACCOUNTS" -> accounts(vm) { accountDialog = it }
+                    "SPLIT" -> item { LaunchedEffect(Unit) { view = "OVERVIEW"; ModuleGroups.open(vm, Tab.MONEY) } }
                 }
             }
         }
@@ -430,9 +433,44 @@ private fun Donut(parts: List<Pair<Color, Long>>, total: Long) {
 
 // ======================= ОПЕРАЦИИ =======================
 
-private fun LazyListScope.transactions(vm: MainViewModel, month: YearMonth, onTx: (Transaction) -> Unit) {
+private fun LazyListScope.transactions(vm: MainViewModel, month: YearMonth, filter: String, setFilter: (String) -> Unit, onTx: (Transaction) -> Unit) {
     val w = vm.work
-    val txs = FinanceMath.inMonth(w.transactions, month)
+    val all = FinanceMath.inMonth(w.transactions, month)
+    val inc = FinanceMath.income(all)
+    val exp = FinanceMath.expense(all)
+    item(key = "txsum") {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row {
+                    Column(Modifier.weight(1f)) { Text("Доходы", style = MaterialTheme.typography.labelMedium); Text("+" + money(inc), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = INCOME_C) }
+                    Column(Modifier.weight(1f)) { Text("Расходы", style = MaterialTheme.typography.labelMedium); Text("−" + money(exp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                    Column(Modifier.weight(1f)) { Text("Итог", style = MaterialTheme.typography.labelMedium); Text((if (inc - exp >= 0) "+" else "−") + money(kotlin.math.abs(inc - exp)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("ALL" to "Все", "EXP" to "Расходы", "INC" to "Доходы", "TR" to "Переводы").forEach { (k, t) -> FilterChip(selected = filter == k, onClick = { setFilter(k) }, label = { Text(t) }) }
+                }
+                // По категориям — для расходов или доходов
+                if (filter == "EXP" || filter == "INC") {
+                    val type = if (filter == "EXP") TxType.EXPENSE else TxType.INCOME
+                    val byCat = all.filter { it.type == type }.groupBy { it.categoryId }.mapValues { e -> e.value.sumOf { it.amount } }.entries.sortedByDescending { it.value }
+                    val sum = byCat.sumOf { it.value }.coerceAtLeast(1)
+                    byCat.take(6).forEach { (cid, v) ->
+                        val c = w.category(cid)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${c?.emoji ?: "•"} ${c?.name ?: "Без категории"}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${v * 100 / sum}% · " + money(v), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val txs = when (filter) {
+        "EXP" -> all.filter { it.type == TxType.EXPENSE }
+        "INC" -> all.filter { it.type == TxType.INCOME }
+        "TR" -> all.filter { it.type == TxType.TRANSFER }
+        else -> all
+    }
     if (txs.isEmpty()) {
         item { Text("Операций за этот месяц нет.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp)) }
         return
@@ -870,10 +908,26 @@ private fun LazyListScope.accounts(vm: MainViewModel, onEdit: (Account) -> Unit)
     item(key = "atotal") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Всего: ${money(FinanceMath.total(w))}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size])) }) { Text("+ Счёт") }
+            TextButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size], bank = "?")) }) { Text("+ Банк") }
         }
     }
-    items(w.accounts.sortedBy { it.archived }, key = { "a" + it.id }) { a ->
+    // Банк → его счета; без банка — отдельной группой
+    val groups = w.accounts.sortedBy { it.archived }.groupBy { it.bank.trim() }.entries.sortedWith(compareBy({ it.key.isEmpty() }, { it.key.lowercase() }))
+    groups.forEach { (bank, list) ->
+        item(key = "bank_$bank") {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (bank.isEmpty()) "Без банка" else "🏦 $bank", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(money(list.filter { !it.archived && it.includeInTotal }.sumOf { FinanceMath.balance(it, w.transactions) }), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size], bank = bank)) }) { Text("+ Счёт") }
+            }
+        }
+        accountItems(vm, list, onEdit)
+    }
+}
+
+private fun LazyListScope.accountItems(vm: MainViewModel, list: List<Account>, onEdit: (Account) -> Unit) {
+    val w = vm.work
+    items(list, key = { "a" + it.id }) { a ->
         val bal = FinanceMath.balance(a, w.transactions)
         Card(onClick = { onEdit(a) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -883,7 +937,7 @@ private fun LazyListScope.accounts(vm: MainViewModel, onEdit: (Account) -> Unit)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.name + if (a.archived) " (архив)" else "", style = MaterialTheme.typography.titleMedium)
-                    Text(a.type.title + if (!a.includeInTotal) " · не в общем балансе" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(a.type.title + (a.balanceDate?.let { " · остаток на " + Fmt.dateNoYear(LocalDate.parse(it)) } ?: "") + if (!a.includeInTotal) " · не в общем балансе" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(money(bal), fontWeight = FontWeight.Bold, color = if (bal < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             }
@@ -898,6 +952,10 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
     var name by remember { mutableStateOf(a.name) }
     var type by remember { mutableStateOf(a.type) }
     var start by remember { mutableStateOf(if (a.startBalance != 0L) SplitMath.plain(a.startBalance) else "") }
+    var bank by remember { mutableStateOf(a.bank.takeIf { it != "?" }.orEmpty()) }
+    val newBank = a.bank == "?"
+    var balDate by remember { mutableStateOf(a.balanceDate?.let { LocalDate.parse(it) } ?: if (exists) null else vm.today) }
+    val ctx = LocalContext.current
     var inTotal by remember { mutableStateOf(a.includeInTotal) }
     var archived by remember { mutableStateOf(a.archived) }
     var color by remember { mutableStateOf(a.color) }
@@ -907,16 +965,30 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
         title = { Text(if (exists) "Счёт" else "Новый счёт") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Название: Т-Банк, Сбер, кошелёк") }, singleLine = true,
+                OutlinedTextField(bank, { bank = it }, label = { Text("Банк: Альфа-Банк, Сбер, Т-Банк…") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                val banks = w.accounts.map { it.bank.trim() }.filter { it.isNotEmpty() && it != "?" }.distinct()
+                if (banks.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    banks.forEach { b -> FilterChip(selected = bank == b, onClick = { bank = if (bank == b) "" else b }, label = { Text(b) }) }
+                }
+                OutlinedTextField(name, { name = it }, label = { Text(if (newBank) "Первый счёт: карта, накопительный, кредитка" else "Счёт: зарплатная карта, накопительный…") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AccountType.entries.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text("${t.emoji} ${t.title}") }) }
                 }
                 OutlinedTextField(
                     start, { v -> start = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' } },
-                    label = { Text(if (exists) "Начальный остаток, ₽" else "Сколько сейчас на счёте, ₽") }, singleLine = true,
+                    label = { Text("Остаток, ₽") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(balDate?.let { "на " + Fmt.date(it) + " (операции после — прибавятся)" } ?: "с самого начала (все операции считаются)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        val d = balDate ?: vm.today
+                        android.app.DatePickerDialog(ctx, { _, y, m, dd -> balDate = LocalDate.of(y, m + 1, dd) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+                    }) { Text("Дата") }
+                    if (balDate != null) TextButton(onClick = { balDate = null }) { Text("✕") }
+                }
                 ColorPicker(color) { color = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(inTotal, { inTotal = it })
@@ -933,7 +1005,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork {
                     FinanceOps.upsertAccount(FinanceOps.ensureDefaults(it), a.copy(name = name.trim(), type = type, startBalance = SplitMath.parse(start) ?: 0,
-                        includeInTotal = inTotal, archived = archived, color = color))
+                        includeInTotal = inTotal, archived = archived, color = color, bank = bank.trim(), balanceDate = balDate?.toString()))
                 }
                 onDismiss()
             }) { Text("Сохранить") }
