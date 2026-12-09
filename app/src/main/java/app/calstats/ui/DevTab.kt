@@ -216,11 +216,7 @@ private fun DevContent(vm: MainViewModel, snackbar: SnackbarHostState, onLock: (
         if (loading) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.size(8.dp)); Text("Обновляю…") } }
         error?.let { e -> item { Text("⚠ $e", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
         if (configured) item {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Все · ${issues.size}", "Открытые · ${issues.count { it.open }}", "Готово · ${issues.count { !it.open }}").forEachIndexed { i, t ->
-                    FilterChip(filter == i, { filter = i }, label = { Text(t) })
-                }
-            }
+            PillGrid(listOf("Все · ${issues.size}", "Открытые · ${issues.count { it.open }}", "Готово · ${issues.count { !it.open }}").mapIndexed { i, t -> "$i" to t }, "$filter") { filter = it.toInt() }
         }
         if (configured && !loading && shown.isEmpty()) item { Text("Запросов пока нет. Нажмите «Запрос», чтобы предложить доработку или задать вопрос.", style = MaterialTheme.typography.bodyMedium) }
         shown.forEach { iss ->

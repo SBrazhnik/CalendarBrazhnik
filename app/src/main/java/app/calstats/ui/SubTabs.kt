@@ -26,6 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 
 /** Порядок и скрытые разделы модуля — у каждого пользователя свои. */
 object SubTabsPrefs {
@@ -53,10 +59,7 @@ fun SubTabs(key: String, items: List<Pair<String, String>>, selected: String, mo
     val title = items.toMap()
     // Текущий раздел скрыли — переходим на первый видимый
     LaunchedEffect(visible, selected) { if (selected !in visible && visible.isNotEmpty() && selected in ids) onSelect(visible.first()) }
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        visible.forEach { id -> FilterChip(selected = selected == id, onClick = { onSelect(id) }, label = { Text(title[id].orEmpty(), maxLines = 1) }) }
-        AssistChip(onClick = { edit = true }, label = { Text("✎") })
-    }
+    PillGrid(visible.map { it to title[it].orEmpty() }, selected, modifier, onEdit = { edit = true }, onSelect = onSelect)
     if (edit) {
         var order by remember { mutableStateOf(ordered) }
         var hid by remember { mutableStateOf(hidden) }
@@ -79,5 +82,45 @@ fun SubTabs(key: String, items: List<Pair<String, String>>, selected: String, mo
             confirmButton = { TextButton(onClick = { SubTabsPrefs.save(ctx, key, order, hid); tick++; edit = false }) { Text("Сохранить") } },
             dismissButton = { TextButton(onClick = { SubTabsPrefs.save(ctx, key, emptyList(), emptySet()); tick++; edit = false }) { Text("Сбросить") } },
         )
+    }
+}
+
+
+/**
+ * Разделы сеткой ровных «пилюль» по 3 в ряд и черта под ними — как в «Профиль и настройки».
+ * Последняя строка добивается пустыми ячейками, чтобы всё стояло по одной сетке.
+ */
+@Composable
+fun PillGrid(items: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, columns: Int = 3, onEdit: (() -> Unit)? = null, onSelect: (String) -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val cells: List<Pair<String, String>?> = items + (if (onEdit != null) listOf("__edit" to "✎") else emptyList())
+    val rows = cells.chunked(columns)
+    Column(modifier.fillMaxWidth().padding(top = 4.dp)) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (row + List(columns - row.size) { null }).forEach { cell ->
+                    if (cell == null) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    else {
+                        val (id, t) = cell
+                        val sel = id == selected
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.weight(1f).height(40.dp)
+                                .clip(shape)
+                                .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                                .clickable { if (id == "__edit") onEdit?.invoke() else onSelect(id) }
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(t, style = MaterialTheme.typography.labelMedium, maxLines = 2, lineHeight = 13.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                color = if (sel) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+        }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 2.dp, bottom = 4.dp))
     }
 }

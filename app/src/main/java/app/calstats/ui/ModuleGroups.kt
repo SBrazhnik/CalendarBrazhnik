@@ -63,9 +63,8 @@ val LocalEmbedded = compositionLocalOf { false }
 @Composable
 fun GroupChips(vm: MainViewModel, current: Tab, modifier: Modifier = Modifier) {
     val g = ModuleGroups.of(current) ?: return
-    LazyRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(g.members) { (t, title) ->
-            FilterChip(selected = t == current, onClick = { if (t != current) ModuleGroups.open(vm, t) }, label = { Text(title) })
-        }
+    PillGrid(g.members.map { it.first.name to it.second }, current.name, modifier) { id ->
+        val t = Tab.valueOf(id)
+        if (t != current) ModuleGroups.open(vm, t)
     }
 }

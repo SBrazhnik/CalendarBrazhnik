@@ -206,13 +206,11 @@ fun MoviesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         }
         // Вкладки
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val tabs = listOf("WATCHING" to "Смотрю", "WANT" to "Хочу", "WATCHED" to "Просмотрено", "DROPPED" to "Брошено", "ALL" to "Все", "TOP" to "Подборки")
-                items(tabs) { (k, t) ->
-                    val n = when (k) { "ALL" -> all.size; "TOP" -> null; else -> counts[MovieStatus.valueOf(k)] ?: 0 }
-                    FilterChip(cur == k, { tab = k }, label = { Text(if (n != null) "$t $n" else t) })
-                }
-            }
+            val tabs = listOf("WATCHING" to "Смотрю", "WANT" to "Хочу", "WATCHED" to "Просмотрено", "DROPPED" to "Брошено", "ALL" to "Все", "TOP" to "Подборки")
+            PillGrid(tabs.map { (k, t) ->
+                val n = when (k) { "ALL" -> all.size; "TOP" -> null; else -> counts[MovieStatus.valueOf(k)] ?: 0 }
+                k to (if (n != null) "$t · $n" else t)
+            }, cur) { tab = it }
         }
         if (cur == "TOP") {
             item { TopCollections(vm, all) { m -> save(m); vm.message = "Добавлено: ${m.title}" } }
