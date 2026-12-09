@@ -110,7 +110,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
-internal enum class HView(val title: String) { TODAY("День"), FOOD("Питание"), BODY("Активность"), VITALS("Давление и анализы"), MEDS("Лекарства"), BREATH("Дыхание"), CYCLE("Цикл"), STATS("Статистика"), PROFILE("Профиль") }
+internal enum class HView(val title: String) { TODAY("День"), HABITS("Привычки"), FOOD("Питание"), BODY("Шаги"), SLEEPV("Сон"), TRAIN("Тренировки"), WEIGHT("Вес"), VITALS("Давление и анализы"), MEDS("Лекарства"), BREATH("Дыхание"), CYCLE("Цикл"), STATS("Статистика"), PROFILE("Профиль") }
 
 private val PROT = Color(0xFF4A6A8A)
 private val FAT = Color(0xFFC9A46A)
@@ -152,7 +152,8 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             when (view) {
                 HView.TODAY -> TodayView(vm, day, { day = it }, onFood = { foodFor = day to it }, onProfile = { view = HView.PROFILE }, onWeight = { weightDialog = true })
                 HView.FOOD -> FoodView(vm, day, { day = it }) { foodFor = day to it }
-                HView.BODY -> BodyView(vm) { weightDialog = true }
+                HView.HABITS -> HabitsBody(vm)
+                HView.BODY, HView.SLEEPV, HView.TRAIN, HView.WEIGHT -> BodyView(vm, view) { weightDialog = true }
                 HView.STATS -> StatsView(vm) { d -> day = d; view = HView.TODAY }
                 HView.MEDS -> MedsView(vm)
                 HView.BREATH -> BreathView(vm)
@@ -702,7 +703,7 @@ private fun CustomFoodDialog(name0: String, onDismiss: () -> Unit, onSave: (Food
 // ======================= АКТИВНОСТЬ =======================
 
 @Composable
-private fun BodyView(vm: MainViewModel, onWeight: () -> Unit) {
+private fun BodyView(vm: MainViewModel, part: HView, onWeight: () -> Unit) {
     val h = vm.health
     val p = vm.work.healthProfile
     LazyColumn(
@@ -710,26 +711,45 @@ private fun BodyView(vm: MainViewModel, onWeight: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (vm.healthGranted == 0 || h == null) {
+        if (part != HView.WEIGHT && (vm.healthGranted == 0 || h == null)) {
             item { ConnectCard(vm) }
-        } else {
-            item {
+        } else if (h != null && part != HView.WEIGHT) {
+            if (part == HView.BODY) item {
+                val i = h.days.indexOf(vm.today)
+                val st = if (i >= 0) h.steps.getOrElse(i) { 0 } else 0
+                val goal = p?.stepsGoal ?: 8000
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Сегодня", style = MaterialTheme.typography.titleMedium)
+                        Metric("🚶", "$st", "шагов из $goal", Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { (st.toFloat() / goal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                            color = CARB, trackColor = CARB.copy(alpha = 0.18f), drawStopIndicator = {})
+                        Text("За 2 недели: " + h.steps.takeLast(14).sum() + " шагов · дней с целью: " + h.steps.takeLast(14).count { it >= goal },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (part == HView.BODY || part == HView.TRAIN) item { AutoHabitCard(vm, if (part == HView.BODY) "STEPS" else "WORKOUT") }
+            if (part == HView.BODY) item {
                 ChartCard("Шаги за 2 недели", "в среднем ${h.steps.dropLast(1).takeLast(7).let { if (it.isEmpty()) 0 else it.average().toLong() }} за неделю") {
                     Bars(h.steps.takeLast(14).map { it.toDouble() }, h.days.takeLast(14), CARB, (p?.stepsGoal ?: 8000).toDouble())
                 }
             }
-            item {
+            if (part == HView.SLEEPV) item {
                 val sl = h.sleepMin.takeLast(14).filter { it > 0 }
                 ChartCard("Сон", if (sl.isEmpty()) "нет данных" else "в среднем ${Fmt.duration(sl.average().toLong())}") {
                     Bars(h.sleepMin.takeLast(14).map { it / 60.0 }, h.days.takeLast(14), SLEEP, (p?.sleepGoalMin ?: 480) / 60.0)
                 }
             }
-            if (h.workouts.isNotEmpty()) {
+            if (part == HView.TRAIN) {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val wk = h.workouts.filter { !it.date.isBefore(vm.today.minusDays(6)) }
                             Text("Тренировки", style = MaterialTheme.typography.titleMedium)
-                            h.workouts.take(10).forEach { t ->
+                            Text("За 7 дней: ${wk.size}, ${Fmt.duration(wk.sumOf { it.minutes })} · из Samsung Health", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (h.workouts.isEmpty()) Text("Тренировок пока нет — они появятся, когда Samsung Health их запишет.", style = MaterialTheme.typography.bodySmall)
+                            h.workouts.take(30).forEach { t ->
                                 Row {
                                     Text(t.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                     Text("${Fmt.dateNoYear(t.date)} · ${Fmt.duration(t.minutes)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -740,7 +760,10 @@ private fun BodyView(vm: MainViewModel, onWeight: () -> Unit) {
                 }
             }
         }
-        item {
+        if (part == HView.TRAIN && vm.isEnabled(app.calstats.Tab.WORKOUTS)) item {
+            androidx.compose.material3.OutlinedButton(onClick = { vm.tab = app.calstats.Tab.WORKOUTS }, modifier = Modifier.fillMaxWidth()) { Text("Подходы и веса — модуль «Тренировки»") }
+        }
+        if (part == HView.WEIGHT) item {
             val log = vm.work.weightLog.takeLast(30)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -766,6 +789,33 @@ private fun BodyView(vm: MainViewModel, onWeight: () -> Unit) {
                         WeightLine(log.map { it.kg })
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Связка «Здоровье» ↔ «Привычки»: привычка, которая отмечается сама по шагам или тренировкам. */
+@Composable
+private fun AutoHabitCard(vm: MainViewModel, kind: String) {
+    val w = vm.work
+    val h = w.habits.firstOrNull { !it.archived && it.auto == kind }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Привычка", style = MaterialTheme.typography.titleMedium)
+            if (h != null) {
+                val v = app.calstats.work.HabitMath.values(w.habitLogs, h.id)
+                val streak = app.calstats.work.HabitMath.streak(h, v, vm.today)
+                val week = app.calstats.work.HabitMath.weekCount(h, v, vm.today)
+                Text("${h.emoji} ${h.name} — отмечается сама. На этой неделе: $week" + if (streak > 0) " · 🔥 $streak подряд" else "", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Text(if (kind == "STEPS") "Сделайте шаги привычкой: день отметится сам, когда Samsung Health насчитает 10 000 шагов, — с серией и наградами."
+                    else "Сделайте тренировки привычкой: день отметится сам, когда в Samsung Health будет тренировка от 20 минут.", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.OutlinedButton(onClick = {
+                    val t = app.calstats.work.HABIT_TEMPLATES.first { it.auto == kind }
+                    vm.updateWork { app.calstats.work.HabitOps.upsert(it, t.copy(id = app.calstats.work.newId(), created = vm.today.toString())) }
+                    vm.health?.let { s -> vm.updateWork { app.calstats.work.HabitOps.applyAuto(it, s) } }
+                    vm.message = "Привычка «${t.name}» добавлена"
+                }) { Text(if (kind == "STEPS") "+ Привычка «10 000 шагов»" else "+ Привычка «Тренировка»") }
             }
         }
     }

@@ -100,12 +100,6 @@ fun HabitsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
     val today = vm.today
     var edit by remember { mutableStateOf<Habit?>(null) }
-    var detail by remember { mutableStateOf<String?>(null) }
-    val habits = w.habits.filter { !it.archived }
-    val doToday = habits.filter { it.kind == HabitKind.DO && it.scheduled(today) }
-    val doneToday = doToday.count { HabitMath.done(it, HabitMath.values(w.habitLogs, it.id), today) }
-    val weekStart = today.with(DayOfWeek.MONDAY)
-
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
@@ -124,11 +118,36 @@ fun HabitsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
+        HabitsBody(vm, Modifier.padding(pad), edit, { edit = it }, bottom = 96.dp, showAdd = false)
+    }
+}
+
+/** Список привычек с неделями — и в модуле «Привычки», и во вкладке «Привычки» в «Здоровье». */
+@Composable
+fun HabitsBody(vm: MainViewModel, modifier: Modifier = Modifier, edit0: Habit? = null, setEdit0: ((Habit?) -> Unit)? = null, bottom: androidx.compose.ui.unit.Dp = 32.dp, showAdd: Boolean = true) {
+    val w = vm.work
+    val today = vm.today
+    var editLocal by remember { mutableStateOf<Habit?>(null) }
+    val edit = if (setEdit0 != null) edit0 else editLocal
+    val setEdit: (Habit?) -> Unit = setEdit0 ?: { editLocal = it }
+    var detail by remember { mutableStateOf<String?>(null) }
+    val habits = w.habits.filter { !it.archived }
+    val doToday = habits.filter { it.kind == HabitKind.DO && it.scheduled(today) }
+    val doneToday = doToday.count { HabitMath.done(it, HabitMath.values(w.habitLogs, it.id), today) }
+    // Листание недель: 0 — текущая, -1 — прошлая и т.д.
+    var weekOffset by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    val weekStart = today.with(DayOfWeek.MONDAY).plusWeeks(weekOffset.toLong())
         LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+            modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (showAdd) item {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { setEdit(Habit(newId(), "", color = PALETTE[w.habits.size % PALETTE.size], created = today.toString())) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                ) { Text("+ Привычка") }
+            }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)) {
                     Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -145,7 +164,18 @@ fun HabitsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
-            // Шапка недели
+            // Шапка недели: листание назад/вперёд
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { weekOffset-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Прошлая неделя") }
+                    Text(
+                        when (weekOffset) { 0 -> "Эта неделя"; -1 -> "Прошлая неделя"; else -> Fmt.dateNoYear(weekStart) + " – " + Fmt.dateNoYear(weekStart.plusDays(6)) },
+                        Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall,
+                    )
+                    if (weekOffset != 0) TextButton(onClick = { weekOffset = 0 }) { Text("Сегодня") }
+                    IconButton(enabled = weekOffset < 0, onClick = { weekOffset++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующая неделя") }
+                }
+            }
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp)) {
                     Spacer(Modifier.weight(1f))
@@ -196,11 +226,11 @@ fun HabitsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         }
     }
 
-    edit?.let { h -> HabitDialog(vm, h) { edit = null } }
+    edit?.let { h -> HabitDialog(vm, h) { setEdit(null) } }
     detail?.let { id ->
         HabitDetailSheet(vm, id, onEdit = { h ->
             detail = null
-            edit = h
+            setEdit(h)
         }) { detail = null }
     }
 }
@@ -276,7 +306,7 @@ private fun DoCard(vm: MainViewModel, h: Habit, weekStart: LocalDate, onOpen: ()
                         h.perWeek?.let { "${HabitMath.weekCount(h, v, vm.today)}/$it за неделю" },
                         if (h.perWeek == null && h.days.size < 7) h.days.sorted().joinToString(",") { Fmt.weekdayShort(it - 1).lowercase() } else null,
                         h.remind?.let { "⏰ $it" },
-                        when (h.auto) { "STEPS" -> "🚶 авто"; "SLEEP" -> "😴 авто"; "WATER" -> "💧 авто"; else -> null },
+                        when (h.auto) { "STEPS" -> "🚶 авто"; "SLEEP" -> "😴 авто"; "WATER" -> "💧 авто"; "WORKOUT" -> "🏋 авто"; else -> null },
                     ).joinToString(" · ").ifEmpty { "каждый день" },
                     color,
                     Modifier.weight(1f),
@@ -294,6 +324,13 @@ private fun DoCard(vm: MainViewModel, h: Habit, weekStart: LocalDate, onOpen: ()
                     }))
                 }
             }
+            // Привычка про шаги / тренировки без автоотметки — предложить связать со «Здоровьем»
+            val guess = if (h.auto == null && h.kind == HabitKind.DO) app.calstats.work.HabitOps.guessAuto(h) else null
+            if (guess != null && vm.healthGranted != 0) TextButton(onClick = {
+                vm.updateWork { w -> app.calstats.work.HabitOps.upsert(w, h.copy(auto = guess.first, autoMin = guess.second)) }
+                vm.health?.let { s -> vm.updateWork { w -> app.calstats.work.HabitOps.applyAuto(w, s) } }
+                vm.message = "Теперь «${h.name}» отмечается сама по Samsung Health"
+            }) { Text(if (guess.first == "STEPS") "Отмечать по шагам из Samsung Health (${guess.second / 1000} тыс.)" else "Отмечать по тренировкам из Samsung Health") }
         }
     }
 }
@@ -583,6 +620,9 @@ private fun HabitDialog(vm: MainViewModel, h: Habit, onDismiss: () -> Unit) {
                         }
                         listOf(7, 8).forEach { hh ->
                             FilterChip(selected = auto == "SLEEP" && autoMin == hh * 60, onClick = { auto = "SLEEP"; autoMin = hh * 60 }, label = { Text("Сон $hh ч") })
+                        }
+                        listOf(20, 40).forEach { mn ->
+                            FilterChip(selected = auto == "WORKOUT" && autoMin == mn, onClick = { auto = "WORKOUT"; autoMin = mn }, label = { Text("Тренировка $mn+ мин") })
                         }
                         listOf(1500, 2000).forEach { ml ->
                             FilterChip(selected = auto == "WATER" && autoMin == ml, onClick = { auto = "WATER"; autoMin = ml }, label = { Text("Вода ${ml / 1000.0} л".replace(".0 ", " ").replace('.', ',')) })

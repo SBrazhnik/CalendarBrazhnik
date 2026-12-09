@@ -25,7 +25,7 @@ data class Habit(
     val remind: String? = null,
     /** Цель «N раз в неделю» вместо «каждый выбранный день». */
     val perWeek: Int? = null,
-    /** Отмечать автоматически по Samsung Health: STEPS (шагов ≥ autoMin) или SLEEP (минут сна ≥ autoMin). */
+    /** Отмечать автоматически по Samsung Health: STEPS (шагов ≥ autoMin), SLEEP (минут сна ≥ autoMin), WORKOUT (минут тренировок ≥ autoMin), WATER (мл). */
     val auto: String? = null,
     val autoMin: Int = 0,
     /** «Заморозка»: дни болезни/отпуска — не нужны и серию не рвут. */
@@ -142,6 +142,18 @@ object HabitOps {
         return w.copy(habitLogs = rest + (cur?.copy(note = note) ?: HabitLog(habitId, date.toString(), 0, note)))
     }
 
+    /** По названию угадать, можно ли отмечать привычку автоматически: «10 000 шагов» → STEPS 10000, «Тренировка» → WORKOUT 20. */
+    fun guessAuto(h: Habit): Pair<String, Int>? {
+        val n = h.name.lowercase()
+        if ("шаг" in n) {
+            val num = Regex("(\\d[\\d\\s]*)").find(n)?.value?.filter(Char::isDigit)?.toIntOrNull()
+            val k = if (num != null && ("тыс" in n || num < 100)) num * 1000 else num
+            return "STEPS" to (k?.takeIf { it in 1000..50000 } ?: 10000)
+        }
+        if ("трениров" in n || "спортзал" in n || "фитнес" in n) return "WORKOUT" to 20
+        return null
+    }
+
     /** Автоотметки по шагам и сну из Samsung Health. */
     fun applyAuto(w: Workspace, s: HealthSnapshot): Workspace {
         var out = w
@@ -150,6 +162,7 @@ object HabitOps {
                 val v = when (h.auto) {
                     "STEPS" -> s.steps.getOrNull(i); "SLEEP" -> s.sleepMin.getOrNull(i)
                     "WATER" -> w.waterLog.filter { it.date == d.toString() }.sumOf { it.ml }.toLong()
+                    "WORKOUT" -> s.workouts.filter { it.date == d }.sumOf { it.minutes }
                     else -> null
                 } ?: return@forEachIndexed
                 val cur = HabitMath.values(out.habitLogs, h.id)[d] ?: 0
@@ -178,7 +191,8 @@ val HABIT_TEMPLATES = listOf(
     Habit("t1", "Вода", "💧", 0xFF3FA3B5.toInt(), HabitKind.DO, 8, "стаканов"),
     Habit("t2", "Зарядка", "🤸", 0xFF1F3A2B.toInt()),
     Habit("t3", "Чтение", "📖", 0xFF7C6BD6.toInt(), target = 1, unit = "20 минут"),
-    Habit("t4", "10 000 шагов", "🚶", 0xFF2E8B6B.toInt()),
+    Habit("t4", "10 000 шагов", "🚶", 0xFF2E8B6B.toInt(), auto = "STEPS", autoMin = 10000),
+    Habit("t9", "Тренировка", "🏋", 0xFFB5543F.toInt(), auto = "WORKOUT", autoMin = 20),
     Habit("t5", "Сон до 23:00", "😴", 0xFF4F6BD8.toInt()),
     Habit("t6", "Медитация", "🧘", 0xFFC9963A.toInt()),
     Habit("t7", "Без сладкого", "🍬", 0xFFD9667A.toInt(), HabitKind.QUIT),
