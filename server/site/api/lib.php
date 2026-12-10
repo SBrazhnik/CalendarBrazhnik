@@ -8,6 +8,7 @@ declare(strict_types=1);
 const APP_VERSION = 1;
 const MAX_BODY = 30 * 1024 * 1024;   // 30 МБ на одну отправку
 const KEEP_HISTORY = 10;             // сколько прошлых версий данных хранить
+const TOKEN_TTL_DAYS = 180;          // сессия живёт, пока устройство не молчит столько дней
 
 function cfg(): array {
     static $c = null;
@@ -178,6 +179,11 @@ function auth(): array {
     $st->execute([$hash]);
     $u = $st->fetch();
     if (!$u) fail(401, 'Сессия истекла — войдите заново');
+    // Сессия, которой не пользовались дольше TOKEN_TTL_DAYS, перестаёт действовать
+    if (now() - (int) $u['used'] > TOKEN_TTL_DAYS * 86400000) {
+        db()->prepare('DELETE FROM zr_tokens WHERE hash = ?')->execute([$hash]);
+        fail(401, 'Сессия истекла — войдите заново');
+    }
     if (now() - (int) $u['used'] > 60000) db()->prepare('UPDATE zr_tokens SET used = ? WHERE hash = ?')->execute([now(), $hash]);
     $u['token_hash'] = $hash;
     return $u;
@@ -185,6 +191,8 @@ function auth(): array {
 
 function new_token(int $userId, string $device): string {
     $t = bin2hex(random_bytes(32));
+    // Заодно убираем давно просроченные сессии этого пользователя
+    db()->prepare('DELETE FROM zr_tokens WHERE user_id = ? AND used < ?')->execute([$userId, now() - TOKEN_TTL_DAYS * 86400000]);
     db()->prepare('INSERT INTO zr_tokens (hash, user_id, device, created, used) VALUES (?, ?, ?, ?, ?)')
         ->execute([hash('sha256', $t), $userId, mb_substr($device, 0, 190), now(), now()]);
     return $t;

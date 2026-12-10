@@ -255,6 +255,33 @@ object Cloud {
         return w
     }
 
+    /** Устройство, где выполнен вход в аккаунт. */
+    data class Session(val id: String, val device: String, val created: Long, val used: Long, val current: Boolean)
+
+    fun sessions(ctx: Context): List<Session> {
+        val o = request(ctx, "sessions")
+        return (o["items"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val i = e as? JsonObject ?: return@mapNotNull null
+            Session(
+                id = i.str("id").orEmpty(),
+                device = i.str("device").orEmpty(),
+                created = i.long("created") ?: 0L,
+                used = i.long("used") ?: 0L,
+                current = (i["current"] as? JsonPrimitive)?.booleanOrNull == true,
+            )
+        }
+    }
+
+    /** Отозвать устройство. Если это текущее — вход на телефоне тоже сбрасывается. */
+    fun revokeSession(ctx: Context, id: String): Boolean {
+        val o = request(ctx, "session_revoke", body("id" to id))
+        val cur = (o["current"] as? JsonPrimitive)?.booleanOrNull == true
+        if (cur) sp(ctx).edit().remove("token").putInt("version", 0).apply()
+        return cur
+    }
+
+    fun revokeOtherSessions(ctx: Context) { request(ctx, "sessions_revoke_others", "{}") }
+
     fun fail(ctx: Context, e: Throwable) = setError(ctx, e.message ?: e.javaClass.simpleName)
 
     /** Дополнительно для веб-кабинета: события календаря, названия направлений, посылки, дни рождения. */

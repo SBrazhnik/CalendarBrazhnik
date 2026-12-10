@@ -202,6 +202,46 @@ switch ($route) {
         out(['ok' => true]);
     }
 
+    // ---------- устройства, где выполнен вход ----------
+    case 'sessions': {
+        $u = auth();
+        $st = db()->prepare('SELECT hash, device, created, used FROM zr_tokens WHERE user_id = ? AND used > ? ORDER BY used DESC');
+        $st->execute([(int) $u['id'], now() - TOKEN_TTL_DAYS * 86400000]);
+        $items = [];
+        foreach ($st as $r) {
+            $items[] = [
+                'id' => substr((string) $r['hash'], 0, 12),
+                'device' => $r['device'],
+                'created' => (int) $r['created'],
+                'used' => (int) $r['used'],
+                'current' => hash_equals((string) $u['token_hash'], (string) $r['hash']),
+            ];
+        }
+        out(['ok' => true, 'items' => $items, 'ttl_days' => TOKEN_TTL_DAYS]);
+    }
+
+    // Отозвать одно устройство: телефон потерялся или больше не нужен
+    case 'session_revoke': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $id = (string) (body()['id'] ?? '');
+        if (!preg_match('~^[a-f0-9]{12}$~', $id)) fail(400, 'Неверный идентификатор устройства');
+        $st = db()->prepare('SELECT hash FROM zr_tokens WHERE user_id = ? AND hash LIKE ?');
+        $st->execute([(int) $u['id'], $id . '%']);
+        $h = $st->fetchColumn();
+        if (!$h) fail(404, 'Устройство не найдено');
+        db()->prepare('DELETE FROM zr_tokens WHERE hash = ?')->execute([$h]);
+        out(['ok' => true, 'current' => hash_equals((string) $u['token_hash'], (string) $h)]);
+    }
+
+    // Выйти на всех остальных устройствах
+    case 'sessions_revoke_others': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        db()->prepare('DELETE FROM zr_tokens WHERE user_id = ? AND hash <> ?')->execute([(int) $u['id'], $u['token_hash']]);
+        out(['ok' => true]);
+    }
+
     case 'me': {
         $u = auth();
         $role = role_of($u);

@@ -18,9 +18,11 @@ import androidx.compose.material3.Switch
 import app.calstats.ui.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.calstats.Cloud
 import app.calstats.MainViewModel
+import kotlinx.coroutines.launch
 
 /** Аккаунт zritm.ru: регистрация, вход, синхронизация, веб-кабинет. */
 @Composable
@@ -103,8 +106,66 @@ fun CloudAccount(vm: MainViewModel) {
             }) { Text("Веб-кабинет") }
         }
         AccountExtras(vm)
+        DevicesCard(vm)
         TextButton(onClick = { vm.cloudLogout() }) { Text("Выйти из аккаунта") }
     }
+}
+
+/** Где выполнен вход: список устройств и отзыв сессии. */
+@Composable
+private fun DevicesCard(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<Cloud.Session>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(tick) {
+        busy = true; err = null
+        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Cloud.sessions(ctx) } }
+        r.onSuccess { items = it }.onFailure { err = it.message }
+        busy = false
+    }
+    val fmt = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru"))
+    Text("Устройства", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Где выполнен вход в аккаунт. Потеряли телефон — отзовите его сессию, пароль для этого не нужен.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (items.isEmpty() && busy) Text("Загрузка…", style = MaterialTheme.typography.bodySmall)
+    err?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    items.forEach { s ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(s.device.ifBlank { "Устройство" } + if (s.current) " · это устройство" else "")
+                Text(
+                    "вход " + fmt.format(java.util.Date(s.created)) + " · активность " + fmt.format(java.util.Date(s.used)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!s.current) TextButton(enabled = !busy, onClick = {
+                scope.launch {
+                    busy = true; err = null
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Cloud.revokeSession(ctx, s.id) } }
+                        .onFailure { err = it.message }
+                    tick++; vm.cloudChanged(); busy = false
+                }
+            }) { Text("Выйти") }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(enabled = !busy, onClick = { tick++ }) { Text("Обновить") }
+        if (items.any { !it.current }) TextButton(enabled = !busy, onClick = {
+            scope.launch {
+                busy = true; err = null
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Cloud.revokeOtherSessions(ctx) } }
+                    .onFailure { err = it.message }
+                tick++; vm.cloudChanged(); busy = false
+            }
+        }) { Text("Выйти на всех других") }
+    }
+    Text("Сессия закрывается сама, если устройство не заходило 180 дней.",
+        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Для администратора: сколько установок и скачиваний, уведомления о новых. */
