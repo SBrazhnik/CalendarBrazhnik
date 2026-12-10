@@ -33,11 +33,13 @@ jobs:
           DB_NAME: ${{ secrets.DB_NAME || env.SITE_DB_NAME }}
           DB_USER: ${{ secrets.DB_USER || env.SITE_DB_USER }}
           DB_PASS: ${{ secrets.DB_PASS }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
         run: |
           if [ -z "$DB_NAME" ] || [ -z "$DB_PASS" ]; then echo "::error::Нет данных базы: пароль — секрет DB_PASS, имя/пользователь/сервер — в site.yml"; exit 1; fi
           php -r '
             $c = ["dsn" => "mysql:host=" . getenv("DB_HOST") . ";dbname=" . getenv("DB_NAME") . ";charset=utf8mb4",
-                  "user" => getenv("DB_USER"), "pass" => getenv("DB_PASS")];
+                  "user" => getenv("DB_USER"), "pass" => getenv("DB_PASS"),
+                  "backup_key" => getenv("BACKUP_KEY")];
             file_put_contents("server/site/api/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");'
 
       - name: Выкладка по FTP
@@ -75,3 +77,12 @@ jobs:
                      put server/site/.htaccess -o \"${FTP_DIR:-zritm.ru/docs}/.htaccess\""
             curl -sS --max-time 20 -o /dev/null -w "после отката: http → %{http_code}\n" http://zritm.ru/ || true
           fi
+
+      - name: Проверка резервного копирования
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        run: |
+          if [ -z "$BACKUP_KEY" ]; then echo "::warning::Секрет BACKUP_KEY не задан — ночные копии делать не смогут"; exit 0; fi
+          echo "Окружение копий на хостинге:"
+          curl -sS --max-time 40 -X POST -H "X-Backup-Key: $BACKUP_KEY" "https://zritm.ru/api/index.php?r=backup&probe=1" || true
+          echo

@@ -1,0 +1,46 @@
+name: Резервная копия БД
+
+# Cron на хостинге нет, поэтому расписание живёт здесь.
+# Workflow просит хостинг сделать дамп, забирает файл и хранит его 90 дней.
+on:
+  schedule:
+    - cron: "0 1 * * *"   # 04:00 МСК
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Сделать копию на хостинге
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        run: |
+          if [ -z "$BACKUP_KEY" ]; then echo "::error::Нет секрета BACKUP_KEY"; exit 1; fi
+          curl -sS --fail --max-time 600 -X POST -H "X-Backup-Key: $BACKUP_KEY" \
+            "https://zritm.ru/api/index.php?r=backup" -o result.json
+          cat result.json; echo
+          if [ "$(jq -r '.ok // false' result.json)" != "true" ]; then
+            echo "::error::Копия не сделана: $(jq -r '.error // "нет ответа"' result.json)"; exit 1
+          fi
+          jq -r '.file' result.json > file.txt
+          echo "Файл на хостинге: $(cat file.txt)"
+
+      - name: Забрать копию к себе
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        run: |
+          file=$(cat file.txt)
+          curl -sS --fail --max-time 900 -H "X-Backup-Key: $BACKUP_KEY" \
+            "https://zritm.ru/api/index.php?r=backup_get&file=$file" -o "$file"
+          ls -l "$file"
+          gzip -t "$file" && echo "архив целый"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 90
