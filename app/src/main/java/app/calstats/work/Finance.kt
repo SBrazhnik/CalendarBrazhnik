@@ -83,7 +83,10 @@ object Forecast {
         val pay = nextPayday(today, paydays)
         val days = java.time.temporal.ChronoUnit.DAYS.between(today, pay).coerceAtLeast(1)
         val bal = FinanceMath.total(w)
-        val recurringBills = w.recurrings.filter { it.active && it.type == TxType.EXPENSE && !it.next.isAfter(pay) }.sumOf { it.amount }
+        val recurringBills = w.recurrings.filter { it.active && it.type == TxType.EXPENSE }.sumOf { r ->
+            val trial = r.trialUntil?.let { t -> runCatching { LocalDate.parse(t) }.getOrNull() }
+            r.occurrences(today, pay).count { d -> trial == null || d.isAfter(trial) } * r.amount
+        }
         // Долги, срок которых наступает до зарплаты, — тоже обязательные платежи
         val debtBills = w.debts.filter { d ->
             !d.closed && d.dir == DebtDir.I_OWE && d.dueDate?.let { due -> !due.isAfter(pay) } == true
@@ -119,22 +122,76 @@ data class Recurring(
     val active: Boolean = true,
     /** Пробный период: до этой даты бесплатно, потом начнутся списания. */
     val trialUntil: String? = null,
+    /** Дни месяца (1..31). Пусто — день из nextDate. Например, алименты 5 и 20. */
+    val days: List<Int> = emptyList(),
+    /** Месяцы для ежегодного платежа (1..12). Пусто — месяц из nextDate. Например, налоги в декабре. */
+    val months: List<Int> = emptyList(),
+    /** Сумма примерная: точная станет известна позже (налоги, ОСАГО). */
+    val approx: Boolean = false,
 ) {
     val next: LocalDate get() = runCatching { LocalDate.parse(nextDate) }.getOrDefault(LocalDate.now())
-    fun advanced(): Recurring = copy(
-        nextDate = when (period) {
-            RepeatPeriod.WEEKLY -> next.plusWeeks(1)
-            RepeatPeriod.MONTHLY -> next.plusMonths(1)
-            RepeatPeriod.YEARLY -> next.plusYears(1)
-        }.toString(),
-    )
+
+    /** Даты платежей в диапазоне [from, to] по расписанию. */
+    fun occurrences(from: LocalDate, to: LocalDate): List<LocalDate> {
+        val res = mutableListOf<LocalDate>()
+        var d = if (from.isBefore(next)) next else from
+        if (d.isAfter(to)) return res
+        when (period) {
+            RepeatPeriod.WEEKLY -> while (!d.isAfter(to)) { res += d; d = d.plusWeeks(1) }
+            RepeatPeriod.MONTHLY -> {
+                val ds = days.ifEmpty { listOf(next.dayOfMonth) }.distinct().sorted()
+                var ym = java.time.YearMonth.from(d)
+                val end = java.time.YearMonth.from(to)
+                while (!ym.isAfter(end)) {
+                    ds.forEach { dd ->
+                        val dt = ym.atDay(dd.coerceIn(1, ym.lengthOfMonth()))
+                        if (!dt.isBefore(d) && !dt.isAfter(to)) res += dt
+                    }
+                    ym = ym.plusMonths(1)
+                }
+            }
+            RepeatPeriod.YEARLY -> {
+                val ms = months.ifEmpty { listOf(next.monthValue) }.distinct().sorted()
+                val dd = (days.firstOrNull() ?: next.dayOfMonth)
+                for (year in d.year..to.year) {
+                    ms.forEach { m ->
+                        val ym = java.time.YearMonth.of(year, m.coerceIn(1, 12))
+                        val dt = ym.atDay(dd.coerceIn(1, ym.lengthOfMonth()))
+                        if (!dt.isBefore(d) && !dt.isAfter(to)) res += dt
+                    }
+                }
+            }
+        }
+        return res.sorted()
+    }
+
+    /** Ближайшая дата после указанной (до трёх лет вперёд). */
+    fun nextAfter(after: LocalDate): LocalDate? = occurrences(after, after.plusYears(3)).firstOrNull()
+
+    fun advanced(): Recurring = copy(nextDate = (nextAfter(next.plusDays(1)) ?: next.plusMonths(1)).toString())
+
     /** Во что обходится в месяц. */
     val monthly: Long get() = when (period) {
         RepeatPeriod.WEEKLY -> amount * 52 / 12
-        RepeatPeriod.MONTHLY -> amount
-        RepeatPeriod.YEARLY -> amount / 12
+        RepeatPeriod.MONTHLY -> amount * days.ifEmpty { listOf(1) }.size
+        RepeatPeriod.YEARLY -> amount * months.ifEmpty { listOf(1) }.size / 12
     }
 }
+
+/** Заготовка платежа: подсказка, что обычно бывает у всех. */
+data class PlanTemplate(val name: String, val period: RepeatPeriod, val days: List<Int>, val months: List<Int>, val hint: String)
+
+val PLAN_TEMPLATES = listOf(
+    PlanTemplate("Интернет", RepeatPeriod.MONTHLY, listOf(15), emptyList(), "ежемесячно"),
+    PlanTemplate("Мобильная связь", RepeatPeriod.MONTHLY, listOf(5), emptyList(), "ежемесячно"),
+    PlanTemplate("ЖКХ", RepeatPeriod.MONTHLY, listOf(10), emptyList(), "ежемесячно, до 10-го"),
+    PlanTemplate("Алименты", RepeatPeriod.MONTHLY, listOf(5, 20), emptyList(), "дважды в месяц"),
+    PlanTemplate("Кредит", RepeatPeriod.MONTHLY, listOf(10), emptyList(), "ежемесячно"),
+    PlanTemplate("Налог на квартиру", RepeatPeriod.YEARLY, listOf(1), listOf(12), "раз в год, декабрь"),
+    PlanTemplate("Налог на машину", RepeatPeriod.YEARLY, listOf(1), listOf(12), "раз в год, декабрь"),
+    PlanTemplate("ОСАГО", RepeatPeriod.YEARLY, listOf(1), listOf(12), "раз в год"),
+    PlanTemplate("Подписки", RepeatPeriod.MONTHLY, listOf(1), emptyList(), "ежемесячно"),
+)
 
 @Serializable
 data class Goal(
