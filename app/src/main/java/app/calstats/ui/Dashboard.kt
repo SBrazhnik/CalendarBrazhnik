@@ -147,7 +147,10 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     )
                 }
             }
-            if (!vm.editHome) item { MyDayCard(vm) }
+            if (!vm.editHome) {
+                item { NowCard(vm) }
+                item { MyDayCard(vm) }
+            }
             if (!vm.editHome) item { Column { QuickActions(vm) { txSheet = it } } }
             if (!vm.editHome && (vm.today.dayOfWeek.value >= 6 || vm.today.dayOfWeek.value == 1)) item { RhythmCard(vm) }
             if (vm.editHome) {
