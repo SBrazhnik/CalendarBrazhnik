@@ -83,7 +83,12 @@ object Forecast {
         val pay = nextPayday(today, paydays)
         val days = java.time.temporal.ChronoUnit.DAYS.between(today, pay).coerceAtLeast(1)
         val bal = FinanceMath.total(w)
-        val bills = w.recurrings.filter { it.active && it.type == TxType.EXPENSE && !it.next.isAfter(pay) }.sumOf { it.amount }
+        val recurringBills = w.recurrings.filter { it.active && it.type == TxType.EXPENSE && !it.next.isAfter(pay) }.sumOf { it.amount }
+        // Долги, срок которых наступает до зарплаты, — тоже обязательные платежи
+        val debtBills = w.debts.filter { d ->
+            !d.closed && d.dir == DebtDir.I_OWE && d.dueDate?.let { due -> !due.isAfter(pay) } == true
+        }.sumOf { DebtMath.status(it, today).totalDue }
+        val bills = recurringBills + debtBills
         // средние траты в день за 30 дней без регулярных платежей
         val from = today.minusDays(30)
         val spent = w.transactions.filter { it.type == TxType.EXPENSE && it.localDate.isAfter(from) && !it.localDate.isAfter(today) && it.source != "Регулярный платёж" }.sumOf { it.amount }

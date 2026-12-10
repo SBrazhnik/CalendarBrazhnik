@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.calstats.Fmt
@@ -38,6 +39,7 @@ import java.util.Locale
  */
 @Composable
 fun NowCard(vm: MainViewModel) {
+    val ctx = LocalContext.current
     val w = vm.work
     val today = vm.today
     val now = System.currentTimeMillis()
@@ -54,11 +56,20 @@ fun NowCard(vm: MainViewModel) {
     val pay = if (vm.isEnabled(Tab.FINANCE)) {
         w.recurrings.filter { r ->
             r.active && runCatching { LocalDate.parse(r.nextDate) }.getOrNull()
-                ?.let { d -> !d.isAfter(today.plusDays(3)) } == true
+                ?.let { d -> !d.isAfter(today.plusDays(1)) } == true
         }.minByOrNull { it.nextDate }
     } else null
 
-    if (next == null && overdue == 0 && pay == null) return
+    // Сколько можно тратить в день до зарплаты (дни зарплаты — из настроек Финансов)
+    val forecast = if (vm.isEnabled(Tab.FINANCE) && w.accounts.any { !it.archived }) {
+        val paydays = remember {
+            ctx.getSharedPreferences("finance", android.content.Context.MODE_PRIVATE)
+                .getString("paydays", "5,20")!!.split(',').mapNotNull { it.trim().toIntOrNull() }
+        }
+        remember(vm.work, paydays, today) { app.calstats.work.Forecast.compute(w, today, paydays) }
+    } else null
+
+    if (next == null && overdue == 0 && pay == null && forecast == null) return
 
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(
@@ -94,6 +105,28 @@ fun NowCard(vm: MainViewModel) {
                 Icon(painterResource(R.drawable.ic_x_alert), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.width(10.dp))
                 Text("Просрочено задач: $overdue", style = MaterialTheme.typography.bodyMedium)
+            }
+            forecast?.let { f ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { vm.tab = Tab.FINANCE },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(R.drawable.ic_x_money), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            money(f.perDay) + " в день",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (f.left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            "До зарплаты ${f.days} дн. · ${Fmt.dateNoYear(f.payday)}" +
+                                if (f.left < 0) " · при обычных тратах не хватит" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (f.left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             pay?.let { r ->
                 val d = runCatching { LocalDate.parse(r.nextDate) }.getOrNull()
