@@ -15,6 +15,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Ключ подписи из секрета KEYSTORE_BASE64 (файла в репозитории больше нет)
+      - name: Ключ подписи
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Нет секрета KEYSTORE_BASE64"; exit 1; fi
+          echo "длина значения секрета: ${#KEYSTORE_BASE64} символов"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > app/release.keystore
+          if [ ! -s app/release.keystore ]; then echo "::error::Ключ не декодировался — проверьте KEYSTORE_BASE64"; exit 1; fi
+          ls -l app/release.keystore
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,6 +36,10 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Сборка
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle testReleaseUnitTest assembleRelease --no-daemon 2>&1 | tee build.log || {
