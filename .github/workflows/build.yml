@@ -3,7 +3,7 @@ name: Сборка APK
 on:
   push:
     branches: [main]
-    paths-ignore: ["server/**", ".github/workflows/site.yml"]
+    paths-ignore: ["server/**", ".github/**", "*.md"]
   workflow_dispatch:
 
 permissions:
