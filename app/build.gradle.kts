@@ -23,10 +23,11 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("release.keystore")
-            storePassword = "calstats"
-            keyAlias = "calstats"
-            keyPassword = "calstats"
+            // Ключ подписи не хранится в репозитории: в CI приходит из секретов
+            storeFile = file(System.getenv("KEYSTORE_PATH") ?: "release.keystore")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "calstats"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "calstats"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "calstats"
             storeType = "PKCS12"
         }
     }

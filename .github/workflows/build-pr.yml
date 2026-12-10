@@ -13,14 +13,26 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}
+  group: pr-${{ github.event.pull_request.number || github.run_number }}
   cancel-in-progress: true
+
+env:
+  # Для pull request — номер PR, для ручного запуска — номер прогона
+  PR_ID: ${{ github.event.pull_request.number || github.run_number }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Ключ подписи из секрета (файла в репозитории больше нет)
+      - name: Ключ подписи
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Нет секрета KEYSTORE_BASE64"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
 
       - uses: actions/setup-java@v4
         with:
@@ -32,6 +44,10 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Тесты и сборка
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle testReleaseUnitTest assembleRelease --no-daemon 2>&1 | tee build.log || {
@@ -40,10 +56,10 @@ jobs:
           }
 
       - name: Имя файла
-        run: cp app/build/outputs/apk/release/app-release.apk Napravleniya-pr-${{ github.event.pull_request.number }}.apk
+        run: cp app/build/outputs/apk/release/app-release.apk Napravleniya-pr-$PR_ID.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Napravleniya-pr-${{ github.event.pull_request.number }}
+          name: Napravleniya-pr-${{ env.PR_ID }}
           path: Napravleniya-pr-*.apk
           retention-days: 7

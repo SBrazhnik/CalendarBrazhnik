@@ -7,3 +7,8 @@ local.properties
 captures/
 .kotlin/
 server/site/api/config.php
+
+# Ключи подписи не храним в репозитории: они лежат в GitHub Secrets
+*.keystore
+*.jks
+*.p12

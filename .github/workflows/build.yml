@@ -15,6 +15,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Ключ подписи: из секрета KEYSTORE_BASE64 (base64 от app/release.keystore).
+      # Пока секрет не задан — используется файл из репозитория (обратная совместимость).
+      - name: Ключ подписи
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            echo "Ключ подписи взят из секрета"
+          else
+            echo "::warning::Секрет KEYSTORE_BASE64 не задан — используется ключ из репозитория"
+          fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,6 +38,10 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Сборка
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle testReleaseUnitTest assembleRelease --no-daemon 2>&1 | tee build.log || {
