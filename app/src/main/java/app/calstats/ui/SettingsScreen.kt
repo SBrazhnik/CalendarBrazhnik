@@ -33,6 +33,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -67,6 +71,9 @@ import app.calstats.MainViewModel
 @Composable
 fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int = 1) {
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    var pendingPassRestore by remember { mutableStateOf<Uri?>(null) }
+    var askExport by remember { mutableStateOf(false) }
+    var exportPass by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
     var permTick by remember { mutableStateOf(0) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -78,7 +85,8 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
     val notifAllowed = remember(permTick, vm.now) { DrinkReminder.canNotify(ctx) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) vm.exportBackup(uri)
+        if (uri != null) vm.exportBackup(uri, exportPass)
+        exportPass = null
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) pendingRestore = uri
@@ -380,7 +388,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                         "События остаются в Google Календаре.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Button(onClick = { exportLauncher.launch(vm.backupFileName()) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { askExport = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Сохранить копию…")
                 }
                 Text(
@@ -438,10 +446,85 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
             confirmButton = {
                 TextButton(onClick = {
                     pendingRestore = null
-                    vm.importBackup(uri)
+                    vm.importBackup(uri) { pendingPassRestore = uri }
                 }) { Text("Восстановить") }
             },
             dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Отмена") } },
+        )
+    }
+
+    // Копия с паролем: спросим его только если архив действительно защищён
+    pendingPassRestore?.let { uri ->
+        var pass by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { pendingPassRestore = null },
+            title = { Text("Копия защищена паролем") },
+            text = {
+                Column {
+                    Text("Введите пароль, который задали при сохранении копии.")
+                    OutlinedTextField(
+                        pass, { pass = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Пароль") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val p = pass
+                    pendingPassRestore = null
+                    vm.importBackup(uri, p) { pendingPassRestore = uri }
+                }) { Text("Восстановить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingPassRestore = null }) { Text("Отмена") } },
+        )
+    }
+
+    if (askExport) {
+        var p1 by remember { mutableStateOf("") }
+        var p2 by remember { mutableStateOf("") }
+        var perr by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { askExport = false },
+            title = { Text("Защитить копию паролем?") },
+            text = {
+                Column {
+                    Text(
+                        "С паролем архив откроется только с ним — такую копию не страшно хранить в облаке или отправить по почте. " +
+                            "Без пароля файл прочитает любой, у кого он окажется.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        p1, { p1 = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        label = { Text("Пароль (не короче 8 символов)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    OutlinedTextField(
+                        p2, { p2 = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Повторите пароль") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    perr?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    perr = null
+                    when {
+                        p1.length < 8 -> perr = "Пароль — не короче 8 символов"
+                        p1 != p2 -> perr = "Пароли не совпадают"
+                        else -> { askExport = false; exportPass = p1; exportLauncher.launch(vm.backupFileName()) }
+                    }
+                }) { Text("С паролем") }
+            },
+            dismissButton = {
+                TextButton(onClick = { askExport = false; exportPass = null; exportLauncher.launch(vm.backupFileName()) }) {
+                    Text("Без пароля")
+                }
+            },
         )
     }
 }

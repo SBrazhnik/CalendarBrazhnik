@@ -1431,15 +1431,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var backupError by mutableStateOf(Backup.lastError(getApplication()))
         private set
 
-    fun exportBackup(uri: Uri) {
+    fun exportBackup(uri: Uri, password: String? = null) {
         viewModelScope.launch {
             try {
                 val json = backupJson()
+                val pw = password?.takeIf { it.isNotBlank() }?.toCharArray()
                 val n = withContext(Dispatchers.IO) {
-                    resolver.openOutputStream(uri)?.use { Backup.writeZip(getApplication(), json, it) }
+                    resolver.openOutputStream(uri)?.use { Backup.writeZip(getApplication(), json, it, pw) }
                         ?: error("файл недоступен")
                 }
-                message = "Копия сохранена: все модули и $n файлов (фото документов, карт, аватар)"
+                message = "Копия сохранена" + (if (pw != null) " с паролем" else "") +
+                    ": все модули и $n файлов (фото документов, карт, аватар)"
             } catch (e: Exception) {
                 message = "Не удалось сохранить копию: ${e.message}"
             }
@@ -1470,11 +1472,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun importBackup(uri: Uri) {
+    fun importBackup(uri: Uri, password: String? = null, onNeedPassword: (() -> Unit)? = null) {
         viewModelScope.launch {
             try {
+                val pw = password?.takeIf { it.isNotBlank() }?.toCharArray()
                 val json = withContext(Dispatchers.IO) {
-                    resolver.openInputStream(uri)?.use { Backup.read(getApplication(), it) }
+                    resolver.openInputStream(uri)?.use { Backup.read(getApplication(), it, pw) }
                         ?: error("файл недоступен")
                 }
                 if (json.optString("app") != DataStore.APP_MARK) {
@@ -1499,6 +1502,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 message = "Восстановлено: направлений ${restored.directions.values.count { it.name.isNotBlank() }}" +
                     (restoredWork?.let { ", задач ${it.issues.size}, расходов ${it.expenses.size}, карт ${it.cards.size}" } ?: "") +
                     (if (prefs != null) ". Перезапустите приложение, чтобы применились настройки" else "")
+            } catch (e: Backup.PasswordRequired) {
+                onNeedPassword?.invoke() ?: run { message = "Копия защищена паролем" }
+            } catch (e: Backup.WrongPassword) {
+                onNeedPassword?.invoke()
+                message = "Неверный пароль — попробуйте ещё раз"
             } catch (e: Exception) {
                 message = "Не удалось восстановить: ${e.message}"
             }

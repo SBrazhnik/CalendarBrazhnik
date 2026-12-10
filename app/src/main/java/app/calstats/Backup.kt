@@ -5,6 +5,11 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import org.json.JSONArray
 import org.json.JSONObject
+import net.lingala.zip4j.io.outputstream.ZipOutputStream as EncZipOutputStream
+import net.lingala.zip4j.model.ZipParameters
+import net.lingala.zip4j.model.enums.AesKeyStrength
+import net.lingala.zip4j.model.enums.CompressionMethod
+import net.lingala.zip4j.model.enums.EncryptionMethod
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -62,46 +67,71 @@ object Backup {
         }
     }
 
-    /** Пишет zip. Возвращает число вложенных файлов. */
-    fun writeZip(ctx: Context, json: JSONObject, out: OutputStream): Int {
-        var n = 0
-        ZipOutputStream(out.buffered()).use { z ->
-            z.putNextEntry(ZipEntry("backup.json"))
-            z.write(json.toString(2).toByteArray(Charsets.UTF_8))
-            z.closeEntry()
-            val base = ctx.filesDir
-            val files = DIRS.flatMap { d -> File(base, d).walkTopDown().filter { it.isFile }.toList() } +
-                FILES.map { File(base, it) }.filter { it.isFile }
-            for (f in files) {
-                z.putNextEntry(ZipEntry("files/" + f.relativeTo(base).invariantSeparatorsPath))
-                f.inputStream().use { it.copyTo(z) }
-                z.closeEntry()
-                n++
-            }
-        }
-        return n
+    /** Копия защищена паролем, а пароль не передан. */
+    class PasswordRequired : Exception("Копия защищена паролем")
+
+    /** Пароль не подошёл. */
+    class WrongPassword : Exception("Неверный пароль — попробуйте ещё раз")
+
+    private fun files(ctx: Context): List<File> {
+        val base = ctx.filesDir
+        return DIRS.flatMap { d -> File(base, d).walkTopDown().filter { it.isFile }.toList() } +
+            FILES.map { File(base, it) }.filter { it.isFile }
     }
 
-    /** Читает zip или старый .json. Файлы раскладывает по местам, возвращает backup.json. */
-    fun read(ctx: Context, input: InputStream): JSONObject {
+    /** Пишет zip. Возвращает число вложенных файлов. С паролем — AES-256 внутри обычного zip. */
+    fun writeZip(ctx: Context, json: JSONObject, out: OutputStream, password: CharArray? = null): Int {
+        val base = ctx.filesDir
+        val list = files(ctx)
+        val data = json.toString(2).toByteArray(Charsets.UTF_8)
+        if (password == null || password.isEmpty()) {
+            ZipOutputStream(out.buffered()).use { z ->
+                z.putNextEntry(ZipEntry("backup.json"))
+                z.write(data)
+                z.closeEntry()
+                for (f in list) {
+                    z.putNextEntry(ZipEntry("files/" + f.relativeTo(base).invariantSeparatorsPath))
+                    f.inputStream().use { it.copyTo(z) }
+                    z.closeEntry()
+                }
+            }
+            return list.size
+        }
+        EncZipOutputStream(out.buffered(), password).use { z ->
+            val base0 = ZipParameters().apply {
+                isEncryptFiles = true
+                encryptionMethod = EncryptionMethod.AES
+                aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
+                compressionMethod = CompressionMethod.DEFLATE
+            }
+            fun add(name: String, bytes: ByteArray) {
+                val p = ZipParameters(base0)
+                p.fileNameInZip = name
+                z.putNextEntry(p)
+                z.write(bytes)
+                z.closeEntry()
+            }
+            add("backup.json", data)
+            for (f in list) add("files/" + f.relativeTo(base).invariantSeparatorsPath, f.readBytes())
+        }
+        return list.size
+    }
+
+    /** Читает zip (обычный или с паролем) или старый .json. Файлы раскладывает по местам. */
+    fun read(ctx: Context, input: InputStream, password: CharArray? = null): JSONObject {
         val bytes = input.readBytes()
         if (bytes.size > 1 && bytes[0] == '{'.code.toByte()) return JSONObject(bytes.toString(Charsets.UTF_8))
         if (!(bytes.size > 3 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte())) error("неизвестный формат файла")
         var json: JSONObject? = null
         val base = ctx.filesDir.canonicalFile
         val staged = mutableListOf<Pair<File, ByteArray>>()
-        ZipInputStream(bytes.inputStream()).use { z ->
-            while (true) {
-                val e = z.nextEntry ?: break
-                if (e.isDirectory) continue
-                val data = z.readBytes()
-                when {
-                    e.name == "backup.json" -> json = JSONObject(data.toString(Charsets.UTF_8))
-                    e.name.startsWith("files/") -> {
-                        val f = File(base, e.name.removePrefix("files/")).canonicalFile
-                        // защита от путей вида ../../
-                        if (f.path.startsWith(base.path + File.separator)) staged += f to data
-                    }
+        for ((name, data) in entries(ctx, bytes, password)) {
+            when {
+                name == "backup.json" -> json = JSONObject(data.toString(Charsets.UTF_8))
+                name.startsWith("files/") -> {
+                    val f = File(base, name.removePrefix("files/")).canonicalFile
+                    // защита от путей вида ../../
+                    if (f.path.startsWith(base.path + File.separator)) staged += f to data
                 }
             }
         }
@@ -111,6 +141,37 @@ object Backup {
         DIRS.forEach { File(base, it).deleteRecursively() }
         for ((f, data) in staged) { f.parentFile?.mkdirs(); f.writeBytes(data) }
         return j
+    }
+
+    /** Записи архива: обычный zip читаем потоком, защищённый — через zip4j с паролем. */
+    private fun entries(ctx: Context, bytes: ByteArray, password: CharArray?): List<Pair<String, ByteArray>> {
+        val tmp = File(ctx.cacheDir, "zritm-import.zip")
+        tmp.writeBytes(bytes)
+        try {
+            val zf = net.lingala.zip4j.ZipFile(tmp)
+            if (zf.isEncrypted) {
+                if (password == null || password.isEmpty()) throw PasswordRequired()
+                zf.setPassword(password)
+                return try {
+                    zf.fileHeaders.filter { !it.isDirectory }.map { h ->
+                        h.fileName to zf.getInputStream(h).use { it.readBytes() }
+                    }
+                } catch (e: net.lingala.zip4j.exception.ZipException) {
+                    if ((e.message ?: "").contains("password", ignoreCase = true)) throw WrongPassword() else throw e
+                }
+            }
+            val out = mutableListOf<Pair<String, ByteArray>>()
+            ZipInputStream(bytes.inputStream()).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    if (e.isDirectory) continue
+                    out += e.name to z.readBytes()
+                }
+            }
+            return out
+        } finally {
+            tmp.delete()
+        }
     }
 
     // ---------- автокопия в выбранную папку (Яндекс Диск, SD, «Файлы») ----------
