@@ -633,6 +633,7 @@ private fun LazyListScope.payments(vm: MainViewModel) {
     val list = w.recurrings.sortedWith(compareBy({ !it.active }, { it.next }))
     item(key = "ph") {
         var add by remember { mutableStateOf(false) }
+        var tpl by remember { mutableStateOf(false) }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Text("Подписки и регулярные платежи", style = MaterialTheme.typography.labelLarge)
@@ -642,10 +643,53 @@ private fun LazyListScope.payments(vm: MainViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = { add = true }) { Text("+ Добавить платёж", color = MaterialTheme.colorScheme.onSecondary) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { add = true }) { Text("+ Добавить", color = MaterialTheme.colorScheme.onSecondary) }
+                    OutlinedButton(onClick = { tpl = true }) { Text("Готовый список", color = MaterialTheme.colorScheme.onSecondary) }
+                }
             }
         }
         if (add) RecurringDialog(vm, Recurring(newId(), "", 0, nextDate = vm.today.toString())) { add = false }
+        if (tpl) {
+            var chosen by remember { mutableStateOf(setOf<String>()) }
+            AlertDialog(
+                onDismissRequest = { tpl = false },
+                title = { Text("Что бывает у всех") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Отметьте — добавим с пустой суммой, потом впишете свою. Расчёт сразу учтёт эти платежи.", style = MaterialTheme.typography.bodySmall)
+                        app.calstats.work.PLAN_TEMPLATES.forEach { t ->
+                            val on = chosen.contains(t.name)
+                            Row(
+                                Modifier.fillMaxWidth().clickable { chosen = if (on) chosen - t.name else chosen + t.name }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(on, { chosen = if (on) chosen - t.name else chosen + t.name })
+                                Column {
+                                    Text(t.name)
+                                    Text(t.hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = chosen.isNotEmpty(), onClick = {
+                        vm.updateWork { w ->
+                            chosen.fold(w) { acc, n ->
+                                val t = app.calstats.work.PLAN_TEMPLATES.first { it.name == n }
+                                val base = Recurring(newId(), t.name, 0, period = t.period, nextDate = vm.today.toString(),
+                                    days = t.days, months = t.months, approx = true, subscription = false)
+                                FinanceOps.upsertRecurring(acc, base.copy(nextDate = (base.nextAfter(vm.today) ?: vm.today).toString()))
+                            }
+                        }
+                        vm.message = "Добавлено: ${chosen.size}. Впишите суммы — прогноз учтёт их"
+                        tpl = false
+                    }) { Text("Добавить") }
+                },
+                dismissButton = { TextButton(onClick = { tpl = false }) { Text("Отмена") } },
+            )
+        }
     }
     if (list.isEmpty()) {
         item { Text("Добавьте подписки (музыка, кино, облако), ЖКХ, кредит, аренду — приложение напомнит о них на Главной.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -706,6 +750,9 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
     var subscription by remember { mutableStateOf(r.subscription) }
     var active by remember { mutableStateOf(r.active) }
     var trial by remember { mutableStateOf(r.trialUntil?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
+    var daysText by remember { mutableStateOf(r.days.joinToString(", ")) }
+    var monthsText by remember { mutableStateOf(r.months.joinToString(", ")) }
+    var approx by remember { mutableStateOf(r.approx) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Платёж" else "Новый платёж") },
@@ -722,6 +769,26 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RepeatPeriod.entries.forEach { p -> FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.title) }) }
+                }
+                if (period == RepeatPeriod.MONTHLY) OutlinedTextField(
+                    daysText, { v -> daysText = v.filter { it.isDigit() || it == ',' || it == ' ' } },
+                    label = { Text("Дни месяца: 5, 20") }, singleLine = true,
+                    supportingText = { Text("Пусто — день из даты ниже. Можно несколько, например алименты 5 и 20.") },
+                )
+                if (period == RepeatPeriod.YEARLY) {
+                    OutlinedTextField(
+                        monthsText, { v -> monthsText = v.filter { it.isDigit() || it == ',' || it == ' ' } },
+                        label = { Text("Месяцы: 12") }, singleLine = true,
+                        supportingText = { Text("Через запятую: 3, 12 — транспортный и имущественный налог в разные месяцы.") },
+                    )
+                    OutlinedTextField(
+                        daysText, { v -> daysText = v.filter { it.isDigit() || it == ',' || it == ' ' } },
+                        label = { Text("День месяца: 1") }, singleLine = true,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(approx, { approx = it })
+                    Text("Сумма примерная (налоги, ОСАГО)")
                 }
                 OutlinedButton(onClick = { pickDate(ctx, next) { next = it } }) { Text("Следующий платёж: ${Fmt.date(next)}") }
                 Text("Счёт", style = MaterialTheme.typography.titleSmall)
@@ -753,9 +820,12 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
         confirmButton = {
             TextButton(enabled = name.isNotBlank() && (SplitMath.parse(amount) ?: 0) > 0, onClick = {
                 vm.updateWork {
-                    FinanceOps.upsertRecurring(it, r.copy(name = name.trim(), amount = SplitMath.parse(amount) ?: 0, period = period,
+                    val dlist = daysText.split(',').mapNotNull { value -> value.trim().toIntOrNull()?.takeIf { d -> d in 1..31 } }.distinct().sorted()
+                    val mlist = monthsText.split(',').mapNotNull { value -> value.trim().toIntOrNull()?.takeIf { m -> m in 1..12 } }.distinct().sorted()
+                    val base = r.copy(name = name.trim(), amount = SplitMath.parse(amount) ?: 0, period = period,
                         nextDate = next.toString(), accountId = account, categoryId = category, subscription = subscription, active = active,
-                        trialUntil = trial?.takeIf { subscription }?.toString()))
+                        trialUntil = trial?.takeIf { subscription }?.toString(), days = dlist, months = mlist, approx = approx)
+                    FinanceOps.upsertRecurring(it, base.copy(nextDate = (base.nextAfter(vm.today) ?: next).toString()))
                 }
                 onDismiss()
             }) { Text("Сохранить") }

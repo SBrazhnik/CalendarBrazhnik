@@ -1,0 +1,74 @@
+package app.calstats.work
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/** Расписание регулярных платежей: несколько дней в месяце, месяцы для годовых, учёт в прогнозе. */
+class RecurringScheduleTest {
+
+    private fun recurring(
+        amount: Long = 1000,
+        period: RepeatPeriod = RepeatPeriod.MONTHLY,
+        next: String = "2026-01-05",
+        days: List<Int> = emptyList(),
+        months: List<Int> = emptyList(),
+    ) = Recurring(id = "r1", name = "Тест", amount = amount, period = period, nextDate = next, days = days, months = months)
+
+    @Test
+    fun `алименты дважды в месяц`() {
+        val r = recurring(days = listOf(5, 20))
+        val occ = r.occurrences(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31))
+        assertEquals(listOf(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 20)), occ)
+    }
+
+    @Test
+    fun `в месяце с 30 днями 31-е переносится на последний день`() {
+        val r = recurring(next = "2026-01-31", days = listOf(31))
+        val occ = r.occurrences(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28))
+        assertEquals(listOf(LocalDate.of(2026, 2, 28)), occ)
+    }
+
+    @Test
+    fun `налог в двух месяцах раз в год`() {
+        val r = recurring(period = RepeatPeriod.YEARLY, next = "2026-03-01", days = listOf(1), months = listOf(3, 12))
+        val occ = r.occurrences(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31))
+        assertEquals(listOf(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 12, 1)), occ)
+    }
+
+    @Test
+    fun `месячная стоимость учитывает несколько дней`() {
+        val r = recurring(amount = 10_000, days = listOf(5, 20))
+        assertEquals(20_000, r.monthly)
+    }
+
+    @Test
+    fun `прогноз до зарплаты считает все платежи`() {
+        val w = Workspace(
+            accounts = listOf(Account(id = "a1", name = "Карта", startBalance = 10_000_00)),
+            recurrings = listOf(recurring(amount = 1_000_00, days = listOf(5, 20))),
+        )
+        val today = LocalDate.of(2026, 1, 1)
+        val f = Forecast.compute(w, today, listOf(20))
+        // до 20-го числа два платежа: 5-го и 20-го
+        assertEquals(2_000_00, f.bills)
+        assertTrue(f.perDay > 0)
+    }
+
+    @Test
+    fun `долг со сроком до зарплаты уменьшает свободные деньги`() {
+        val debt = Debt(
+            id = "d1", partyId = "p1", dir = DebtDir.I_OWE, title = "Займ",
+            principal = 5_000_00, date = "2026-01-01", due = "2026-01-10",
+        )
+        val base = Workspace(
+            accounts = listOf(Account(id = "a1", name = "Карта", startBalance = 10_000_00)),
+        )
+        val withDebt = base.copy(debts = listOf(debt))
+        val today = LocalDate.of(2026, 1, 1)
+        val f1 = Forecast.compute(base, today, listOf(20))
+        val f2 = Forecast.compute(withDebt, today, listOf(20))
+        assertTrue("долг должен уменьшить свободные деньги", f2.perDay < f1.perDay)
+    }
+}
