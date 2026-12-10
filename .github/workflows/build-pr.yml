@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [main]
     paths-ignore: ["server/**", ".github/workflows/site.yml"]
+  # Ручной запуск — проверить сборку ветки, не открывая PR
+  workflow_dispatch:
 
 permissions:
   contents: read
