@@ -253,7 +253,8 @@ object FinanceMath {
         var b = a.startBalance
         val from = a.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         for (t in txs) {
-            if (from != null && !t.localDate.isAfter(from)) continue
+            // Остаток «на дату» — состояние на начало этого дня: операции этого дня уже учитываются
+            if (from != null && t.localDate.isBefore(from)) continue
             when (t.type) {
                 TxType.EXPENSE -> if (t.accountId == a.id) b -= t.amount
                 TxType.INCOME -> if (t.accountId == a.id) b += t.amount
