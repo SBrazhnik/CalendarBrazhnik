@@ -74,6 +74,21 @@ class RecurringScheduleTest {
     }
 
     @Test
+    fun `накопления входят в общий баланс но не в деньги на траты`() {
+        val w = Workspace(
+            accounts = listOf(
+                Account(id = "a1", name = "Карта", startBalance = 100_000_00),
+                Account(id = "a2", name = "Копилка", startBalance = 500_000_00, excludeFromSpend = true),
+            ),
+        )
+        assertEquals(600_000_00, FinanceMath.total(w))
+        assertEquals(100_000_00, FinanceMath.spendable(w))
+        assertEquals(500_000_00, FinanceMath.savings(w))
+        val f = Forecast.compute(w, LocalDate.of(2026, 1, 1), listOf(20))
+        assertTrue("прогноз должен считать только тратные деньги", f.perDay <= 100_000_00 / 19)
+    }
+
+    @Test
     fun `осаго 10 марта следующего года`() {
         val r = recurring(period = RepeatPeriod.YEARLY, next = "2026-12-11", days = listOf(10), months = listOf(3))
         assertEquals(LocalDate.of(2027, 3, 10), r.nextAfter(LocalDate.of(2026, 12, 11)))
