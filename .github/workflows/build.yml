@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # Ключ подписи из секрета KEYSTORE_BASE64 (файла в репозитории больше нет)
       - name: Ключ подписи
@@ -50,6 +52,16 @@ jobs:
       - name: Имя файла
         run: cp app/build/outputs/apk/release/app-release.apk Napravleniya-${{ github.run_number }}.apk
 
+      # «Что нового» берёт текст отсюда: список изменений из сообщений коммитов с прошлого релиза
+      - name: Заметки к релизу
+        run: |
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [ -n "$prev" ]; then range="$prev..HEAD"; else range="HEAD~10..HEAD"; fi
+          git log --no-merges --pretty=format:'- %s' $range | grep -v -i 'skip ci' | head -40 > notes.txt || true
+          if [ ! -s notes.txt ]; then echo "- Сборка ${{ github.run_number }}" > notes.txt; fi
+          printf '\nСкачайте файл APK ниже и откройте его на телефоне.\n' >> notes.txt
+          cat notes.txt
+
       - uses: actions/upload-artifact@v4
         with:
           name: Napravleniya-${{ github.run_number }}
@@ -60,6 +72,6 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: Направления, сборка ${{ github.run_number }}
-          body: Скачайте файл APK ниже и откройте его на телефоне.
+          body_path: notes.txt
           files: Napravleniya-*.apk
           make_latest: true

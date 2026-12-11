@@ -48,6 +48,12 @@ object Updater {
         return Release(v, url, size, body)
     }
 
+    /** Заметки к релизу сохраняем: «Что нового» покажет их, если список версий в приложении отстал. */
+    fun saveNotes(ctx: Context, version: Long, notes: String) {
+        if (notes.isBlank()) return
+        ctx.getSharedPreferences("updater", Context.MODE_PRIVATE).edit().putString("notes_$version", notes).apply()
+    }
+
     /** Свежая версия, если она новее установленной. */
     suspend fun check(ctx: Context): Release? = withContext(Dispatchers.IO) {
         val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
@@ -58,6 +64,7 @@ object Updater {
         try {
             if (c.responseCode != 200) return@withContext null
             val r = parse(c.inputStream.bufferedReader().use { it.readText() })
+            if (r != null) saveNotes(ctx, r.version, r.notes)
             r?.takeIf { it.version > currentVersion(ctx) }
         } finally {
             c.disconnect()
