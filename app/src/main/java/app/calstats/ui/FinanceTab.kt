@@ -1305,13 +1305,22 @@ private fun ImportDialog(vm: MainViewModel, rows: List<BankImport.Row>, onDismis
             TextButton(enabled = account != null, onClick = {
                 val acc = account ?: return@TextButton
                 var added = 0
+                var matched = 0
                 vm.updateWork { ws: Workspace ->
                     val base = FinanceOps.ensureDefaults(ws)
-                    val r = FinanceOps.importTxs(base, BankImport.toTransactions(rows, acc, base.finCategories, "Выписка"))
+                    val txs = BankImport.toTransactions(rows, acc, base.finCategories, "Выписка")
+                    val r = FinanceOps.importTxs(base, txs)
                     added = r.second
-                    r.first
+                    var w2 = r.first
+                    // Сверка с плановыми платежами: списание из выписки закрывает платёж
+                    for (tx in txs) {
+                        val rec = FinanceOps.matchRecurring(w2, tx) ?: continue
+                        w2 = FinanceOps.markRecurringPaid(w2, rec.id)
+                        matched++
+                    }
+                    w2
                 }
-                vm.message = "Загружено операций: $added"
+                vm.message = "Загружено операций: $added" + (if (matched > 0) " · совпало с платежами: $matched" else "")
                 onDismiss()
             }) { Text("Загрузить") }
         },
