@@ -27,6 +27,8 @@ data class Account(
     val startBalance: Long = 0,
     val color: Int = PALETTE[1],
     val includeInTotal: Boolean = true,
+    /** Накопления: в общем балансе видны, но в «можно тратить» и прогноз до зарплаты не идут. */
+    val excludeFromSpend: Boolean = false,
     val archived: Boolean = false,
     val created: Long = System.currentTimeMillis(),
     /** Банк, к которому относится счёт: счета группируются «Банк → счета». Пусто — без банка (наличные и т.п.). */
@@ -82,7 +84,7 @@ object Forecast {
     fun compute(w: Workspace, today: LocalDate, paydays: List<Int>): F {
         val pay = nextPayday(today, paydays)
         val days = java.time.temporal.ChronoUnit.DAYS.between(today, pay).coerceAtLeast(1)
-        val bal = FinanceMath.total(w)
+        val bal = FinanceMath.spendable(w)
         val recurringBills = w.recurrings.filter { it.active && it.type == TxType.EXPENSE }.sumOf { r ->
             val trial = r.trialUntil?.let { t -> runCatching { LocalDate.parse(t) }.getOrNull() }
             r.occurrences(today, pay).count { d -> trial == null || d.isAfter(trial) } * r.amount
@@ -272,6 +274,12 @@ object FinanceMath {
     }
 
     fun total(w: Workspace): Long = w.accounts.filter { !it.archived && it.includeInTotal }.sumOf { balance(it, w.transactions) }
+
+    /** Деньги на траты: без накоплений и счетов, исключённых из общего баланса. */
+    fun spendable(w: Workspace): Long = w.accounts.filter { !it.archived && it.includeInTotal && !it.excludeFromSpend }.sumOf { balance(it, w.transactions) }
+
+    /** Что отложено и не участвует в расчёте на день. */
+    fun savings(w: Workspace): Long = w.accounts.filter { !it.archived && it.includeInTotal && it.excludeFromSpend }.sumOf { balance(it, w.transactions) }
 
     fun inMonth(txs: List<Transaction>, m: YearMonth) = txs.filter { YearMonth.from(it.localDate) == m }
 

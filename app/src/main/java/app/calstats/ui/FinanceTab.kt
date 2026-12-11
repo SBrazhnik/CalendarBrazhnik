@@ -1007,6 +1007,11 @@ private fun LazyListScope.accounts(vm: MainViewModel, openBank: String?, setBank
                 Text("Всего: ${money(FinanceMath.total(w))}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size], bank = "?")) }) { Text("+ Банк") }
             }
+            val sav = FinanceMath.savings(w)
+            if (sav > 0) Text(
+                "Накопления: ${money(sav)} · на траты: ${money(FinanceMath.spendable(w))}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         groups.entries.sortedWith(compareBy({ it.key.isEmpty() }, { it.key.lowercase() })).forEach { (b, list) ->
             item(key = "bank_$b") {
@@ -1077,7 +1082,9 @@ private fun LazyListScope.accountItems(vm: MainViewModel, list: List<Account>, o
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.name + if (a.archived) " (архив)" else "", style = MaterialTheme.typography.titleMedium)
-                    Text(a.type.title + (a.balanceDate?.let { " · остаток на " + Fmt.dateNoYear(LocalDate.parse(it)) } ?: "") + if (!a.includeInTotal) " · не в общем балансе" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(a.type.title + (a.balanceDate?.let { " · остаток на " + Fmt.dateNoYear(LocalDate.parse(it)) } ?: "") +
+                    (if (!a.includeInTotal) " · не в общем балансе" else "") +
+                    (if (a.excludeFromSpend) " · накопления, не в расчёте" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(money(bal), fontWeight = FontWeight.Bold, color = if (bal < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             }
@@ -1097,6 +1104,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
     var balDate by remember { mutableStateOf(a.balanceDate?.let { LocalDate.parse(it) } ?: if (exists) null else vm.today) }
     val ctx = LocalContext.current
     var inTotal by remember { mutableStateOf(a.includeInTotal) }
+    var exclude by remember { mutableStateOf(a.excludeFromSpend) }
     var archived by remember { mutableStateOf(a.archived) }
     var color by remember { mutableStateOf(a.color) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -1134,6 +1142,10 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
                     Checkbox(inTotal, { inTotal = it })
                     Text("Учитывать в общем балансе")
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(exclude, { exclude = it })
+                    Text("Накопления — не учитывать в «можно тратить»")
+                }
                 if (exists) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(archived, { archived = it })
                     Text("В архиве")
@@ -1145,7 +1157,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork {
                     FinanceOps.upsertAccount(FinanceOps.ensureDefaults(it), a.copy(name = name.trim(), type = type, startBalance = SplitMath.parse(start) ?: 0,
-                        includeInTotal = inTotal, archived = archived, color = color, bank = bank.trim(), balanceDate = balDate?.toString()))
+                        includeInTotal = inTotal, excludeFromSpend = exclude, archived = archived, color = color, bank = bank.trim(), balanceDate = balDate?.toString()))
                 }
                 onDismiss()
             }) { Text("Сохранить") }
@@ -1387,6 +1399,9 @@ private fun LazyListScope.forecastCard(vm: MainViewModel) {
                     }
                 }
                 Text("Средние траты ${money(f.avgDay)}/день" + if (f.bills > 0) " · платежи до зарплаты ${money(f.bills)}" else "",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val sav = app.calstats.work.FinanceMath.savings(vm.work)
+                if (sav > 0) Text("Накопления ${money(sav)} в расчёт не входят",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (f.left < 0) Text("⚠ При таком темпе денег не хватит — сократите траты до ${money(f.perDay)} в день", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
