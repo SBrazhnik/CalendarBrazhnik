@@ -62,6 +62,17 @@ object DocsReminder {
                 out += "🔁 ${r.name}: завтра списание ${SplitMath.money(r.amount)}"
             }
         }
+        // Обычные платежи (налоги, ОСАГО, алименты): напоминаем, даже если это не подписка
+        w.recurrings.filter { it.active && !it.subscription }.forEach { r ->
+            val left = ChronoUnit.DAYS.between(today, r.next)
+            when {
+                left < 0L -> out += "🔁 ${r.name}: платёж просрочен, ${SplitMath.money(r.amount)}"
+                left == 0L -> out += "🔁 ${r.name}: платёж сегодня, ${SplitMath.money(r.amount)}"
+                left in 1..3 -> out += "🔁 ${r.name}: платёж через ${Fmt.days(left)}, ${SplitMath.money(r.amount)}"
+                r.period == app.calstats.work.RepeatPeriod.YEARLY && left == 14L ->
+                    out += "🔁 ${r.name}: платёж через две недели, ${SplitMath.money(r.amount)}"
+            }
+        }
         return out
     }
 

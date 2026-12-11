@@ -74,6 +74,14 @@ class RecurringScheduleTest {
     }
 
     @Test
+    fun `осаго 10 марта следующего года`() {
+        val r = recurring(period = RepeatPeriod.YEARLY, next = "2026-12-11", days = listOf(10), months = listOf(3))
+        assertEquals(LocalDate.of(2027, 3, 10), r.nextAfter(LocalDate.of(2026, 12, 11)))
+        assertEquals(LocalDate.of(2027, 3, 10), r.nextAfter(LocalDate.of(2027, 2, 1)))
+        assertEquals(LocalDate.of(2028, 3, 10), r.nextAfter(LocalDate.of(2027, 3, 11)))
+    }
+
+    @Test
     fun `списание из банка закрывает платёж по сумме и названию`() {
         val r = recurring(name = "Алименты", amount = 1_200_00, days = listOf(5, 20))
         val w = Workspace(
