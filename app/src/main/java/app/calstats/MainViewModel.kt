@@ -440,6 +440,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun acceptBank(ids: Set<String>, quiet: Boolean = false) {
         val list = bankPending.filter { it.id in ids && !it.isBill }
         runCatching { BankQueue.remember(getApplication(), list) }
+        var matched = 0
         updateWork { w0 ->
             val w = app.calstats.work.FinanceOps.ensureDefaults(w0)
             if (w.accounts.none { !it.archived }) return@updateWork w0
@@ -447,10 +448,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val rows = items.map { BankImport.Row(java.time.LocalDate.parse(it.date), if (it.income) it.amount else -it.amount, it.merchant.ifBlank { it.bank }, "") }
                 BankImport.toTransactions(rows, accId, w.finCategories, "Уведомление банка")
             }
-            w.copy(transactions = w.transactions + txs)
+            var w2 = w.copy(transactions = w.transactions + txs)
+            // Сверка: фактическое списание закрывает плановый платёж, чтобы прогноз не считал его дважды
+            for (tx in txs) {
+                val r = app.calstats.work.FinanceOps.matchRecurring(w2, tx) ?: continue
+                w2 = app.calstats.work.FinanceOps.markRecurringPaid(w2, r.id)
+                matched++
+            }
+            w2
         }
         if (work.accounts.none { !it.archived }) message = "Сначала добавьте счёт в «Финансах»"
-        else { dropBank(ids); message = (if (quiet) "Из банков добавлено автоматически: " else "Добавлено операций: ") + list.size }
+        else {
+            dropBank(ids)
+            message = (if (quiet) "Из банков добавлено автоматически: " else "Добавлено операций: ") + list.size +
+                (if (matched > 0) " · совпало с платежами: $matched" else "")
+        }
     }
     var payday by mutableStateOf(uiPrefs.getInt("payday", 0).takeIf { it > 0 })
         private set

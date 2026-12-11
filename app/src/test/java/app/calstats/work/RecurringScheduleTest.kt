@@ -9,12 +9,13 @@ import java.time.LocalDate
 class RecurringScheduleTest {
 
     private fun recurring(
+        name: String = "Тест",
         amount: Long = 1000,
         period: RepeatPeriod = RepeatPeriod.MONTHLY,
         next: String = "2026-01-05",
         days: List<Int> = emptyList(),
         months: List<Int> = emptyList(),
-    ) = Recurring(id = "r1", name = "Тест", amount = amount, period = period, nextDate = next, days = days, months = months)
+    ) = Recurring(id = "r1", name = name, amount = amount, period = period, nextDate = next, days = days, months = months)
 
     @Test
     fun `алименты дважды в месяц`() {
@@ -70,5 +71,50 @@ class RecurringScheduleTest {
         val f1 = Forecast.compute(base, today, listOf(20))
         val f2 = Forecast.compute(withDebt, today, listOf(20))
         assertTrue("долг должен уменьшить свободные деньги", f2.perDay < f1.perDay)
+    }
+
+    @Test
+    fun `списание из банка закрывает платёж по сумме и названию`() {
+        val r = recurring(name = "Алименты", amount = 1_200_00, days = listOf(5, 20))
+        val w = Workspace(
+            accounts = listOf(Account(id = "a1", name = "Карта")),
+            recurrings = listOf(r),
+        )
+        val tx = Transaction(
+            id = "t1", type = TxType.EXPENSE, amount = 1_200_00, accountId = "a1",
+            date = "2026-01-20", note = "Алименты", source = "Уведомление банка",
+        )
+        assertEquals(r.id, FinanceOps.matchRecurring(w, tx)?.id)
+    }
+
+    @Test
+    fun `похожая сумма без совпадения названия и даты не закрывает платёж`() {
+        val r = recurring(name = "Алименты", amount = 1_200_00, next = "2026-03-05", days = listOf(5))
+        val w = Workspace(recurrings = listOf(r))
+        val tx = Transaction(
+            id = "t1", type = TxType.EXPENSE, amount = 1_200_00, accountId = "a1",
+            date = "2026-01-20", note = "Пятёрочка", source = "Уведомление банка",
+        )
+        assertEquals(null, FinanceOps.matchRecurring(w, tx))
+    }
+
+    @Test
+    fun `другая сумма не закрывает платёж`() {
+        val r = recurring(name = "Алименты", amount = 1_200_00, days = listOf(20))
+        val w = Workspace(recurrings = listOf(r))
+        val tx = Transaction(
+            id = "t1", type = TxType.EXPENSE, amount = 5_000, accountId = "a1",
+            date = "2026-01-20", note = "Алименты", source = "Уведомление банка",
+        )
+        assertEquals(null, FinanceOps.matchRecurring(w, tx))
+    }
+
+    @Test
+    fun `закрытие платежа сдвигает срок без второй операции`() {
+        val r = recurring(amount = 1_000_00, days = listOf(5, 20))
+        val w = Workspace(recurrings = listOf(r))
+        val after = FinanceOps.markRecurringPaid(w, r.id)
+        assertEquals(LocalDate.of(2026, 1, 20), after.recurrings.first().next)
+        assertEquals(0, after.transactions.size)
     }
 }

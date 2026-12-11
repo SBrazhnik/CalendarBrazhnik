@@ -321,6 +321,40 @@ object FinanceOps {
         if (w.recurrings.any { it.id == r.id }) w.copy(recurrings = w.recurrings.map { if (it.id == r.id) r else it })
         else w.copy(recurrings = w.recurrings + r)
 
+    /**
+     * Найти регулярный платёж, которому соответствует фактическая операция из банка.
+     * Совпадать должна сумма (в пределах 2% или 2 ₽), а также дата рядом со сроком или название в описании.
+     */
+    fun matchRecurring(w: Workspace, tx: Transaction): Recurring? {
+        if (tx.type != TxType.EXPENSE || tx.amount <= 0) return null
+        val day = tx.localDate
+        val tol = maxOf(tx.amount / 50, 200)
+        return w.recurrings
+            .filter { it.active && it.type == TxType.EXPENSE && it.amount > 0 }
+            .map { r -> r to matchScore(r, tx, day, tol) }
+            .filter { it.second > 0 }
+            .maxByOrNull { it.second }?.first
+    }
+
+    private fun matchScore(r: Recurring, tx: Transaction, day: LocalDate, tol: Long): Int {
+        if (kotlin.math.abs(r.amount - tx.amount) > tol) return 0
+        val near = r.occurrences(day.minusDays(4), day.plusDays(4)).any { it == day }
+        val note = tx.note.lowercase()
+        val full = r.name.trim().lowercase()
+        val name = full.length >= 3 && note.contains(full)
+        val word = r.name.split(' ', ',', '-', '(').any { it.trim().length >= 4 && note.contains(it.trim().lowercase()) }
+        return when {
+            near && (name || word) -> 3
+            name || word -> 2
+            near -> 1
+            else -> 0
+        }
+    }
+
+    /** Платёж уже случился (пришло списание): сдвигаем срок, не создавая вторую операцию. */
+    fun markRecurringPaid(w: Workspace, id: String): Workspace =
+        w.copy(recurrings = w.recurrings.map { if (it.id == id) it.advanced() else it })
+
     fun deleteRecurring(w: Workspace, id: String) = w.copy(recurrings = w.recurrings.filter { it.id != id })
 
     /** «Оплачено»: создаёт операцию и переносит платёж на следующий период. */
