@@ -86,6 +86,8 @@ fun RhythmCard(vm: MainViewModel) {
     var ver by remember { mutableIntStateOf(0) }
     val (from, to) = remember(vm.today) { app.calstats.WeekReport.weekOf(vm.today) }
     val dirs = remember(vm.instances, vm.data, ver, from) { Rhythm.dirs(ctx, vm, from, to) }
+    val prevDirs = remember(vm.instances, vm.data, ver, from) { Rhythm.dirs(ctx, vm, from.minusDays(7), to.minusDays(7)) }
+    val prevHours = remember(prevDirs) { prevDirs.associate { it.color to it.hours } }
     val r = remember(vm.work, vm.instances, vm.today) { app.calstats.WeekReport.build(null, vm.work, vm.today, vm.instances) }
     var editDir by remember { mutableStateOf<Rhythm.Dir?>(null) }
     val w = vm.work
@@ -124,6 +126,14 @@ fun RhythmCard(vm: MainViewModel) {
                         Text(d.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                         Text("%.1f ч".format(d.hours) + if (d.target > 0) " из ${d.target}" else "", style = MaterialTheme.typography.labelLarge,
                             color = if (d.target > 0 && d.hours < d.target * 0.5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        val prev = prevHours[d.color]
+                        if (prev != null && kotlin.math.abs(prev - d.hours) >= 0.1) {
+                            Text(
+                                (if (d.hours >= prev) " ▲" else " ▼") + "%.1f".format(kotlin.math.abs(prev - d.hours)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (d.hours >= prev) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                     Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(d.display).copy(alpha = 0.15f))) {
                         Box(Modifier.fillMaxWidth((d.hours / maxH).toFloat().coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(Color(d.display)))
@@ -158,6 +168,42 @@ fun RhythmCard(vm: MainViewModel) {
                                 presetColor = d.color, presetTitle = d.name))
                         }) { Text("В календарь") }
                     }
+                }
+            }
+            // Три вопроса недели → в дневник
+            var q1 by remember { mutableStateOf("") }
+            var q2 by remember { mutableStateOf("") }
+            var q3 by remember { mutableStateOf("") }
+            var saved by remember { mutableStateOf(false) }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.12f))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Итог недели: три вопроса", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Ответы сохранятся в дневник — в запись сегодняшнего дня. Можно ответить на один или на все.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(q1, { q1 = it; saved = false }, label = { Text("Что получилось?") }, modifier = Modifier.fillMaxWidth(), minLines = 1)
+                    OutlinedTextField(q2, { q2 = it; saved = false }, label = { Text("Что забрать в следующую неделю?") }, modifier = Modifier.fillMaxWidth(), minLines = 1)
+                    OutlinedTextField(q3, { q3 = it; saved = false }, label = { Text("За что себе спасибо?") }, modifier = Modifier.fillMaxWidth(), minLines = 1)
+                    TextButton(
+                        enabled = !saved && (q1.isNotBlank() || q2.isNotBlank() || q3.isNotBlank()),
+                        onClick = {
+                            vm.updateWork { w ->
+                                val date = vm.today.toString()
+                                val cur = w.journal.firstOrNull { it.date == date } ?: app.calstats.work.JournalEntry(date)
+                                val block = buildString {
+                                    append("Итог недели ${app.calstats.Fmt.dateNoYear(from)} — ${app.calstats.Fmt.dateNoYear(to)}")
+                                    if (q1.isNotBlank()) append("\n• Получилось: ${q1.trim()}")
+                                    if (q2.isNotBlank()) append("\n• В следующую: ${q2.trim()}")
+                                    if (q3.isNotBlank()) append("\n• Спасибо себе: ${q3.trim()}")
+                                }
+                                val e = cur.copy(text = listOf(cur.text, block).filter { it.isNotBlank() }.joinToString("\n\n"), updated = System.currentTimeMillis())
+                                w.copy(journal = w.journal.filter { it.date != date } + e)
+                            }
+                            saved = true
+                            vm.message = "Итог недели сохранён в дневник"
+                        },
+                    ) { Text(if (saved) "Сохранено" else "Сохранить в дневник") }
                 }
             }
         }
