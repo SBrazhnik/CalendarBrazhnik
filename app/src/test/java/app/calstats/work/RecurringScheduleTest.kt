@@ -74,6 +74,28 @@ class RecurringScheduleTest {
     }
 
     @Test
+    fun `операции в день остатка учитываются, до него — нет`() {
+        val acc = Account(id = "a1", name = "Карта", startBalance = 166_890_00, balanceDate = "2026-12-10")
+        val txs = listOf(
+            Transaction(id = "t1", type = TxType.EXPENSE, amount = 55_000_00, accountId = "a1", date = "2026-12-10", note = "Покупка"),
+            Transaction(id = "t2", type = TxType.EXPENSE, amount = 10_000_00, accountId = "a1", date = "2026-12-09", note = "До остатка"),
+            Transaction(id = "t3", type = TxType.EXPENSE, amount = 5_000_00, accountId = "a1", date = "2026-12-11", note = "После"),
+        )
+        // 166 890 − 55 000 (в день остатка) − 5 000 (после), операция 9 декабря уже в остатке
+        assertEquals(166_890_00 - 55_000_00 - 5_000_00, FinanceMath.balance(acc, txs))
+    }
+
+    @Test
+    fun `без даты остатка учитываются все операции`() {
+        val acc = Account(id = "a1", name = "Карта", startBalance = 1_000_00)
+        val txs = listOf(
+            Transaction(id = "t1", type = TxType.EXPENSE, amount = 300_00, accountId = "a1", date = "2020-01-01", note = ""),
+            Transaction(id = "t2", type = TxType.INCOME, amount = 100_00, accountId = "a1", date = "2026-12-11", note = ""),
+        )
+        assertEquals(800_00, FinanceMath.balance(acc, txs))
+    }
+
+    @Test
     fun `накопления входят в общий баланс но не в деньги на траты`() {
         val w = Workspace(
             accounts = listOf(

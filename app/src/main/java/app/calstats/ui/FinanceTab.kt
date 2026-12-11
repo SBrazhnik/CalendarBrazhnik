@@ -1108,6 +1108,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
     var archived by remember { mutableStateOf(a.archived) }
     var color by remember { mutableStateOf(a.color) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var breakdown by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Счёт" else "Новый счёт") },
@@ -1130,7 +1131,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(balDate?.let { "на " + Fmt.date(it) + " (операции после — прибавятся)" } ?: "с самого начала (все операции считаются)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Text(balDate?.let { "на " + Fmt.date(it) + " — операции этого дня уже учтены" } ?: "с самого начала (все операции считаются)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         val d = balDate ?: vm.today
                         android.app.DatePickerDialog(ctx, { _, y, m, dd -> balDate = LocalDate.of(y, m + 1, dd) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
@@ -1150,6 +1151,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
                     Checkbox(archived, { archived = it })
                     Text("В архиве")
                 }
+                if (exists) TextButton(onClick = { breakdown = true }) { Text("Разбор остатка") }
                 if (exists) TextButton(onClick = { confirmDelete = true }) { Text("Удалить счёт", color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -1164,6 +1166,46 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+    if (breakdown) {
+        val from = a.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val accTxs = w.transactions.filter { it.accountId == a.id || it.toAccountId == a.id }
+        val counted = accTxs.filter { from == null || !it.localDate.isBefore(from) }
+        AlertDialog(
+            onDismissRequest = { breakdown = false },
+            title = { Text("Остаток «${a.name}»") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Начальный остаток: ${money(a.startBalance)}" + (from?.let { " на ${Fmt.date(it)}" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Операций учтено: ${counted.size}" +
+                            (if (accTxs.size > counted.size) ", пропущено до даты остатка: ${accTxs.size - counted.size}" else ""),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    counted.sortedByDescending { it.localDate }.take(10).forEach { t ->
+                        val sign = when (t.type) {
+                            TxType.EXPENSE -> if (t.accountId == a.id) "−" else ""
+                            TxType.INCOME -> if (t.accountId == a.id) "+" else ""
+                            TxType.TRANSFER -> if (t.accountId == a.id) "−" else "+"
+                        }
+                        Text(
+                            "${Fmt.dateNoYear(t.localDate)} · $sign${money(t.amount)} ${t.note}".trim(),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    androidx.compose.material3.HorizontalDivider()
+                    Text("Итого: ${money(FinanceMath.balance(a, w.transactions))}", style = MaterialTheme.typography.titleSmall)
+                    if (from != null) Text(
+                        "Если остаток уже был с учётом трат этого дня, поставьте дату на день раньше.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { breakdown = false }) { Text("Понятно") } },
+        )
+    }
     if (confirmDelete) {
         val n = w.transactions.count { it.accountId == a.id || it.toAccountId == a.id }
         AlertDialog(
