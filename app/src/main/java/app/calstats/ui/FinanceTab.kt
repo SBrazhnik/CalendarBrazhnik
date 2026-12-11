@@ -768,7 +768,17 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                 OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() || it == ',' || it == '.' } }, label = { Text("Сумма, ₽") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RepeatPeriod.entries.forEach { p -> FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.title) }) }
+                    RepeatPeriod.entries.forEach { p ->
+                        FilterChip(selected = period == p, onClick = {
+                            period = p
+                            // при смене периода подставляем день и месяц из выбранной даты
+                            if (p == RepeatPeriod.MONTHLY && daysText.isBlank()) daysText = next.dayOfMonth.toString()
+                            if (p == RepeatPeriod.YEARLY) {
+                                if (monthsText.isBlank()) monthsText = next.monthValue.toString()
+                                if (daysText.isBlank()) daysText = next.dayOfMonth.toString()
+                            }
+                        }, label = { Text(p.title) })
+                    }
                 }
                 if (period == RepeatPeriod.MONTHLY) OutlinedTextField(
                     daysText, { v -> daysText = v.filter { it.isDigit() || it == ',' || it == ' ' } },
@@ -790,7 +800,28 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                     Checkbox(approx, { approx = it })
                     Text("Сумма примерная (налоги, ОСАГО)")
                 }
-                OutlinedButton(onClick = { pickDate(ctx, next) { next = it } }) { Text("Следующий платёж: ${Fmt.date(next)}") }
+                OutlinedButton(onClick = {
+                    pickDate(ctx, next) { d ->
+                        next = d
+                        // выбранная дата сразу заполняет день и месяц — иначе поля перекрывают её при сохранении
+                        if (period == RepeatPeriod.MONTHLY) daysText = d.dayOfMonth.toString()
+                        if (period == RepeatPeriod.YEARLY) {
+                            monthsText = d.monthValue.toString()
+                            daysText = d.dayOfMonth.toString()
+                        }
+                    }
+                }) { Text("Дата платежа: ${Fmt.date(next)}") }
+                // Что реально сохранится — видно до нажатия «Сохранить»
+                val pDays = daysText.split(',').mapNotNull { v -> v.trim().toIntOrNull()?.takeIf { it in 1..31 } }.distinct().sorted()
+                val pMonths = monthsText.split(',').mapNotNull { v -> v.trim().toIntOrNull()?.takeIf { it in 1..12 } }.distinct().sorted()
+                val preview = runCatching {
+                    r.copy(period = period, nextDate = next.toString(), days = pDays, months = pMonths).nextAfter(vm.today)
+                }.getOrNull()
+                Text(
+                    "Сохранится: " + (preview?.let { Fmt.date(it) } ?: "— проверьте день и месяц"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (preview == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text("Счёт", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     w.accounts.filter { !it.archived }.forEach { a -> FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text(a.name) }) }

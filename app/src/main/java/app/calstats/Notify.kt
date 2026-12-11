@@ -261,7 +261,17 @@ object Notify {
         val open = w.issues.filter { it.assigneeId == ME && it.status != Status.DONE }
         open.filter { it.dueDate == today }.take(6).forEach { out += "📌 ${it.title}" }
         open.count { it.dueDate?.isBefore(today) == true }.takeIf { it > 0 }?.let { out += "⚠ Просроченных задач: $it" }
-        w.recurrings.filter { it.active && it.next == today }.forEach { out += "🔁 Платёж: ${it.name} — ${SplitMath.money(it.amount)}" }
+        // Платежи: сегодня, через 1–3 дня, а годовые — ещё и за две недели
+        w.recurrings.filter { it.active }.forEach { r ->
+            val left = java.time.temporal.ChronoUnit.DAYS.between(today, r.next)
+            when {
+                left < 0L -> out += "🔁 Просрочен платёж: ${r.name} — ${SplitMath.money(r.amount)}"
+                left == 0L -> out += "🔁 Платёж сегодня: ${r.name} — ${SplitMath.money(r.amount)}"
+                left in 1..3 -> out += "🔁 Через $left дн. платёж: ${r.name} — ${SplitMath.money(r.amount)}"
+                r.period == app.calstats.work.RepeatPeriod.YEARLY && left == 14L ->
+                    out += "🔁 Через 2 недели платёж: ${r.name} — ${SplitMath.money(r.amount)}"
+            }
+        }
         out += DebtMath.reminders(w, today)
         app.calstats.work.Pets.upcoming(w.petEvents, today, 1).forEach { e ->
             out += "${e.type.emoji} ${w.pets.firstOrNull { it.id == e.petId }?.name.orEmpty()}: ${e.type.title.lowercase()}"
