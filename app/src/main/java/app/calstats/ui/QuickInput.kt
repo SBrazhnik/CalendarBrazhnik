@@ -23,8 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +64,8 @@ import java.time.LocalDateTime
 fun QuickInputSheet(vm: MainViewModel, voice: Boolean) {
     var text by rememberSaveable { mutableStateOf("") }
     var forced by rememberSaveable { mutableStateOf<Kind?>(null) }
+    var extras by remember { mutableStateOf<List<Pair<SmartInput.Result, String>>?>(null) }
+    var chosen by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val habits = vm.work.habits
     val r = remember(text, forced, habits) {
         val now = LocalDateTime.now()
@@ -83,9 +89,10 @@ fun QuickInputSheet(vm: MainViewModel, voice: Boolean) {
     fun close() { vm.quickInput = null }
     fun save() {
         val x = r ?: return
+        val ex = app.calstats.SmartOps.extras(x, text)
         vm.message = "✓ " + vm.applySmart(x)
         text = ""; forced = null
-        close()
+        if (ex.isEmpty()) close() else { extras = ex; chosen = ex.indices.toSet() }
     }
 
     ModalBottomSheet(onDismissRequest = { close() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -137,6 +144,36 @@ fun QuickInputSheet(vm: MainViewModel, voice: Boolean) {
             }
             Spacer(Modifier.height(8.dp))
         }
+    }
+    extras?.let { list ->
+        AlertDialog(
+            onDismissRequest = { extras = null; close() },
+            title = { Text("Добавить ещё?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Из этой же фразы можно записать:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    list.forEachIndexed { i, (_, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { chosen = if (i in chosen) chosen - i else chosen + i },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(i in chosen, { chosen = if (i in chosen) chosen - i else chosen + i })
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = chosen.isNotEmpty(), onClick = {
+                    val items = chosen.sorted().map { list[it].first }
+                    extras = null
+                    val msgs = items.map { vm.applySmart(it) }
+                    vm.message = "✓ " + msgs.joinToString(" · ")
+                    close()
+                }) { Text("Добавить") }
+            },
+            dismissButton = { TextButton(onClick = { extras = null; close() }) { Text("Только основное") } },
+        )
     }
 }
 

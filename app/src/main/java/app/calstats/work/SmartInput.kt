@@ -61,7 +61,7 @@ object SmartInput {
     }
 
     private val MONEY = Regex("""(?iu)(\d[\d\s]*(?:[.,]\d{1,2})?)\s*(тыс(?:яч[аи]?|\.)?|к(?![а-яё]))?\s*(₽|р(?![а-яё])\.?|руб[а-яёa-z]*)?""")
-    private fun amountOf(text: String): Pair<Long, IntRange>? {
+    fun amountOf(text: String): Pair<Long, IntRange>? {
         val m = MONEY.findAll(text).firstOrNull { it.groupValues[1].isNotBlank() } ?: return null
         val n = m.groupValues[1].replace(" ", "").replace(',', '.').toDoubleOrNull() ?: return null
         val mult = if (m.groupValues[2].isNotBlank()) 1000 else 1
