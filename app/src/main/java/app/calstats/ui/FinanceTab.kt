@@ -798,6 +798,7 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
     var daysText by remember { mutableStateOf(r.days.joinToString(", ")) }
     var monthsText by remember { mutableStateOf(r.months.joinToString(", ")) }
     var approx by remember { mutableStateOf(r.approx) }
+    var dirColor by remember { mutableStateOf(r.directionColor) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Платёж" else "Новый платёж") },
@@ -867,6 +868,28 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                     style = MaterialTheme.typography.bodySmall,
                     color = if (preview == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text("Направление в календаре", style = MaterialTheme.typography.titleSmall)
+                val opts = remember(vm.data) {
+                    val m = LinkedHashMap<Int, String>()
+                    vm.data.directions.forEach { (c, s) -> s.name.trim().takeIf { it.isNotEmpty() }?.let { m.putIfAbsent(c, it) } }
+                    vm.data.custom.forEach { c -> val n = c.name.trim(); val col = c.eventColor ?: c.display; if (n.isNotEmpty()) m.putIfAbsent(col, n) }
+                    m.toList()
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = dirColor == null, onClick = { dirColor = null }, label = { Text(" Не указывать") })
+                    opts.forEach { (color, name) ->
+                        FilterChip(
+                            selected = dirColor == color,
+                            onClick = { dirColor = color },
+                            label = { Text(name) },
+                            leadingIcon = { ColorDot(color, 12.dp) },
+                        )
+                    }
+                }
+                if (opts.isEmpty()) Text(
+                    "Сначала назовите направления в «Настройках» → «Календарь» → «Направления и цвета».",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text("Счёт", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     w.accounts.filter { !it.archived }.forEach { a -> FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text(a.name) }) }
@@ -900,7 +923,8 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                     val mlist = monthsText.split(',').mapNotNull { value -> value.trim().toIntOrNull()?.takeIf { m -> m in 1..12 } }.distinct().sorted()
                     val base = r.copy(name = name.trim(), amount = SplitMath.parse(amount) ?: 0, period = period,
                         nextDate = next.toString(), accountId = account, categoryId = category, subscription = subscription, active = active,
-                        trialUntil = trial?.takeIf { subscription }?.toString(), days = dlist, months = mlist, approx = approx)
+                        trialUntil = trial?.takeIf { subscription }?.toString(), days = dlist, months = mlist, approx = approx,
+                        directionColor = dirColor)
                     FinanceOps.upsertRecurring(it, base.copy(nextDate = (base.nextAfter(vm.today) ?: next).toString()))
                 }
                 onDismiss()

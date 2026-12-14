@@ -273,7 +273,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    vm.data.directions.entries.sortedBy { it.value.name }.forEach { (c, d) ->
+                    vm.data.directions.entries.filter { (c, _) -> vm.instances.any { it.color == c } }.sortedBy { it.value.name }.forEach { (c, d) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ColorDot(d.display ?: c, 18.dp)
                             Spacer(Modifier.width(8.dp))
