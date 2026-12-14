@@ -35,6 +35,27 @@ fun SmartInput.Kind.tab(): Tab = when (this) {
 
 /** Чистое применение записи к данным (для приложения и для Telegram-бота). null — событие календаря (нужен экран). */
 object SmartOps {
+    /**
+     * Единый inbox: какие ещё записи логично создать из той же фразы.
+     * Например, «в пятницу купить цветы маме 3000» — задача + расход.
+     */
+    fun extras(r: SmartInput.Result, raw: String): List<Pair<SmartInput.Result, String>> {
+        val out = mutableListOf<Pair<SmartInput.Result, String>>()
+        if (r.kind == Kind.TASK || r.kind == Kind.EVENT) {
+            SmartInput.amountOf(raw)?.let { (kop, _) ->
+                if (kop >= 100) {
+                    val cat = SmartInput.guessCategory(r.text)
+                    val label = "Расход " + app.calstats.work.SplitMath.money(kop) + (cat?.let { " · $it" } ?: "")
+                    out += SmartInput.Result(Kind.EXPENSE, r.text, amount = kop, category = cat, date = r.date) to label
+                }
+            }
+        }
+        if (r.kind != Kind.SHOP && Regex("(?iu)\\bкупить\\b").containsMatchIn(raw)) {
+            out += SmartInput.Result(Kind.SHOP, r.text, date = r.date) to ("Покупка: " + r.text)
+        }
+        return out
+    }
+
     fun apply(w0: app.calstats.work.Workspace, r: SmartInput.Result, today: java.time.LocalDate, source: String = "Быстрый ввод"): Pair<app.calstats.work.Workspace, String>? = when (r.kind) {
         Kind.EXPENSE, Kind.INCOME -> {
             val income = r.kind == Kind.INCOME
