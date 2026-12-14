@@ -74,6 +74,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
     var pendingPassRestore by remember { mutableStateOf<Uri?>(null) }
     var askExport by remember { mutableStateOf(false) }
     var exportPass by remember { mutableStateOf<String?>(null) }
+    var vacTick by remember { mutableStateOf(0) }
     val ctx = LocalContext.current
     var permTick by remember { mutableStateOf(0) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -182,6 +183,25 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                     }
                 }
             }
+            }
+
+            Section("Режим отпуска или болезни") {
+                val vac = remember(vm.now / 60_000, vacTick) { app.calstats.VacationMode.info(ctx) }
+                var showVacDialog by remember { mutableStateOf(false) }
+                Text(
+                    if (vac != null) "${vac.emoji} ${vac.title} до ${app.calstats.Fmt.date(vac.until)} включительно. Привычки не считаются, утренние и вечерние напоминания не приходят."
+                    else "На время отпуска или болезни привычки не считаются, а утренние и вечерние напоминания не приходят. События и лекарства напоминаются как обычно.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (vac != null) {
+                    OutlinedButton(onClick = {
+                        app.calstats.VacationMode.clear(ctx); vacTick++
+                        vm.message = "Режим выключен"
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Выключить режим") }
+                } else {
+                    OutlinedButton(onClick = { showVacDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Включить на даты") }
+                }
+                if (showVacDialog) VacationDialog(vm) { showVacDialog = false; vacTick++ }
             }
 
             Section("Защита") { LockSettings(vm) }
@@ -618,5 +638,54 @@ private fun LockSettings(vm: MainViewModel) {
             }) { Text("Отключить") }
         },
         dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun VacationDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var mode by remember { mutableStateOf("vacation") }
+    var from by remember { mutableStateOf(vm.today) }
+    var until by remember { mutableStateOf(vm.today.plusDays(7)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Отпуск или болезнь") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(mode == "vacation", { mode = "vacation" }, label = { Text("🏖 Отпуск") })
+                    FilterChip(mode == "sick", { mode = "sick" }, label = { Text("🤒 Болезнь") })
+                }
+                OutlinedButton(onClick = {
+                    android.app.DatePickerDialog(
+                        ctx,
+                        { _, y, m, d -> from = java.time.LocalDate.of(y, m + 1, d); if (until.isBefore(from)) until = from },
+                        from.year, from.monthValue - 1, from.dayOfMonth,
+                    ).show()
+                }) { Text("С " + app.calstats.Fmt.date(from)) }
+                OutlinedButton(onClick = {
+                    android.app.DatePickerDialog(
+                        ctx,
+                        { _, y, m, d -> until = java.time.LocalDate.of(y, m + 1, d) },
+                        until.year, until.monthValue - 1, until.dayOfMonth,
+                    ).show()
+                }) { Text("По " + app.calstats.Fmt.date(until)) }
+                Text(
+                    "Привычки на паузе, утренние и вечерние напоминания не приходят. События и лекарства напоминаются как обычно.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (until.isBefore(from)) vm.message = "Дата «по» раньше даты «с»"
+                else {
+                    app.calstats.VacationMode.set(ctx, mode, from, until)
+                    vm.message = "Режим включён по " + app.calstats.Fmt.date(until)
+                    onDismiss()
+                }
+            }) { Text("Включить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }

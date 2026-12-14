@@ -332,6 +332,7 @@ object Notify {
         val today = LocalDate.now()
         when (intent.action) {
             ACTION_MORNING -> {
+                if (VacationMode.active(ctx)) { scheduleAll(ctx); return }
                 val lines = morningLines(ctx, today)
                 if (lines.isNotEmpty()) post(ctx, CH_DAY, 4501, "☀ План на ${Fmt.dayTitle(today, today).lowercase()}", lines, Tab.HOME, quick = "morning")
                 if (today.dayOfMonth == 1 && runCatching { app.calstats.work.WorkStore(ctx).load().cashback.isNotEmpty() }.getOrDefault(false)) {
@@ -340,6 +341,7 @@ object Notify {
                 scheduleAll(ctx)
             }
             ACTION_EVENING -> {
+                if (VacationMode.active(ctx)) { scheduleAll(ctx); return }
                 // «Итог дня»: приходит всегда — за минуту отметить настроение, привычки, траты и запись в дневник.
                 val lines = listOf("Нажмите — итог дня за минуту: настроение, привычки, траты, дневник") + eveningLines(ctx, today)
                 post(ctx, CH_DAY, 4502, "🌙 Итог дня", lines, Tab.HOME, quick = "checkin")
@@ -349,6 +351,7 @@ object Notify {
             ACTION_RESCAN -> scheduleEvents(ctx)
             Installs.ACTION_CHECK -> Installs.check(ctx)
             ACTION_HABIT -> {
+                if (VacationMode.active(ctx)) { scheduleHabits(ctx); return }
                 val id = intent.getStringExtra("habit") ?: return
                 val w = WorkStore(ctx).load()
                 val h = w.habits.firstOrNull { it.id == id } ?: return

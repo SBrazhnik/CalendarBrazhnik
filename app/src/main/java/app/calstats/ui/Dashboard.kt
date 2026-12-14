@@ -105,6 +105,8 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         else -> "Доброй ночи"
     }
     val name = vm.work.meName.takeIf { it.isNotBlank() && it != "Я" }
+    val vacCtx = androidx.compose.ui.platform.LocalContext.current
+    val vacInfo = remember(vm.now / 60_000) { app.calstats.VacationMode.info(vacCtx) }
     var txSheet by remember { mutableStateOf<app.calstats.work.Transaction?>(null) }
     txSheet?.let { t -> TxSheet(vm, t) { txSheet = null } }
 
@@ -148,6 +150,24 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             }
             if (!vm.editHome) {
+                vacInfo?.let { v ->
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "${v.emoji} ${v.title} до ${Fmt.dateNoYear(v.until)} включительно",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
+                                Text(
+                                    "Привычки и утренние/вечерние напоминания на паузе. Выключить — в «Настройках».",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                                )
+                            }
+                        }
+                    }
+                }
                 item { NowCard(vm) }
                 item { MyDayCard(vm) }
             }
