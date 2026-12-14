@@ -336,6 +336,8 @@ data class Workspace(
     val transactions: List<Transaction> = emptyList(),
     val budgets: List<Budget> = emptyList(),
     val recurrings: List<Recurring> = emptyList(),
+    /** Выученные категории: «пятёрочка» → Продукты — правило из правки пользователя. */
+    val catRules: List<CatRule> = emptyList(),
     val goals: List<Goal> = emptyList(),
     val habits: List<Habit> = emptyList(),
     val habitLogs: List<HabitLog> = emptyList(),

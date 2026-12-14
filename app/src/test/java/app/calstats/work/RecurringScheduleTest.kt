@@ -74,6 +74,18 @@ class RecurringScheduleTest {
     }
 
     @Test
+    fun `категория запоминается по описанию и применяется к похожим`() {
+        val w = FinanceOps.learnRule(Workspace(), "Пятёрочка Москва 123", "exp_0")
+        assertEquals("exp_0", FinanceOps.categoryFor(w, "Пятёрочка Санкт-Петербург"))
+        assertEquals(null, FinanceOps.categoryFor(w, "Кофейня на углу"))
+        // повторное обучение тем же ключом меняет категорию
+        val w2 = FinanceOps.learnRule(w, "Пятёрочка Москва 999", "exp_5")
+        assertEquals("exp_5", FinanceOps.categoryFor(w2, "Пятёрочка"))
+        // короткие/числовые описания правила не создают
+        assertEquals(0, FinanceOps.learnRule(Workspace(), "12345", "exp_0").catRules.size)
+    }
+
+    @Test
     fun `одно списание из пуша и смс не задваивается`() {
         val acc = Account(id = "a1", name = "Карта")
         val first = Transaction(id = "t1", type = TxType.EXPENSE, amount = 55_000_00, accountId = "a1", date = "2026-12-10", note = "Пятёрочка")
