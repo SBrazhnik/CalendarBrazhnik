@@ -71,7 +71,7 @@ fun NowCard(vm: MainViewModel) {
 
     if (next == null && overdue == 0 && pay == null && forecast == null) return
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Card(onClick = { vm.tab = Tab.CALENDAR }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
