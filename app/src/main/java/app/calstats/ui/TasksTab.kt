@@ -103,6 +103,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val project = w.project(vm.currentProjectId)
     var projectMenu by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
+    var templates by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -158,6 +159,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 },
                 actions = {
+                    TextButton(onClick = { templates = true }, enabled = w.projects.isNotEmpty()) { Text("Шаблоны") }
                     IconButton(onClick = { vm.push(Screen.People) }) { Icon(painterResource(R.drawable.ic_group), "Люди и группы") }
                 },
             )
@@ -205,6 +207,41 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     }
 
     if (creating) CreateIssueSheet(vm, onDismiss = { creating = false })
+    if (templates) SituationTemplatesDialog(vm) { templates = false }
+}
+
+@Composable
+private fun SituationTemplatesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val w = vm.work
+    val project = w.project(vm.currentProjectId) ?: w.projects.firstOrNull { !it.archived }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Шаблоны ситуаций") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Выберите ситуацию — готовые задачи добавятся в проект «${project?.name ?: "—"}». Их можно потом поправить и удалить.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                app.calstats.work.SituationTemplates.ALL.forEach { t ->
+                    OutlinedButton(
+                        onClick = {
+                            var n = 0
+                            vm.updateWork { ws ->
+                                val (w2, added) = app.calstats.work.SituationTemplates.apply(ws, t, project?.id)
+                                n = added
+                                w2
+                            }
+                            vm.message = "Добавлено задач: $n — ${t.name}"
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("${t.emoji} ${t.name} · ${t.tasks.size} задач") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+    )
 }
 
 @Composable
