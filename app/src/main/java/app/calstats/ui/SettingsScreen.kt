@@ -185,6 +185,40 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
             }
             }
 
+            Section("Правила «если — то»") {
+                var editRule by remember { mutableStateOf<app.calstats.work.AutoRule?>(null) }
+                Text(
+                    "Когда вы добавляете расход и условие выполняется — приложение само создаёт задачу, заметку, покупку или вещь. Например: категория содержит «Такси» → задача «Записать расходы на такси».",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                vm.work.autoRules.forEach { r ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                r.name.ifBlank { r.actionText.ifBlank { r.matchValue } },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                (if (r.matchField == "category") "категория" else "описание") + " содержит «${r.matchValue}» → " +
+                                    (app.calstats.work.AUTO_RULE_ACTIONS.toMap()[r.action] ?: r.action),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        androidx.compose.material3.Switch(checked = r.enabled, onCheckedChange = { v ->
+                            vm.updateWork { w -> w.copy(autoRules = w.autoRules.map { if (it.id == r.id) it.copy(enabled = v) else it }) }
+                        })
+                        Text("✕", Modifier.padding(start = 4.dp).clickable {
+                            vm.updateWork { w -> w.copy(autoRules = w.autoRules.filter { it.id != r.id }) }
+                        }, color = MaterialTheme.colorScheme.outline)
+                    }
+                }
+                OutlinedButton(onClick = { editRule = app.calstats.work.AutoRule(app.calstats.work.newId(), "") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Добавить правило")
+                }
+                editRule?.let { r -> AutoRuleDialog(vm, r) { editRule = null } }
+            }
+
             Section("Режим отпуска или болезни") {
                 val vac = remember(vm.now / 60_000, vacTick) { app.calstats.VacationMode.info(ctx) }
                 var showVacDialog by remember { mutableStateOf(false) }
@@ -712,6 +746,62 @@ private fun VacationDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     onDismiss()
                 }
             }) { Text("Включить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun AutoRuleDialog(vm: MainViewModel, r: app.calstats.work.AutoRule, onDismiss: () -> Unit) {
+    val exists = vm.work.autoRules.any { it.id == r.id }
+    var name by remember { mutableStateOf(r.name) }
+    var field by remember { mutableStateOf(r.matchField) }
+    var value by remember { mutableStateOf(r.matchValue) }
+    var action by remember { mutableStateOf(r.action) }
+    var text by remember { mutableStateOf(r.actionText) }
+    var enabled by remember { mutableStateOf(r.enabled) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (exists) "Правило" else "Новое правило") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Название правила") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(field == "category", { field = "category" }, label = { Text("Категория") })
+                    FilterChip(field == "note", { field = "note" }, label = { Text("Описание") })
+                }
+                OutlinedTextField(
+                    value, { value = it },
+                    label = { Text(if (field == "category") "Категория содержит…" else "Описание содержит…") }, singleLine = true,
+                )
+                Text("Что сделать", style = MaterialTheme.typography.labelLarge)
+                app.calstats.work.AUTO_RULE_ACTIONS.forEach { (k, title) ->
+                    FilterChip(action == k, { action = k }, label = { Text(title) })
+                }
+                OutlinedTextField(text, { text = it }, label = { Text("Текст записи (по умолчанию — описание расхода)") })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Switch(enabled, { enabled = it })
+                    Spacer(Modifier.width(8.dp))
+                    Text("Включено", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (exists) TextButton(onClick = {
+                    vm.updateWork { w -> w.copy(autoRules = w.autoRules.filter { it.id != r.id }) }
+                    onDismiss()
+                }) { Text("Удалить правило", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = value.isNotBlank(), onClick = {
+                vm.updateWork { w ->
+                    val item = r.copy(
+                        name = name.trim(), matchField = field, matchValue = value.trim(),
+                        action = action, actionText = text.trim(), enabled = enabled,
+                    )
+                    if (w.autoRules.any { it.id == item.id }) w.copy(autoRules = w.autoRules.map { if (it.id == item.id) item else it })
+                    else w.copy(autoRules = w.autoRules + item)
+                }
+                onDismiss()
+            }) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )

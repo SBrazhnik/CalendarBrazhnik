@@ -1302,6 +1302,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
         if (a <= 0) return false
         if (type == TxType.TRANSFER && (toAccount == null || toAccount == account)) return false
         done = true
+        var rulesFired = 0
         vm.updateWork {
             val saved = FinanceOps.upsertTx(
                 it,
@@ -1313,8 +1314,18 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                 ),
             )
             // Запоминаем выбор категории: следующие операции с тем же названием получат её сами
-            if (type != TxType.TRANSFER) FinanceOps.learnRule(saved, note.trim(), category) else saved
+            val learned = if (type != TxType.TRANSFER) FinanceOps.learnRule(saved, note.trim(), category) else saved
+            // Правила «если — то» — только для нового расхода
+            if (!exists && type == TxType.EXPENSE) {
+                val txNew = learned.transactions.lastOrNull()
+                if (txNew != null) {
+                    val (withRules, fired) = app.calstats.work.AutoRules.apply(learned, txNew)
+                    rulesFired = fired
+                    withRules
+                } else learned
+            } else learned
         }
+        if (rulesFired > 0) vm.message = "Правила «если — то»: сработало $rulesFired"
         return true
     }
 
