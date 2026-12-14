@@ -65,9 +65,10 @@ fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             t[i.title] = (t[i.title] ?: 0) + 1
             cals.getOrPut(i.color) { LinkedHashSet() } += calName[i.calendarId] ?: "календарь"
         }
-        // Цвета без событий не показываем — иначе кажется, что удалённое направление всё ещё есть
+        // Названные направления — всегда (полный перечень); безымянные цвета — только с событиями
+        for (c in vm.data.directions.keys) if (c !in counts && vm.data.directions[c]?.name?.isNotBlank() == true) counts[c] = 0
         counts.entries
-            .filter { it.value > 0 }
+            .filter { it.value > 0 || vm.data.directions[it.key]?.name?.isNotBlank() == true }
             .sortedByDescending { it.value }
             .map { (color, n) ->
                 val samples = titles[color]?.entries?.sortedByDescending { it.value }?.take(3)?.map { it.key } ?: emptyList()
@@ -264,6 +265,12 @@ private fun ColorGroupItem(g: ColorGroup, vm: MainViewModel) {
                         modifier = Modifier.weight(1f),
                     )
                     androidx.compose.material3.TextButton(onClick = { merge = true }) { Text("Один цвет") }
+                    androidx.compose.material3.TextButton(onClick = {
+                        val colors = g.colors.map { it.color }
+                        colors.forEach { vm.setDirectionName(it, "") }
+                        vm.data.custom.filter { (it.eventColor ?: it.display) in colors }.forEach { vm.deleteCustomDirection(it.id) }
+                        name = ""
+                    }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

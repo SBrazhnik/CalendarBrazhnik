@@ -134,6 +134,8 @@ data class Recurring(
     val months: List<Int> = emptyList(),
     /** Направление (цвет) события в календаре; null — цвет модуля «Платежи» или календаря. */
     val directionColor: Int? = null,
+    /** Ключи календарей, в которых хранить событие платежа; пусто — календари из настроек «Платежей». */
+    val calendarKeys: List<String> = emptyList(),
     /** Сумма примерная: точная станет известна позже (налоги, ОСАГО). */
     val approx: Boolean = false,
 ) {

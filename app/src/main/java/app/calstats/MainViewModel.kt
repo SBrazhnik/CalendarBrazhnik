@@ -1096,6 +1096,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun groups(): List<DirectionGroup> = Stats.buildGroups(instances, data, includedCalendarIds())
 
+    /** Направление для выбора в платежах и карточках: цвет, название, календари, где встречается. */
+    data class DirectionOption(val color: Int, val name: String, val calendars: List<String>, val customId: String? = null)
+
+    /** Полный перечень направлений: свои + названные цвета (даже если событий сейчас нет). */
+    fun directionOptions(): List<DirectionOption> {
+        val calName = calendars.associate { it.id to it.name }
+        val calsByColor = HashMap<Int, LinkedHashSet<String>>()
+        instances.forEach { i -> calsByColor.getOrPut(i.color) { LinkedHashSet() } += calName[i.calendarId] ?: "календарь" }
+        val custom = data.custom.mapNotNull { c ->
+            val col = c.eventColor ?: c.display
+            DirectionOption(col, c.name.trim().ifEmpty { "Без названия" }, calsByColor[col]?.toList() ?: emptyList(), c.id)
+        }
+        val seen = custom.map { it.color }.toHashSet()
+        val plain = data.directions.entries
+            .filter { it.value.name.isNotBlank() && it.key !in seen }
+            .map { (c, d) -> DirectionOption(c, d.name.trim(), calsByColor[c]?.toList() ?: emptyList()) }
+        return custom + plain
+    }
+
     fun periodWindow(p: Period = period): Window =
         Stats.window(p.start(loadStart), p.endExclusive(loadEnd), now, data.includeFuture, zone)
 
@@ -1177,6 +1196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 var copies = 0
+                var movedFrom: Long? = null
                 val ok = withContext(Dispatchers.IO) {
                     if (existingId == null) {
                         val main = repo.insert(calendar.id, title, description, begin, end, allDay, colorKey, rrule, reminders) != null
@@ -1188,14 +1208,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         main
                     } else {
-                        repo.update(existingId, title, description, begin, end, allDay, colorKey, rrule, reminders, calendarId = calendar.id)
+                        val old = repo.event(existingId)
+                        if (old != null && old.calendarId != calendar.id) {
+                            // Перенос между календарями: создаём в новом и удаляем старый — надёжнее смены CALENDAR_ID
+                            // (смена через update на Samsung→Google приводила к потере события).
+                            val keyOk = colorKey != null && runCatching {
+                                repo.eventColors(calendar.accountName, calendar.accountType).any { it.key == colorKey }
+                            }.getOrDefault(false)
+                            val newId = repo.insert(calendar.id, title, description, begin, end, allDay, if (keyOk) colorKey else null, rrule, reminders)
+                            if (newId != null) {
+                                movedFrom = old.calendarId
+                                repo.delete(existingId)
+                                true
+                            } else false
+                        } else {
+                            repo.update(existingId, title, description, begin, end, allDay, colorKey, rrule, reminders)
+                        }
                     }
                 }
                 if (ok) {
                     update(data.copy(lastCalendarKey = calendar.key))
-                    repo.requestSync(listOf(calendar) + extraCalendars)
+                    val sync = listOfNotNull(calendar, calendars.firstOrNull { it.id == movedFrom }) + extraCalendars
+                    repo.requestSync(sync)
                     message = if (existingId == null) "Событие добавлено" + (if (copies > 0) " · копий: $copies" else "")
-                    else "Событие сохранено"
+                    else if (movedFrom != null) "Событие перенесено в «${calendar.name}»" else "Событие сохранено"
                     pop()
                     reload()
                 } else {
