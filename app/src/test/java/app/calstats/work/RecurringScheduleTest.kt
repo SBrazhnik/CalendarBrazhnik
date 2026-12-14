@@ -74,6 +74,29 @@ class RecurringScheduleTest {
     }
 
     @Test
+    fun `одно списание из пуша и смс не задваивается`() {
+        val acc = Account(id = "a1", name = "Карта")
+        val first = Transaction(id = "t1", type = TxType.EXPENSE, amount = 55_000_00, accountId = "a1", date = "2026-12-10", note = "Пятёрочка")
+        val second = first.copy(id = "t2", note = "Покупка Пятёрочка 55000")
+        val w = Workspace(accounts = listOf(acc), transactions = listOf(first))
+        assertTrue(FinanceOps.isDuplicate(w, second))
+        assertTrue(!FinanceOps.isDuplicate(w, second.copy(amount = 1_000_00)))
+        assertTrue(!FinanceOps.isDuplicate(w, second.copy(date = "2026-12-09")))
+    }
+
+    @Test
+    fun `группы дублей находятся для ручной чистки`() {
+        val acc = Account(id = "a1", name = "Карта")
+        val a = Transaction(id = "t1", type = TxType.EXPENSE, amount = 1_000_00, accountId = "a1", date = "2026-12-10", note = "Кофе")
+        val b = a.copy(id = "t2", note = "Кофе")
+        val c = a.copy(id = "t3", amount = 2_000_00, note = "Обед")
+        val w = Workspace(accounts = listOf(acc), transactions = listOf(a, b, c))
+        val groups = FinanceOps.duplicates(w)
+        assertEquals(1, groups.size)
+        assertEquals(2, groups.first().size)
+    }
+
+    @Test
     fun `операции в день остатка учитываются, до него — нет`() {
         val acc = Account(id = "a1", name = "Карта", startBalance = 166_890_00, balanceDate = "2026-12-10")
         val txs = listOf(
