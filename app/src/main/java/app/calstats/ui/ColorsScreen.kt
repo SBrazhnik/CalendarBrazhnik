@@ -48,6 +48,7 @@ import app.calstats.Fmt
 import app.calstats.MainViewModel
 
 private class ColorInfo(val color: Int, val count: Int, val samples: List<String>)
+private class ColorGroup(val name: String, val colors: List<ColorInfo>)
 
 @Composable
 fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
@@ -71,6 +72,20 @@ fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     }
 
     var editCustom by remember { mutableStateOf<app.calstats.CustomDirection?>(null) }
+    // Цвета с одинаковым названием направления показываем одной карточкой — как в «Анализе»
+    val groups = remember(infos, vm.data.directions) {
+        val named = LinkedHashMap<String, MutableList<ColorInfo>>()
+        val out = ArrayList<ColorGroup>()
+        infos.forEach { info ->
+            val n = vm.data.directions[info.color]?.name?.trim().orEmpty()
+            if (n.isBlank()) out += ColorGroup("", listOf(info))
+            else named.getOrPut(n.lowercase()) { mutableListOf() }.add(info)
+        }
+        named.values.forEach { list ->
+            out += ColorGroup(vm.data.directions[list.first().color]?.name?.trim().orEmpty(), list)
+        }
+        out.sortedByDescending { g -> g.colors.sumOf { it.count } }
+    }
     editCustom?.let { c -> CustomDirectionDialog(vm, c, infos.map { it.color }) { editCustom = null } }
     Scaffold(
         topBar = {
@@ -92,7 +107,8 @@ fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                 Text(
                     "Дайте каждому цвету название направления. Оттенки здесь могут немного отличаться от " +
                         "приложения Google Календарь — ориентируйтесь на примеры событий. Если нескольким " +
-                        "цветам дать одинаковое название, они объединятся в одно направление.",
+                        "цветам дать одинаковое название, они объединятся в одно направление — в том числе цвета " +
+                        "событий из Samsung Календаря и Google Календаря.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -131,9 +147,81 @@ fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
-            item { Text("Цвета Google Календаря", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
-            items(infos, key = { it.color }) { info ->
-                ColorItem(info, vm)
+            item { Text("Цвета Google Календаря и других календарей", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+            items(groups, key = { g -> g.colors.joinToString(",") { it.color.toString() } }) { g ->
+                ColorGroupItem(g, vm)
+            }
+        }
+    }
+}
+
+/** Направление: один или несколько цветов с одинаковым названием (Google, Samsung и др.). */
+@Composable
+private fun ColorGroupItem(g: ColorGroup, vm: MainViewModel) {
+    var name by remember(g.colors.map { it.color }) { mutableStateOf(g.name) }
+    val first = g.colors.first()
+    var pick by remember { mutableStateOf(false) }
+    if (pick) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pick = false },
+            title = { Text("Цвет в приложении") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ColorPalette(vm.directionDisplay(first.color)) { c ->
+                        g.colors.forEach { vm.setDirectionDisplay(it.color, c) }
+                    }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { pick = false }) { Text("Готово") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = {
+                g.colors.forEach { vm.setDirectionDisplay(it.color, null) }
+                pick = false
+            }) { Text("Как в Google") } },
+        )
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.clickable { pick = true }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        g.colors.forEach { ColorDot(vm.directionDisplay(it.color), 24.dp) }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        g.colors.forEach { c -> vm.setDirectionName(c.color, it) }
+                    },
+                    label = { Text(if (g.colors.size > 1) "Направление · цветов: ${g.colors.size}" else "Направление") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            val count = g.colors.sumOf { it.count }
+            val samples = g.colors.flatMap { it.samples }.distinct().take(3)
+            val countText = "$count ${Fmt.plural(count.toLong(), "событие", "события", "событий")}"
+            Text(
+                if (samples.isEmpty()) countText else "$countText · например: ${samples.joinToString(", ")}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            if (g.colors.size > 1) {
+                Text(
+                    "Цвета объединены — у них одинаковое название направления, как в «Анализе».",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = g.colors.all { vm.data.directions[it.color]?.hidden == true },
+                    onCheckedChange = { v -> g.colors.forEach { c -> vm.setDirectionHidden(c.color, v) } },
+                )
+                Text("Не учитывать в статистике", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

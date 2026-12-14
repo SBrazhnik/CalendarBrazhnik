@@ -157,11 +157,14 @@ class CalendarRepository(context: Context) {
         id: Long, title: String, description: String,
         begin: Long, end: Long, allDay: Boolean, colorKey: String?,
         rrule: String?, reminders: List<Int>,
+        /** Перенести событие в другой календарь. */
+        calendarId: Long? = null,
     ): Boolean {
         val values = ContentValues().apply {
             put(CalendarContract.Events.TITLE, title)
             put(CalendarContract.Events.DESCRIPTION, description)
             putTime(this, begin, end, allDay, rrule)
+            if (calendarId != null) put(CalendarContract.Events.CALENDAR_ID, calendarId)
             if (colorKey != null) {
                 put(CalendarContract.Events.EVENT_COLOR_KEY, colorKey)
             } else {

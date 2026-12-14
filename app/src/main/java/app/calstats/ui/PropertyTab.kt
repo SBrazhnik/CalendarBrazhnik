@@ -61,25 +61,7 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
     var add by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<PropertyItem?>(null) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text("Имущество", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = { vm.pop() }) {
-                        Icon(painterResource(R.drawable.ic_x_back), "Назад")
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    ModuleScaffold("Имущество", snackbar, fab = "Вещь" to { add = true }) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -122,7 +104,6 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             }
         }
-    }
     if (add) PropertyDialog(vm, PropertyItem(newId(), "")) { add = false }
     edit?.let { p -> PropertyDialog(vm, p) { edit = null } }
 }
