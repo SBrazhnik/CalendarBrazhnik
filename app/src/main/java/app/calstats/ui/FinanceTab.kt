@@ -1331,6 +1331,21 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
         return app.calstats.work.CarEvent(app.calstats.work.newId(), car.id, app.calstats.work.CarEventType.FUEL, date.toString(), cost = amountKop, note = note.trim())
     }
 
+    /** Похоже на покупку техники — предложить карточку имущества. */
+    fun propertySuggestion(amountKop: Long): app.calstats.work.PropertyItem? {
+        if (type != TxType.EXPENSE) return null
+        val txt = note.lowercase()
+        val tech = listOf(
+            "холодильник", "стиральн", "телевизор", "ноутбук", "пылесос", "микроволн", "плит", "кондиционер",
+            "смартфон", "телефон", "техник", "монитор", "наушник", "кофеварк", "мультиварк", "духовк", "компьютер",
+            "мебель", "диван", "кресло",
+        )
+        if (tech.none { txt.contains(it) }) return null
+        val title = note.trim().ifBlank { "Вещь" }
+        if (w.property.any { it.name.equals(title, ignoreCase = true) }) return null
+        return app.calstats.work.PropertyItem(app.calstats.work.newId(), title, price = amountKop, bought = date.toString(), warrantyUntil = date.plusYears(1).toString())
+    }
+
     /** Похоже на покупку книги — предложить добавить в «Чтение». */
     fun bookSuggestion(): app.calstats.work.Book? {
         if (type != TxType.EXPENSE) return null
@@ -1457,6 +1472,9 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                             }
                             warrantySuggestion()?.let { d ->
                                 list += ("Гарантия в «Документы»: " + d.title) to { ws: app.calstats.work.Workspace -> ws.copy(documents = ws.documents + d) }
+                            }
+                            propertySuggestion(a)?.let { item ->
+                                list += ("Имущество: " + item.name + " · " + SplitMath.money(item.price)) to { ws: app.calstats.work.Workspace -> ws.copy(property = ws.property + item) }
                             }
                         }
                         if (list.isEmpty()) onDismiss() else { links = list; linkChosen = list.indices.toSet() }

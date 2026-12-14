@@ -22,7 +22,7 @@ object ModuleGroups {
     data class Group(val parent: Tab, val title: String, val members: List<Pair<Tab, String>>)
 
     val HOME = Group(Tab.HOME_UTIL, "Дом", listOf(
-        Tab.HOME_UTIL to "Коммуналка", Tab.SHOPPING to "Покупки", Tab.CHORES to "Дела по дому", Tab.PLANTS to "Растения", Tab.PETS to "Питомцы",
+        Tab.HOME_UTIL to "Коммуналка", Tab.SHOPPING to "Покупки", Tab.CHORES to "Дела по дому", Tab.PLANTS to "Растения", Tab.PETS to "Питомцы", Tab.PROPERTY to "Имущество",
     ))
     val FIN = Group(Tab.FINANCE, "Финансы", listOf(Tab.FINANCE to "Финансы", Tab.MONEY to "Общие расходы"))
     val TASKS = Group(Tab.TASKS, "Задачи", listOf(Tab.TASKS to "Задачи", Tab.GOALS to "Цели"))
