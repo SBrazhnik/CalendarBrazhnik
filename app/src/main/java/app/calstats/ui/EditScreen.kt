@@ -115,6 +115,8 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
     var greet by remember { mutableStateOf(false) }
     if (greet) GreetingDialog(title) { greet = false }
     var calendarMenu by remember { mutableStateOf(false) }
+    var extraMenu by remember { mutableStateOf(false) }
+    var extraCals by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var repeatDialog by remember { mutableStateOf(false) }
     var customRepeat by remember { mutableStateOf(false) }
     var reminderDialog by remember { mutableStateOf(false) }
@@ -209,6 +211,7 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
             colorKey = colorKey,
             rrule = recurrence?.toRRule(),
             reminders = reminders,
+            extraCalendars = vm.calendars.filter { it.id in extraCals && it.id != cal.id },
         )
     }
 
@@ -368,6 +371,48 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
                         )
                     }
                 }
+            }
+            if (isNew && writable.size > 1) {
+                androidx.compose.material3.TextButton(
+                    onClick = { extraMenu = true },
+                    modifier = Modifier.padding(start = 56.dp),
+                ) {
+                    Text(
+                        if (extraCals.isEmpty()) "Создать копии ещё в календарях…"
+                        else "Копии в: " + vm.calendars.filter { it.id in extraCals }.joinToString { it.name },
+                    )
+                }
+            }
+            if (extraMenu) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { extraMenu = false },
+                    title = { Text("Копии в другие календари") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Событие появится в выбранных календарях — это отдельные копии, каждая живёт своей жизнью.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            writable.filter { it.id != calendar?.id }.forEach { c ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        extraCals = if (c.id in extraCals) extraCals - c.id else extraCals + c.id
+                                    },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    androidx.compose.material3.Checkbox(
+                                        c.id in extraCals,
+                                        { extraCals = if (c.id in extraCals) extraCals - c.id else extraCals + c.id },
+                                    )
+                                    ColorDot(c.color, 14.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("${c.name} · ${c.accountName}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { androidx.compose.material3.TextButton(onClick = { extraMenu = false }) { Text("Готово") } },
+                )
             }
 
             // Направление (цвет)

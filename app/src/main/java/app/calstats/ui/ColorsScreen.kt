@@ -161,6 +161,41 @@ private fun ColorGroupItem(g: ColorGroup, vm: MainViewModel) {
     var name by remember(g.colors.map { it.color }) { mutableStateOf(g.name) }
     val first = g.colors.first()
     var pick by remember { mutableStateOf(false) }
+    var merge by remember { mutableStateOf(false) }
+    if (merge) {
+        var target by remember { mutableStateOf(g.colors.maxByOrNull { it.count }?.color ?: first.color) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { merge = false },
+            title = { Text("Один цвет на всё направление") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "События остальных цветов направления будут перекрашены в выбранный цвет в самом календаре. " +
+                            "События, у которых цвет задан календарём (например, Samsung), перекрасить нельзя — они останутся как есть.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    g.colors.forEach { c ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { target = c.color },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(selected = target == c.color, onClick = { target = c.color })
+                            ColorDot(c.color, 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("${c.count} событий", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    vm.mergeDirectionColors(g.colors.map { it.color }, target)
+                    merge = false
+                }) { Text("Перекрасить") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { merge = false }) { Text("Отмена") } },
+        )
+    }
     if (pick) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pick = false },
@@ -211,10 +246,14 @@ private fun ColorGroupItem(g: ColorGroup, vm: MainViewModel) {
                 modifier = Modifier.padding(top = 6.dp),
             )
             if (g.colors.size > 1) {
-                Text(
-                    "Цвета объединены — у них одинаковое название направления, как в «Анализе».",
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Цвета объединены — у них одинаковое название направления, как в «Анализе».",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.TextButton(onClick = { merge = true }) { Text("Один цвет") }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
