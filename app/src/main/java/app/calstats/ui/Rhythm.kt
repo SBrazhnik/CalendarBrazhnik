@@ -155,6 +155,13 @@ fun RhythmCard(vm: MainViewModel) {
             // Колесо баланса
             if (spokes.size >= 3) BalanceWheel(spokes)
 
+            // Наблюдения недели: выводы из своих данных, без нейросети
+            val observations = remember(vm.instances, vm.work, vm.today) { WeekInsights.of(vm) }
+            if (observations.isNotEmpty()) {
+                Text("Наблюдения недели", style = MaterialTheme.typography.titleSmall)
+                observations.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            }
+
             // Подсказки → событие
             tips.forEach { d ->
                 val day = (1..7).map { vm.today.plusDays(it.toLong()) }.firstOrNull { it.dayOfWeek.value <= 5 } ?: vm.today.plusDays(1)
