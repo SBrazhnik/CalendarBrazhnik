@@ -1301,7 +1301,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
         if (type == TxType.TRANSFER && (toAccount == null || toAccount == account)) return false
         done = true
         vm.updateWork {
-            FinanceOps.upsertTx(
+            val saved = FinanceOps.upsertTx(
                 it,
                 t.copy(
                     type = type, amount = a, accountId = account,
@@ -1310,6 +1310,8 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                     date = date.toString(), note = note.trim(), photo = photo,
                 ),
             )
+            // Запоминаем выбор категории: следующие операции с тем же названием получат её сами
+            if (type != TxType.TRANSFER) FinanceOps.learnRule(saved, note.trim(), category) else saved
         }
         return true
     }
@@ -1439,7 +1441,9 @@ private fun ImportDialog(vm: MainViewModel, rows: List<BankImport.Row>, onDismis
                 var skipped = 0
                 vm.updateWork { ws: Workspace ->
                     val base = FinanceOps.ensureDefaults(ws)
-                    val txs = BankImport.toTransactions(rows, acc, base.finCategories, "Выписка")
+                    val txs = BankImport.toTransactions(rows, acc, base.finCategories, "Выписка").map { tx ->
+                        FinanceOps.categoryFor(base, tx.note)?.let { tx.copy(categoryId = it) } ?: tx
+                    }
                     // Защита от дублей: та же операция могла уже прийти уведомлением или быть в прошлой выписке
                     var probe = base
                     val fresh = txs.filter { tx ->

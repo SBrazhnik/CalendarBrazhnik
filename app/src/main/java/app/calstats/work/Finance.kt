@@ -107,6 +107,10 @@ object Forecast {
 @Serializable
 data class Budget(val id: String, val categoryId: String, val monthlyLimit: Long)
 
+/** Выученное правило категории: ключ из описания операции → категория. */
+@Serializable
+data class CatRule(val key: String, val categoryId: String)
+
 enum class RepeatPeriod(val title: String) { WEEKLY("Каждую неделю"), MONTHLY("Каждый месяц"), YEARLY("Каждый год") }
 
 /** Регулярный платёж или подписка. */
@@ -343,6 +347,37 @@ object FinanceOps {
         .values
         .filter { it.size > 1 }
         .sortedByDescending { g -> g.maxOf { it.created } }
+
+    /** Ключ из описания для запоминания категории: первые слова без цифр и знаков. */
+    fun ruleKey(note: String): String = note.lowercase()
+        .replace(Regex("[^a-zа-яё ]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .split(' ')
+        .filter { it.length >= 3 }
+        .take(2)
+        .joinToString(" ")
+        .take(24)
+
+    /** Запомнить: операцию с таким описанием относить к этой категории. */
+    fun learnRule(w: Workspace, note: String, categoryId: String?): Workspace {
+        val k = ruleKey(note)
+        if (k.length < 3 || categoryId == null) return w
+        return w.copy(catRules = w.catRules.filter { it.key != k } + CatRule(k, categoryId))
+    }
+
+    /** Категория по выученному правилу: ключ входит в описание или его первое слово. */
+    fun categoryFor(w: Workspace, note: String): String? {
+        if (w.catRules.isEmpty()) return null
+        val full = note.lowercase().replace(Regex("[^a-zа-яё ]"), " ").replace(Regex("\\s+"), " ").trim()
+        if (full.length < 3) return null
+        return w.catRules
+            .filter { r ->
+                val first = r.key.substringBefore(' ')
+                r.key.length >= 3 && (r.key == full || full.contains(r.key) || (first.length >= 3 && full.contains(first)))
+            }
+            .maxByOrNull { it.key.length }?.categoryId
+    }
 
     fun upsertCategory(w: Workspace, c: FinCategory) =
         if (w.finCategories.any { it.id == c.id }) w.copy(finCategories = w.finCategories.map { if (it.id == c.id) c else it })
