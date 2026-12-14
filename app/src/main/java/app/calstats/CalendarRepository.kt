@@ -153,6 +153,55 @@ class CalendarRepository(context: Context) {
         return id
     }
 
+    /** Внутренний календарь приложения «Календарь Ритма» — локальный, без синхронизации с Google. */
+    fun ensureRitmCalendar(): Long? {
+        val projection = arrayOf(CalendarContract.Calendars._ID)
+        runCatching {
+            cr.query(
+                CalendarContract.Calendars.CONTENT_URI, projection,
+                "${CalendarContract.Calendars.ACCOUNT_NAME}=? AND ${CalendarContract.Calendars.ACCOUNT_TYPE}=?",
+                arrayOf(ACCOUNT_RITM, CalendarContract.ACCOUNT_TYPE_LOCAL), null,
+            )?.use { c -> if (c.moveToFirst()) return c.getLong(0) }
+        }
+        val values = ContentValues().apply {
+            put(CalendarContract.Calendars.ACCOUNT_NAME, ACCOUNT_RITM)
+            put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+            put(CalendarContract.Calendars.NAME, RITM_CALENDAR_NAME)
+            put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, RITM_CALENDAR_NAME)
+            put(CalendarContract.Calendars.CALENDAR_COLOR, 0xFF2E7D32.toInt())
+            put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER)
+            put(CalendarContract.Calendars.OWNER_ACCOUNT, ACCOUNT_RITM)
+            put(CalendarContract.Calendars.VISIBLE, 1)
+            put(CalendarContract.Calendars.SYNC_EVENTS, 1)
+            put(CalendarContract.Calendars.CALENDAR_TIME_ZONE, TimeZone.getDefault().id)
+        }
+        val uri = CalendarContract.Calendars.CONTENT_URI.buildUpon()
+            .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+            .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, ACCOUNT_RITM)
+            .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+            .build()
+        return runCatching { cr.insert(uri, values)?.lastPathSegment?.toLongOrNull() }.getOrNull()
+    }
+
+    /** Перекрасить событие: ключ цвета Google или сброс к цвету календаря. */
+    fun recolor(id: Long, colorKey: String?): Boolean {
+        val values = ContentValues().apply {
+            if (colorKey != null) put(CalendarContract.Events.EVENT_COLOR_KEY, colorKey)
+            else {
+                putNull(CalendarContract.Events.EVENT_COLOR_KEY)
+                putNull(CalendarContract.Events.EVENT_COLOR)
+            }
+        }
+        return runCatching {
+            cr.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), values, null, null) > 0
+        }.getOrDefault(false)
+    }
+
+    companion object {
+        const val ACCOUNT_RITM = "zritm"
+        const val RITM_CALENDAR_NAME = "Календарь Ритма"
+    }
+
     fun update(
         id: Long, title: String, description: String,
         begin: Long, end: Long, allDay: Boolean, colorKey: String?,

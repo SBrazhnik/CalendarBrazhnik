@@ -1060,7 +1060,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val z = zone
                 val from = loadStart.atStartOfDay(z).toInstant().toEpochMilli()
                 val to = loadEnd.atStartOfDay(z).toInstant().toEpochMilli()
-                val result = withContext(Dispatchers.IO) { repo.calendars() to repo.instances(from, to) }
+                val result = withContext(Dispatchers.IO) {
+                    // внутренний календарь приложения создаётся сам при первом запуске
+                    repo.ensureRitmCalendar()
+                    repo.calendars() to repo.instances(from, to)
+                }
                 calendars = result.first
                 instances = result.second
                 now = System.currentTimeMillis()
@@ -1168,20 +1172,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         existingId: Long?, calendar: CalendarInfo, title: String, description: String,
         begin: Long, end: Long, allDay: Boolean, colorKey: String?,
         rrule: String?, reminders: List<Int>,
+        extraCalendars: List<CalendarInfo> = emptyList(),
     ) {
         viewModelScope.launch {
             try {
+                var copies = 0
                 val ok = withContext(Dispatchers.IO) {
                     if (existingId == null) {
-                        repo.insert(calendar.id, title, description, begin, end, allDay, colorKey, rrule, reminders) != null
+                        val main = repo.insert(calendar.id, title, description, begin, end, allDay, colorKey, rrule, reminders) != null
+                        if (main) {
+                            // событие сразу в нескольких календарях (копии)
+                            extraCalendars.filter { it.id != calendar.id }.forEach { c ->
+                                if (repo.insert(c.id, title, description, begin, end, allDay, null, rrule, reminders) != null) copies++
+                            }
+                        }
+                        main
                     } else {
                         repo.update(existingId, title, description, begin, end, allDay, colorKey, rrule, reminders, calendarId = calendar.id)
                     }
                 }
                 if (ok) {
                     update(data.copy(lastCalendarKey = calendar.key))
-                    repo.requestSync(listOf(calendar))
-                    message = if (existingId == null) "Событие добавлено" else "Событие сохранено"
+                    repo.requestSync(listOf(calendar) + extraCalendars)
+                    message = if (existingId == null) "Событие добавлено" + (if (copies > 0) " · копий: $copies" else "")
+                    else "Событие сохранено"
                     pop()
                     reload()
                 } else {
@@ -1190,6 +1204,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 message = "Ошибка: ${e.message}"
             }
+        }
+    }
+
+    /**
+     * Слить цвета направления в один: события цветов fromColors перекрашиваются в target
+     * (ключ цвета берётся из цветов того аккаунта, к которому относится календарь события).
+     */
+    fun mergeDirectionColors(fromColors: List<Int>, target: Int) {
+        viewModelScope.launch {
+            var done = 0
+            var skipped = 0
+            withContext(Dispatchers.IO) {
+                val keysByCal = HashMap<Long, Map<Int, String>>()
+                calendars.forEach { cal ->
+                    keysByCal[cal.id] = repo.eventColors(cal.accountName, cal.accountType).associate { it.color to it.key }
+                }
+                instances.filter { it.color in fromColors && it.color != target }.distinctBy { it.eventId }.forEach { inst ->
+                    val ev = repo.event(inst.eventId) ?: return@forEach
+                    val key = keysByCal[ev.calendarId]?.get(target)
+                    if (key == null) { skipped++; return@forEach }
+                    if (repo.recolor(ev.id, key)) done++ else skipped++
+                }
+            }
+            message = "Перекрашено событий: $done" + (if (skipped > 0) " · не удалось: $skipped" else "")
+            reload()
         }
     }
 
