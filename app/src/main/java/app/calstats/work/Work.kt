@@ -358,6 +358,8 @@ data class Workspace(
     val property: List<PropertyItem> = emptyList(),
     /** Домашние запасы: продукты и бытовая химия со сроками годности. */
     val stock: List<StockItem> = emptyList(),
+    /** Правила «если — то»: условия на расходы и автоматические действия. */
+    val autoRules: List<AutoRule> = emptyList(),
     val medLogs: List<MedLog> = emptyList(),
     val moods: List<Mood> = emptyList(),
     val cycles: List<CycleLog> = emptyList(),
