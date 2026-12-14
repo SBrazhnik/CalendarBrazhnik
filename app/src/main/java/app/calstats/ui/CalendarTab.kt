@@ -169,6 +169,14 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text("Корзина событий") },
+                                leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), null) },
+                                onClick = {
+                                    moreMenu = false
+                                    vm.push(app.calstats.Screen.CalendarTrash)
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Настройки") },
                                 leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), null) },
                                 onClick = {

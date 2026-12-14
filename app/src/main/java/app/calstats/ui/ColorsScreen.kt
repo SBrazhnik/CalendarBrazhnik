@@ -52,7 +52,7 @@ private class ColorGroup(val name: String, val colors: List<ColorInfo>)
 
 @Composable
 fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
-    val infos = remember(vm.instances, vm.calendars, vm.data.excludedCalendars) {
+    val infos = remember(vm.instances, vm.calendars, vm.data.excludedCalendars, vm.vendorColors) {
         val included = vm.includedCalendarIds()
         val counts = HashMap<Int, Int>()
         val titles = HashMap<Int, HashMap<String, Int>>()
@@ -65,10 +65,12 @@ fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             t[i.title] = (t[i.title] ?: 0) + 1
             cals.getOrPut(i.color) { LinkedHashSet() } += calName[i.calendarId] ?: "календарь"
         }
-        // Названные направления — всегда (полный перечень); безымянные цвета — только с событиями
+        // Названные направления и цвета календарей/сервисов — всегда (полный перечень);
+        // безымянные цвета без событий показываем, чтобы им можно было дать название
         for (c in vm.data.directions.keys) if (c !in counts && vm.data.directions[c]?.name?.isNotBlank() == true) counts[c] = 0
+        for (c in vm.vendorColors) if (c !in counts) counts[c] = 0
         counts.entries
-            .filter { it.value > 0 || vm.data.directions[it.key]?.name?.isNotBlank() == true }
+            .filter { it.value > 0 || vm.data.directions[it.key]?.name?.isNotBlank() == true || it.key in vm.vendorColors }
             .sortedByDescending { it.value }
             .map { (color, n) ->
                 val samples = titles[color]?.entries?.sortedByDescending { it.value }?.take(3)?.map { it.key } ?: emptyList()

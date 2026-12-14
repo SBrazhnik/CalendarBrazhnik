@@ -236,6 +236,7 @@ fun App(vm: MainViewModel) {
         is Screen.Direction -> DirectionScreen(vm, screen.key, snackbar)
         is Screen.Edit -> EditScreen(vm, screen, snackbar)
         Screen.Colors -> ColorsScreen(vm, snackbar)
+        Screen.CalendarTrash -> app.calstats.ui.CalendarTrashScreen(vm, snackbar)
         is Screen.Settings -> SettingsScreen(vm, snackbar, startTab = screen.tab)
         Screen.AdminTools -> SettingsScreen(vm, snackbar, startTab = 5)
         is Screen.IssueDetail -> app.calstats.ui.IssueScreen(vm, screen.id, snackbar)
