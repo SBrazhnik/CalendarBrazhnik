@@ -120,7 +120,7 @@ sealed interface Screen {
     data class ProjectEdit(val id: String?) : Screen
     data class Book(val id: String) : Screen
     data class ExpenseEdit(val bookId: String, val expenseId: String?) : Screen
-    data object Settings : Screen
+    data class Settings(val tab: Int = 1) : Screen
     /** Инструменты администратора — вкладка объединённого экрана «Профиль и настройки». */
     data object AdminTools : Screen
     data object Search : Screen

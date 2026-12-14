@@ -84,7 +84,7 @@ fun AnalysisTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 actions = {
                     IconButton(onClick = { vm.syncNow() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_refresh), "Синхронизировать") }
                     IconButton(onClick = { vm.push(Screen.Colors) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_edit), "Названия направлений") }
-                    IconButton(onClick = { vm.push(Screen.Settings) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), "Настройки") }
+                    IconButton(onClick = { vm.push(Screen.Settings()) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), "Настройки") }
                 },
             )
         },

@@ -819,7 +819,7 @@ fun GuideTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                 when {
                                     t != null && t != Tab.HOME && vm.isEnabled(t) -> OutlinedButton(onClick = { vm.tab = t }) { Text("Открыть «${t.title}»") }
                                     t != null && t != Tab.HOME -> OutlinedButton(onClick = { vm.setModuleEnabled(t, true); vm.tab = t }) { Text("Включить модуль «${t.title}»") }
-                                    g.title == "Уведомления" -> OutlinedButton(onClick = { vm.push(Screen.Settings) }) { Text("Открыть «Профиль и настройки»") }
+                                    g.title == "Уведомления" -> OutlinedButton(onClick = { vm.push(Screen.Settings()) }) { Text("Открыть «Профиль и настройки»") }
                                     g.title == "Профиль и настройки" || g.title == "Аккаунт и вход" -> OutlinedButton(onClick = { vm.push(Screen.Profile) }) { Text("Открыть «Профиль и настройки»") }
                                 }
                             }

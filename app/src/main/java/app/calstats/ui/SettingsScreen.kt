@@ -232,6 +232,33 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 Button(onClick = { vm.syncNow() }, modifier = Modifier.fillMaxWidth()) { Text("Синхронизировать сейчас") }
             }
 
+            Section("Направления и цвета") {
+                Text(
+                    "Направление — смысл события: работа, семья, спорт. Цвета Google Календаря уже здесь; можно переименовать направление, скрыть его из статистики, поменять цвет в приложении или добавить своё направление из палитры.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    vm.data.directions.entries.sortedBy { it.value.name }.forEach { (c, d) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ColorDot(d.display ?: c, 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(d.name.ifBlank { "Без названия" } + if (d.hidden) " · скрыто" else "", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    vm.data.custom.forEach { c ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ColorDot(c.display, 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(c.name.ifBlank { "Без названия" } + " · своё", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                Button(onClick = { vm.push(app.calstats.Screen.Colors) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Настроить направления и цвета")
+                }
+            }
+
             Section("Даты из модулей в календаре") {
                 val es = remember { app.calstats.CalendarExport.Settings(ctx) }
                 var ver by remember { mutableStateOf(0) }
@@ -552,7 +579,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
 private val SETTINGS_TABS = listOf("Профиль", "Общие", "Уведомления", "Календарь", "Копии")
 private val SECTION_TAB = mapOf(
     "Модули" to 1, "Защита" to 1, "Корзина" to 1, "Синхронизация с Google" to 3, "Какие календари считать" to 3, "Подсчёт" to 3,
-    "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4,
+    "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4, "Направления и цвета" to 3,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 
