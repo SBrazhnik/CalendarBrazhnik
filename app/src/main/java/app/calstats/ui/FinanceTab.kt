@@ -1292,6 +1292,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
         if (uri != null) runCatching { ctx.contentResolver.openInputStream(uri)?.use { i -> photoFile.outputStream().use { i.copyTo(it) } }; photo = "receipts/${t.id}.jpg" }
     }
     var done by remember { mutableStateOf(false) }
+    var carLink by remember { mutableStateOf<app.calstats.work.CarEvent?>(null) }
     val accounts = w.accounts.filter { !it.archived || it.id == t.accountId }
 
     fun save(): Boolean {
@@ -1314,6 +1315,19 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
             if (type != TxType.TRANSFER) FinanceOps.learnRule(saved, note.trim(), category) else saved
         }
         return true
+    }
+
+    /** Если это похоже на заправку, предложить записать её в «Авто». */
+    fun carSuggestion(amountKop: Long): app.calstats.work.CarEvent? {
+        if (type != TxType.EXPENSE || w.cars.isEmpty()) return null
+        val cat = w.category(category)?.name?.lowercase().orEmpty()
+        val txt = note.lowercase()
+        val fuel = cat.contains("авто") ||
+            listOf("заправ", "азс", "бензин", "топлив", "лукойл", "роснефт", "газпромнефт", "тнк", "shell").any { txt.contains(it) }
+        if (!fuel) return null
+        val car = w.cars.first()
+        if (w.carEvents.any { it.carId == car.id && it.type == app.calstats.work.CarEventType.FUEL && it.date == date.toString() && it.cost == amountKop }) return null
+        return app.calstats.work.CarEvent(app.calstats.work.newId(), car.id, app.calstats.work.CarEventType.FUEL, date.toString(), cost = amountKop, note = note.trim())
     }
 
     ModalBottomSheet(onDismissRequest = {
@@ -1398,12 +1412,38 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                     vm.updateWork { FinanceOps.deleteTx(it, t.id) }
                     onDismiss()
                 }, modifier = Modifier.height(52.dp)) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), "Удалить") }
-                Button(onClick = { if (save()) onDismiss() }, enabled = (SplitMath.parse(amount) ?: 0) > 0, modifier = Modifier.weight(1f).height(52.dp)) {
+                Button(onClick = {
+                    if (save()) {
+                        val sug = if (!exists) carSuggestion(SplitMath.parse(amount) ?: 0) else null
+                        if (sug != null) carLink = sug else onDismiss()
+                    }
+                }, enabled = (SplitMath.parse(amount) ?: 0) > 0, modifier = Modifier.weight(1f).height(52.dp)) {
                     Text(if (exists) "Сохранить" else "Добавить")
                 }
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+    carLink?.let { link ->
+        AlertDialog(
+            onDismissRequest = { carLink = null; onDismiss() },
+            title = { Text("Заправка в «Авто»?") },
+            text = {
+                Text(
+                    "Записать этот расход как заправку для «${w.cars.firstOrNull { it.id == link.carId }?.name ?: "машины"}»? " +
+                        "В финансах операция останется одна — это связь, а не дубль.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.updateWork { ws -> ws.copy(carEvents = ws.carEvents + link) }
+                    carLink = null
+                    vm.message = "Заправка добавлена в «Авто»"
+                    onDismiss()
+                }) { Text("Да, добавить") }
+            },
+            dismissButton = { TextButton(onClick = { carLink = null; onDismiss() }) { Text("Нет") } },
+        )
     }
 }
 
