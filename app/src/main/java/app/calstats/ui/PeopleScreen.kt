@@ -138,6 +138,7 @@ fun PeopleScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         var note by remember(p.id) { mutableStateOf(p.note) }
         var color by remember(p.id) { mutableStateOf(p.color) }
         var phone by remember(p.id) { mutableStateOf(p.phone) }
+        var family by remember(p.id) { mutableStateOf(p.family) }
         val exists = w.people.any { it.id == p.id }
         AlertDialog(
             onDismissRequest = { editPerson = null },
@@ -153,11 +154,15 @@ fun PeopleScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     OutlinedTextField(phone, { phone = it }, label = { Text("Телефон") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
                     ColorPicker(color) { color = it }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(family, { family = it })
+                        Text("Член семьи — виден в семейном пространстве", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
-                    vm.updateWork { WorkOps.upsertPerson(it, p.copy(name = name.trim(), note = note.trim(), color = color, phone = phone.trim())) }
+                    vm.updateWork { WorkOps.upsertPerson(it, p.copy(name = name.trim(), note = note.trim(), color = color, phone = phone.trim(), family = family)) }
                     editPerson = null
                 }) { Text("Сохранить") }
             },
