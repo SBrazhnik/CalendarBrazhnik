@@ -37,6 +37,8 @@ object CalendarExport {
     data class Item(
         val source: Source, val key: String, val date: LocalDate, val title: String, val desc: String,
         val remindDays: List<Int> = listOf(1), val at: Long? = null, val endDate: LocalDate? = null,
+        /** Направление (цвет) конкретного события — например, у отдельного платежа. */
+        val directionColor: Int? = null,
     )
 
     /** Метка в описании событий, созданных приложением. */
@@ -97,7 +99,7 @@ object CalendarExport {
                 d.issuer, listOf(1, d.remindDays.coerceAtLeast(2)))
         }
         if (s.on(Source.PAYMENTS)) w.recurrings.filter { it.active }.forEach { r ->
-            out += Item(Source.PAYMENTS, "pay:" + r.id, r.next, "🔁 ${r.name} — ${SplitMath.money(r.amount)}", "", listOf(1))
+            out += Item(Source.PAYMENTS, "pay:" + r.id, r.next, "🔁 ${r.name} — ${SplitMath.money(r.amount)}", "", listOf(1), directionColor = r.directionColor)
         }
         if (s.on(Source.PETS)) app.calstats.work.Pets.upcoming(w.petEvents, today, 3650).forEach { e ->
             val p = w.pets.firstOrNull { it.id == e.petId }?.name.orEmpty()
@@ -194,6 +196,15 @@ object CalendarExport {
             }
             return k.takeIf { it in ok }
         }
+        // Направление конкретного платежа: ARGB цвета → ключ цвета аккаунта этого календаря.
+        val colorMapOf = HashMap<String, Map<Int, String>>()
+        fun colorKeyFor(argb: Int?, cal: CalendarInfo): String? {
+            if (argb == null) return null
+            val map = colorMapOf.getOrPut(cal.accountName + "|" + cal.accountType) {
+                runCatching { repo.eventColors(cal.accountName, cal.accountType).associate { it.color to it.key } }.getOrDefault(emptyMap())
+            }
+            return map[argb]
+        }
         // Одна дата → событие в каждом выбранном календаре модуля. Ключ: «долг:id@календарь».
         data class Pair2(val item: Item, val cal: CalendarInfo) { val key get() = item.key + "@" + cal.id }
         val want = items(w, today, s).flatMap { i -> calsOf.getValue(i.source).map { Pair2(i, it) } }.associateBy { it.key }
@@ -242,7 +253,7 @@ object CalendarExport {
                 val end = it.at?.plus(30 * 60_000L) ?: (it.endDate ?: it.date).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
                 // Напоминание за N дней в 9:00 (для событий на весь день минуты считаются от полуночи); для заметок — в момент события.
                 val rem = if (timed) listOf(0) else it.remindDays.map { d -> d * 1440 - 540 }
-                val color = colorFor(it.source, cal)
+                val color = colorKeyFor(it.directionColor, cal) ?: colorFor(it.source, cal)
                 val desc = (it.desc.takeIf { d -> d.isNotBlank() }?.let { d -> "$d\n\n" } ?: "") + "$MARK: ${it.source.title}"
                 val hash = listOf(it.title, it.date, it.endDate, it.at, desc, color, rem).hashCode().toString()
                 val cur = mapping[pair.key]?.split("|")

@@ -132,6 +132,8 @@ data class Recurring(
     val days: List<Int> = emptyList(),
     /** Месяцы для ежегодного платежа (1..12). Пусто — месяц из nextDate. Например, налоги в декабре. */
     val months: List<Int> = emptyList(),
+    /** Направление (цвет) события в календаре; null — цвет модуля «Платежи» или календаря. */
+    val directionColor: Int? = null,
     /** Сумма примерная: точная станет известна позже (налоги, ОСАГО). */
     val approx: Boolean = false,
 ) {

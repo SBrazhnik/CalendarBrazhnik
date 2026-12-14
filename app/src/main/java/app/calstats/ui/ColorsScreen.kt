@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import app.calstats.Fmt
 import app.calstats.MainViewModel
 
-private class ColorInfo(val color: Int, val count: Int, val samples: List<String>)
+private class ColorInfo(val color: Int, val count: Int, val samples: List<String>, val calendars: List<String> = emptyList())
 private class ColorGroup(val name: String, val colors: List<ColorInfo>)
 
 @Composable
@@ -56,18 +56,22 @@ fun ColorsScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         val included = vm.includedCalendarIds()
         val counts = HashMap<Int, Int>()
         val titles = HashMap<Int, HashMap<String, Int>>()
+        val cals = HashMap<Int, LinkedHashSet<String>>()
+        val calName = vm.calendars.associate { it.id to it.name }
         for (i in vm.instances) {
             if (i.calendarId !in included) continue
             counts[i.color] = (counts[i.color] ?: 0) + 1
             val t = titles.getOrPut(i.color) { HashMap() }
             t[i.title] = (t[i.title] ?: 0) + 1
+            cals.getOrPut(i.color) { LinkedHashSet() } += calName[i.calendarId] ?: "календарь"
         }
-        for (c in vm.data.directions.keys) if (c !in counts) counts[c] = 0
+        // Цвета без событий не показываем — иначе кажется, что удалённое направление всё ещё есть
         counts.entries
+            .filter { it.value > 0 }
             .sortedByDescending { it.value }
             .map { (color, n) ->
                 val samples = titles[color]?.entries?.sortedByDescending { it.value }?.take(3)?.map { it.key } ?: emptyList()
-                ColorInfo(color, n, samples)
+                ColorInfo(color, n, samples, cals[color]?.toList() ?: emptyList())
             }
     }
 
@@ -245,6 +249,13 @@ private fun ColorGroupItem(g: ColorGroup, vm: MainViewModel) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp),
             )
+            val calNames = g.colors.flatMap { it.calendars }.distinct()
+            if (calNames.isNotEmpty()) {
+                Text(
+                    "В календарях: " + calNames.joinToString(", "),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (g.colors.size > 1) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
