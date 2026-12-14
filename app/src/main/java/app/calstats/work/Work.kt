@@ -356,6 +356,8 @@ data class Workspace(
     val visits: List<DoctorVisit> = emptyList(),
     /** Имущество: техника, мебель, гаджеты. */
     val property: List<PropertyItem> = emptyList(),
+    /** Домашние запасы: продукты и бытовая химия со сроками годности. */
+    val stock: List<StockItem> = emptyList(),
     val medLogs: List<MedLog> = emptyList(),
     val moods: List<Mood> = emptyList(),
     val cycles: List<CycleLog> = emptyList(),

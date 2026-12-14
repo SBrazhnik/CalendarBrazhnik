@@ -83,6 +83,7 @@ fun moduleColor(t: Tab): Color = when (t) {
     Tab.HOME_UTIL -> Color(0xFF3F7C9A)
     Tab.PETS -> Color(0xFFA0683F)
     Tab.PROPERTY -> Color(0xFF7A6A55)
+    Tab.PANTRY -> Color(0xFF6E8A4E)
     Tab.MONEY -> Color(0xFF8C5A3C)
     Tab.ANALYSIS -> Color(0xFF6C4F7A)
     Tab.WISHES -> Color(0xFFB0656B)
@@ -121,6 +122,7 @@ fun ModuleIcon(t: Tab, selected: Boolean = false, size: Dp = 24.dp, tint: Color?
         Tab.HOME_UTIL -> R.drawable.ic_m_home_util
         Tab.PETS -> R.drawable.ic_m_pets
         Tab.PROPERTY -> R.drawable.ic_m_home_util
+        Tab.PANTRY -> R.drawable.ic_m_meals
         Tab.MONEY -> R.drawable.ic_m_money
         Tab.ANALYSIS -> R.drawable.ic_m_analysis
         Tab.WISHES -> R.drawable.ic_m_wishes

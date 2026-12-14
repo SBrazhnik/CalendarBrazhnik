@@ -392,7 +392,7 @@ private fun LargeCard(vm: MainViewModel, t: Tab) {
         Tab.WISHES -> WishesSummary(vm)
         Tab.NOTES -> NotesSummary(vm)
         Tab.ACCOUNTS, Tab.GUIDE, Tab.SHOPPING, Tab.CARDS, Tab.GOALS, Tab.JOURNAL, Tab.CAR, Tab.HOME_UTIL, Tab.PETS,
-        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES, Tab.PROPERTY -> MediumTile(vm, t, Modifier.fillMaxWidth())
+        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES, Tab.PROPERTY, Tab.PANTRY -> MediumTile(vm, t, Modifier.fillMaxWidth())
         Tab.HOME -> {}
     }
 }
@@ -546,6 +546,10 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
         Tab.PROPERTY -> {
             val soon = w.property.count { p -> p.warrantyUntil?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull()?.let { d -> !d.isBefore(today) && !d.isAfter(today.plusDays(60)) } == true } == true }
             TileInfo("${w.property.size}", "вещей", if (soon > 0) "гарантия кончается: $soon" else app.calstats.work.SplitMath.money(w.property.sumOf { it.price }), alert = soon > 0)
+        }
+        Tab.PANTRY -> {
+            val expiring = w.stock.count { s -> s.expires?.let { e -> runCatching { java.time.LocalDate.parse(e) }.getOrNull()?.let { d -> !d.isAfter(today.plusDays(3)) } == true } == true }
+            TileInfo("${w.stock.size}", "позиций", if (expiring > 0) "срок истекает: $expiring" else "всё свежее", alert = expiring > 0)
         }
         Tab.MEALS -> {
             val today0 = w.mealPlans.filter { it.date == today.toString() }

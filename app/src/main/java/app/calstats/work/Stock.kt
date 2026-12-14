@@ -1,0 +1,16 @@
+package app.calstats.work
+
+import kotlinx.serialization.Serializable
+
+/** Домашний запас: продукт или бытовая химия со сроком годности. */
+@Serializable
+data class StockItem(
+    val id: String,
+    val name: String,
+    val qty: String = "",
+    val category: String = "Продукты",
+    val expires: String? = null,
+    val created: Long = System.currentTimeMillis(),
+)
+
+val STOCK_CATEGORIES = listOf("Продукты", "Бытовая химия", "Аптека", "Другое")
