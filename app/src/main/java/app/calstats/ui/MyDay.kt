@@ -55,6 +55,7 @@ fun MyDayCard(vm: MainViewModel) {
     val w = vm.work
     val today = vm.today
     var expanded by rememberSaveable { mutableStateOf(true) }
+    var greetBd by remember { mutableStateOf<app.calstats.Birthday?>(null) }
     val byDay = remember(vm.instances, vm.calendars) { vm.eventsByDay() }
     val now = System.currentTimeMillis()
     val events = byDay[today].orEmpty().filter { it.allDay || it.end > now }.sortedWith(compareBy({ !it.allDay }, { it.begin }))
@@ -67,7 +68,7 @@ fun MyDayCard(vm: MainViewModel) {
     val total = events.size + tasks.count { it.status != Status.DONE } + habits.count { !HabitMath.done(it, HabitMath.values(w.habitLogs, it.id), today) } + pays.size
     if (events.isEmpty() && tasks.isEmpty() && habits.isEmpty() && pays.isEmpty() && birthdays.isEmpty()) return
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(onClick = { vm.tab = Tab.CALENDAR }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 18.dp, vertical = 6.dp),
@@ -82,7 +83,9 @@ fun MyDayCard(vm: MainViewModel) {
                 Icon(if (expanded) androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_u) else androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_d), null)
             }
             if (!expanded) return@Column
-            birthdays.forEach { b -> Line("🎂", b, null) {} }
+            vm.birthdays.filter { it.day == java.time.MonthDay.from(today) }.forEach { bd ->
+                Line("🎂", app.calstats.Birthdays.text(bd, today), null) { greetBd = bd }
+            }
             events.take(6).forEach { e ->
                 val time = if (e.allDay) "весь день" else Fmt.time(Instant.ofEpochMilli(e.begin).atZone(vm.zone).toLocalTime())
                 Line(null, e.title, time, dot = Color(e.color)) { vm.tab = Tab.CALENDAR }
@@ -123,11 +126,15 @@ fun MyDayCard(vm: MainViewModel) {
             }
             pays.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("🔁  ${r.name} · ${SplitMath.money(r.amount)}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Text("🔁  ${r.name} · ${SplitMath.money(r.amount)}", Modifier.weight(1f).clickable { vm.tab = Tab.FINANCE }, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     TextButton(onClick = { vm.updateWork { FinanceOps.payRecurring(it, r.id, today) } }) { Text("Оплачено") }
                 }
             }
         }
+    }
+    greetBd?.let { bd ->
+        val friend = w.friends.firstOrNull { it.name.equals(bd.name, ignoreCase = true) }
+        GreetingDialog("День рождения ${bd.name}", friend = friend, contactId = bd.contactId) { greetBd = null }
     }
 }
 
@@ -188,7 +195,7 @@ fun QuickEventDialog(vm: MainViewModel) {
 @Composable
 fun WeekSummaryCard(vm: MainViewModel) {
     val r = remember(vm.work, vm.instances, vm.today) { app.calstats.WeekReport.build(null, vm.work, vm.today, vm.instances) }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(onClick = { vm.tab = Tab.ANALYSIS }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Итог недели", style = MaterialTheme.typography.titleMedium)
             Text("${Fmt.dateNoYear(r.from)} — ${Fmt.dateNoYear(r.to)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

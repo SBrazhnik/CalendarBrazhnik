@@ -81,7 +81,7 @@ object Rhythm {
 }
 
 @Composable
-fun RhythmCard(vm: MainViewModel) {
+fun RhythmCard(vm: MainViewModel, onOpen: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     var ver by remember { mutableIntStateOf(0) }
     val (from, to) = remember(vm.today) { app.calstats.WeekReport.weekOf(vm.today) }
@@ -110,7 +110,10 @@ fun RhythmCard(vm: MainViewModel) {
         // направления с целью, по которым вообще не было времени
         emptyList()
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(
+        modifier = if (onOpen != null) Modifier.clickable { onOpen() } else Modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Ритм недели", style = MaterialTheme.typography.titleMedium)
             Text("${app.calstats.Fmt.dateNoYear(from)} — ${app.calstats.Fmt.dateNoYear(to)} · нажмите на направление, чтобы задать цель часов",
