@@ -101,6 +101,7 @@ private fun ChangeEntry(e: Changelog.Entry) {
 fun AboutScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     val ctx = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(0) }
+    var yearReport by remember { mutableStateOf(false) }
     val st = remember { Usage.stats(ctx) }
     val w = vm.work
     Scaffold(
@@ -126,6 +127,7 @@ fun AboutScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Статистика") })
                         FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("История версий") })
+                        TextButton(onClick = { yearReport = true }) { Text("Мой год") }
                     }
                 }
             }
@@ -202,6 +204,7 @@ fun AboutScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             }
         }
     }
+    if (yearReport) YearReportDialog(vm) { yearReport = false }
 }
 
 @Composable
