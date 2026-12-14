@@ -28,6 +28,17 @@ data class MedLog(val medId: String, val date: String, val time: String, val tak
 @Serializable
 data class Mood(val date: String, val mood: Int, val energy: Int = 0, val note: String = "", val tags: List<String> = emptyList())
 
+/** Визит к врачу: дата, кто принимал, причина и заключение. */
+@Serializable
+data class DoctorVisit(
+    val id: String,
+    val date: String,
+    val doctor: String = "",
+    val specialty: String = "",
+    val reason: String = "",
+    val conclusion: String = "",
+)
+
 /** Давление и пульс. */
 @Serializable
 data class Pressure(val id: String, val at: Long, val sys: Int, val dia: Int, val pulse: Int = 0, val note: String = "")
