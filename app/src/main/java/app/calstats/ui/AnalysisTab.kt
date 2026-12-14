@@ -35,7 +35,10 @@ import app.calstats.ui.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +72,7 @@ fun AnalysisTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val maxMinutes = stats.maxOfOrNull { it.agg.minutes } ?: 0L
     val maxDays = stats.maxOfOrNull { it.agg.days } ?: 0
     val unnamed = stats.count { !it.group.named }
+    var feedDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -93,6 +97,17 @@ fun AnalysisTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { PeriodSelector(vm.period, vm.loadStart) { vm.period = it } }
+                item {
+                    Card(
+                        onClick = { feedDate = vm.today },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Text("📅 Лента дня", style = MaterialTheme.typography.titleSmall)
+                            Text("События, траты, задачи и отметки — по порядку", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 item(key = "rhythm") { RhythmCard(vm) }
                 item {
                     Card(
@@ -152,6 +167,7 @@ fun AnalysisTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             }
         }
     }
+    feedDate?.let { d -> DayFeedDialog(vm, d) { feedDate = null } }
 }
 
 @Composable
