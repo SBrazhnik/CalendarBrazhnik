@@ -39,6 +39,8 @@ object CalendarExport {
         val remindDays: List<Int> = listOf(1), val at: Long? = null, val endDate: LocalDate? = null,
         /** Направление (цвет) конкретного события — например, у отдельного платежа. */
         val directionColor: Int? = null,
+        /** Свои календари события (ключи); пусто — календари модуля/общие. */
+        val calendarKeys: List<String> = emptyList(),
     )
 
     /** Метка в описании событий, созданных приложением. */
@@ -99,7 +101,8 @@ object CalendarExport {
                 d.issuer, listOf(1, d.remindDays.coerceAtLeast(2)))
         }
         if (s.on(Source.PAYMENTS)) w.recurrings.filter { it.active }.forEach { r ->
-            out += Item(Source.PAYMENTS, "pay:" + r.id, r.next, "🔁 ${r.name} — ${SplitMath.money(r.amount)}", "", listOf(1), directionColor = r.directionColor)
+            out += Item(Source.PAYMENTS, "pay:" + r.id, r.next, "🔁 ${r.name} — ${SplitMath.money(r.amount)}", "", listOf(1),
+                directionColor = r.directionColor, calendarKeys = r.calendarKeys)
         }
         if (s.on(Source.PETS)) app.calstats.work.Pets.upcoming(w.petEvents, today, 3650).forEach { e ->
             val p = w.pets.firstOrNull { it.id == e.petId }?.name.orEmpty()
@@ -207,7 +210,10 @@ object CalendarExport {
         }
         // Одна дата → событие в каждом выбранном календаре модуля. Ключ: «долг:id@календарь».
         data class Pair2(val item: Item, val cal: CalendarInfo) { val key get() = item.key + "@" + cal.id }
-        val want = items(w, today, s).flatMap { i -> calsOf.getValue(i.source).map { Pair2(i, it) } }.associateBy { it.key }
+        val want = items(w, today, s).flatMap { i ->
+            val own = if (i.calendarKeys.isNotEmpty()) cals.filter { it.key in i.calendarKeys } else emptyList()
+            (own.ifEmpty { calsOf.getValue(i.source) }).map { Pair2(i, it) }
+        }.associateBy { it.key }
         var changes = 0
         var failed = 0
         var err: String? = null

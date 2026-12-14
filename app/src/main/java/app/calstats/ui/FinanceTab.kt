@@ -799,6 +799,7 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
     var monthsText by remember { mutableStateOf(r.months.joinToString(", ")) }
     var approx by remember { mutableStateOf(r.approx) }
     var dirColor by remember { mutableStateOf(r.directionColor) }
+    var eventCals by remember { mutableStateOf(r.calendarKeys.toSet()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Платёж" else "Новый платёж") },
@@ -869,26 +870,77 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                     color = if (preview == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text("Направление в календаре", style = MaterialTheme.typography.titleSmall)
-                val opts = remember(vm.data) {
-                    val m = LinkedHashMap<Int, String>()
-                    vm.data.directions.forEach { (c, s) -> s.name.trim().takeIf { it.isNotEmpty() }?.let { m.putIfAbsent(c, it) } }
-                    vm.data.custom.forEach { c -> val n = c.name.trim(); val col = c.eventColor ?: c.display; if (n.isNotEmpty()) m.putIfAbsent(col, n) }
-                    m.toList()
+                var dirPicker by remember { mutableStateOf(false) }
+                val dirOptions = remember(vm.data, vm.calendars, vm.instances) { vm.directionOptions() }
+                OutlinedButton(onClick = { dirPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    val cur = dirOptions.firstOrNull { it.color == dirColor }
+                    dirColor?.let { ColorDot(it, 12.dp) }
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (dirColor == null) "Не указывать — цвет модуля" else (cur?.name ?: "Выбранный цвет"))
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = dirColor == null, onClick = { dirColor = null }, label = { Text(" Не указывать") })
-                    opts.forEach { (color, name) ->
-                        FilterChip(
-                            selected = dirColor == color,
-                            onClick = { dirColor = color },
-                            label = { Text(name) },
-                            leadingIcon = { ColorDot(color, 12.dp) },
-                        )
-                    }
+                if (dirPicker) AlertDialog(
+                    onDismissRequest = { dirPicker = false },
+                    title = { Text("Направление в календаре") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { dirColor = null; dirPicker = false },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.RadioButton(selected = dirColor == null, onClick = { dirColor = null; dirPicker = false })
+                                Text("Не указывать — цвет модуля", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            dirOptions.forEach { o ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { dirColor = o.color; dirPicker = false },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    androidx.compose.material3.RadioButton(selected = dirColor == o.color, onClick = { dirColor = o.color; dirPicker = false })
+                                    ColorDot(o.color, 16.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(o.name, style = MaterialTheme.typography.bodyMedium)
+                                        if (o.calendars.isNotEmpty()) Text(
+                                            o.calendars.joinToString(", "),
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            if (dirOptions.isEmpty()) Text(
+                                "Сначала назовите направления в «Настройках» → «Календарь» → «Направления и цвета».",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { dirPicker = false }) { Text("Готово") } },
+                )
+                Text("Календари для события", style = MaterialTheme.typography.titleSmall)
+                var calsPicker by remember { mutableStateOf(false) }
+                val writableCals = remember(vm.calendars) { vm.calendars.filter { it.writable } }
+                OutlinedButton(onClick = { calsPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    val names = writableCals.filter { it.key in eventCals }.joinToString { it.name }
+                    Text(if (names.isBlank()) "Как в настройках «Платежей»" else names)
                 }
-                if (opts.isEmpty()) Text(
-                    "Сначала назовите направления в «Настройках» → «Календарь» → «Направления и цвета».",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (calsPicker) AlertDialog(
+                    onDismissRequest = { calsPicker = false },
+                    title = { Text("Календари для события") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            writableCals.forEach { c ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { eventCals = if (c.key in eventCals) eventCals - c.key else eventCals + c.key },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(c.key in eventCals, { eventCals = if (c.key in eventCals) eventCals - c.key else eventCals + c.key })
+                                    ColorDot(c.color, 14.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("${c.name} · ${c.accountName}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { calsPicker = false }) { Text("Готово") } },
                 )
                 Text("Счёт", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -924,7 +976,7 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                     val base = r.copy(name = name.trim(), amount = SplitMath.parse(amount) ?: 0, period = period,
                         nextDate = next.toString(), accountId = account, categoryId = category, subscription = subscription, active = active,
                         trialUntil = trial?.takeIf { subscription }?.toString(), days = dlist, months = mlist, approx = approx,
-                        directionColor = dirColor)
+                        directionColor = dirColor, calendarKeys = eventCals.toList())
                     FinanceOps.upsertRecurring(it, base.copy(nextDate = (base.nextAfter(vm.today) ?: next).toString()))
                 }
                 onDismiss()
