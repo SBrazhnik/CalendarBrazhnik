@@ -227,6 +227,10 @@ fun App(vm: MainViewModel) {
     vm.focus?.let { app.calstats.ui.FocusDialog(vm, it) }
     if (!vm.whatsNewChecked && vm.stack.size == 1) app.calstats.ui.WhatsNewDialog(vm)
 
+    // Позиция прокрутки экрана сохраняется при переходах вглубь и назад
+    val screenSaver = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val currentScreen = vm.stack.last()
+    screenSaver.SaveableStateProvider(currentScreen.toString()) {
     when (val screen = vm.stack.last()) {
         Screen.Main -> HomeScreen(vm, snackbar)
         is Screen.Direction -> DirectionScreen(vm, screen.key, snackbar)
@@ -249,5 +253,6 @@ fun App(vm: MainViewModel) {
         is Screen.DocEdit -> app.calstats.ui.DocEditScreen(vm, screen.id, snackbar)
         Screen.Profile -> app.calstats.ui.ProfileScreen(vm, snackbar)
         Screen.About -> app.calstats.ui.AboutScreen(vm, snackbar)
+    }
     }
 }

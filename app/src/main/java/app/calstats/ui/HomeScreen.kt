@@ -89,6 +89,8 @@ fun MenuButton() {
 /** Оболочка приложения: боковое меню со всеми модулями (как в corpdance.ru) и текущий модуль. */
 @Composable
 fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
+    // Позиция прокрутки каждого модуля запоминается между переходами
+    val tabSaver = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     // Android 13+: один раз просим разрешение на уведомления.
     val ctx = LocalContext.current
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -126,6 +128,7 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         LocalGroupTitle provides group?.title?.takeIf { t != Tab.FINANCE },
                         LocalModuleHeader provides (if (group != null && t != Tab.FINANCE) ({ GroupChips(vm, t) }) else null),
                     ) {
+                    tabSaver.SaveableStateProvider(t.name) {
                     when (t) {
                         Tab.HOME -> DashboardTab(vm, snackbar)
                         Tab.CALENDAR -> CalendarTab(vm, snackbar)
@@ -159,6 +162,7 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Tab.PARCELS -> ParcelsTab(vm, snackbar)
                         Tab.DEV -> DevTab(vm, snackbar)
                         Tab.MOVIES -> MoviesTab(vm, snackbar)
+                    }
                     }
                     }
                 }
