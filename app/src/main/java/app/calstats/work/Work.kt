@@ -21,6 +21,8 @@ data class Person(
     val color: Int,
     val note: String = "",
     val phone: String = "",
+    /** Член семьи: его задания, дела и покупки видны в семейном пространстве. */
+    val family: Boolean = false,
 )
 
 @Serializable
