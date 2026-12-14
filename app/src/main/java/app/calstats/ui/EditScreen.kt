@@ -370,7 +370,8 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
 
             // Направление (цвет)
             EditRow(painterResource(R.drawable.ic_palette)) {
-                Text("Направление", style = MaterialTheme.typography.bodyLarge)
+                Text("Направление", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                androidx.compose.material3.TextButton(onClick = { vm.push(Screen.Colors) }) { Text("Настроить") }
             }
             val cal = calendar
             val opts = colorOptions

@@ -173,7 +173,7 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                 leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_settings), null) },
                                 onClick = {
                                     moreMenu = false
-                                    vm.push(Screen.Settings)
+                                    vm.push(Screen.Settings(3))
                                 },
                             )
                         }
