@@ -147,7 +147,9 @@ fun DirectionScreen(vm: MainViewModel, key: String, snackbar: SnackbarHostState)
                 )
             }
             items(events, key = { "${it.eventId}_${it.begin}" }) { e ->
-                EventRow(e, vm) { vm.push(Screen.Edit(e.eventId, e.begin, e.end)) }
+                EventRow(e, vm, onDelete = {
+                    vm.deleteEvent(e.eventId, vm.calendarById(e.calendarId), popAfter = false)
+                }) { vm.push(Screen.Edit(e.eventId, e.begin, e.end)) }
                 HorizontalDivider()
             }
         }
@@ -289,7 +291,7 @@ private fun ValueCell(text: String, bold: Boolean = false) {
 }
 
 @Composable
-private fun EventRow(e: EventInstance, vm: MainViewModel, onClick: () -> Unit) {
+private fun EventRow(e: EventInstance, vm: MainViewModel, onDelete: () -> Unit, onClick: () -> Unit) {
     val day = Stats.firstDay(e, vm.zone)
     val timePart = if (e.allDay) {
         val lastDay = Stats.lastDay(e, vm.zone)
@@ -300,19 +302,22 @@ private fun EventRow(e: EventInstance, vm: MainViewModel, onClick: () -> Unit) {
         "${Fmt.time(s)}–${Fmt.time(en)} · ${Fmt.duration((e.end - e.begin) / 60_000L)}"
     }
     val ago = if (Stats.ongoing(e, vm.now, vm.today)) "идёт сейчас" else Fmt.ago(Stats.lastDay(e, vm.zone), vm.today)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-    ) {
-        Text(e.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(
-            "${Fmt.dateWithDow(day)} · $timePart",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(ago, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(
+            Modifier
+                .weight(1f)
+                .clickable(onClick = onClick)
+                .padding(vertical = 8.dp),
+        ) {
+            Text(e.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${Fmt.dateWithDow(day)} · $timePart",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(ago, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        androidx.compose.material3.TextButton(onClick = onDelete) { Text("✕", color = MaterialTheme.colorScheme.outline) }
     }
 }
 

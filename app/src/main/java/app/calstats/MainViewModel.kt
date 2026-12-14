@@ -113,6 +113,8 @@ sealed interface Screen {
         val presetEnd: java.time.LocalDateTime? = null,
     ) : Screen
     data object Colors : Screen
+    /** Временная корзина удалённых событий календаря. */
+    data object CalendarTrash : Screen
     data object Profile : Screen
     data object About : Screen
     data class DocEdit(val id: String?) : Screen
@@ -168,6 +170,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var loadedOnce by mutableStateOf(false)
         private set
     var calendars by mutableStateOf<List<CalendarInfo>>(emptyList())
+    /** Все цвета, которые есть у календарей и их сервисов (Google, Samsung и др.) — даже без событий. */
+    var vendorColors by mutableStateOf<List<Int>>(emptyList())
         private set
     var instances by mutableStateOf<List<EventInstance>>(emptyList())
         private set
@@ -1063,9 +1067,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val result = withContext(Dispatchers.IO) {
                     // внутренний календарь приложения создаётся сам при первом запуске
                     repo.ensureRitmCalendar()
-                    repo.calendars() to repo.instances(from, to)
+                    val cals = repo.calendars()
+                    val inst = repo.instances(from, to)
+                    val vendor = LinkedHashSet<Int>()
+                    cals.forEach { c -> vendor += c.color }
+                    cals.map { it.accountName to it.accountType }.distinct().forEach { (an, at) ->
+                        runCatching { repo.eventColors(an, at).map { it.color } }.getOrNull()?.let { vendor += it }
+                    }
+                    Triple(cals, inst, vendor.toList())
                 }
                 calendars = result.first
+                vendorColors = result.third
                 instances = result.second
                 now = System.currentTimeMillis()
                 today = LocalDate.now()
@@ -1289,16 +1301,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** instanceBegin != null — удалить только это повторение серии. */
-    fun deleteEvent(id: Long, calendar: CalendarInfo?, instanceBegin: Long? = null) {
+    fun deleteEvent(id: Long, calendar: CalendarInfo?, instanceBegin: Long? = null, popAfter: Boolean = true) {
         viewModelScope.launch {
             try {
                 val ok = withContext(Dispatchers.IO) {
-                    if (instanceBegin != null) repo.deleteInstance(id, instanceBegin) else repo.delete(id)
+                    if (instanceBegin != null) {
+                        repo.deleteInstance(id, instanceBegin)
+                    } else {
+                        // сохраняем копию в корзину календаря — событие можно восстановить
+                        val old = repo.event(id)
+                        val deleted = repo.delete(id)
+                        if (deleted && old != null) {
+                            val key = calendars.firstOrNull { it.id == old.calendarId }?.key ?: calendar?.key ?: ""
+                            CalendarTrash.add(
+                                getApplication(), CalTrashEvent(
+                                    calendarKey = key, calendarId = old.calendarId, title = old.title, description = old.description,
+                                    dtStart = old.dtStart, dtEnd = old.dtEnd, allDay = old.allDay, colorKey = old.colorKey,
+                                    rrule = old.rrule, reminders = old.reminders,
+                                ),
+                            )
+                        }
+                        deleted
+                    }
                 }
-                message = if (ok) "Событие удалено" else "Не удалось удалить событие"
+                message = if (!ok) "Не удалось удалить событие"
+                else if (instanceBegin != null) "Событие удалено"
+                else "Событие удалено — его можно вернуть в «Корзине календаря»"
                 if (ok) {
                     calendar?.let { repo.requestSync(listOf(it)) }
-                    pop()
+                    if (popAfter) pop()
                     reload()
                 }
             } catch (e: Exception) {

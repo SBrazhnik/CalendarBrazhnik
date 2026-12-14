@@ -266,6 +266,16 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 Button(onClick = { vm.syncNow() }, modifier = Modifier.fillMaxWidth()) { Text("Синхронизировать сейчас") }
             }
 
+            Section("Корзина событий") {
+                Text(
+                    "Удалённые события календаря хранятся 30 дней (срок меняется в корзине) — оттуда их можно вернуть или удалить навсегда.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { vm.push(app.calstats.Screen.CalendarTrash) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Открыть корзину событий")
+                }
+            }
+
             Section("Направления и цвета") {
                 Text(
                     "Направление — смысл события: работа, семья, спорт. Цвета Google Календаря уже здесь; можно переименовать направление, скрыть его из статистики, поменять цвет в приложении или добавить своё направление из палитры.",
@@ -613,7 +623,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
 private val SETTINGS_TABS = listOf("Профиль", "Общие", "Уведомления", "Календарь", "Копии")
 private val SECTION_TAB = mapOf(
     "Модули" to 1, "Защита" to 1, "Корзина" to 1, "Синхронизация с Google" to 3, "Какие календари считать" to 3, "Подсчёт" to 3,
-    "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4, "Направления и цвета" to 3,
+    "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4, "Направления и цвета" to 3, "Корзина событий" to 3,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 
