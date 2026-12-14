@@ -1292,7 +1292,8 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
         if (uri != null) runCatching { ctx.contentResolver.openInputStream(uri)?.use { i -> photoFile.outputStream().use { i.copyTo(it) } }; photo = "receipts/${t.id}.jpg" }
     }
     var done by remember { mutableStateOf(false) }
-    var carLink by remember { mutableStateOf<app.calstats.work.CarEvent?>(null) }
+    var links by remember { mutableStateOf<List<Pair<String, (app.calstats.work.Workspace) -> app.calstats.work.Workspace>>?>(null) }
+    var linkChosen by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val accounts = w.accounts.filter { !it.archived || it.id == t.accountId }
 
     fun save(): Boolean {
@@ -1328,6 +1329,37 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
         val car = w.cars.first()
         if (w.carEvents.any { it.carId == car.id && it.type == app.calstats.work.CarEventType.FUEL && it.date == date.toString() && it.cost == amountKop }) return null
         return app.calstats.work.CarEvent(app.calstats.work.newId(), car.id, app.calstats.work.CarEventType.FUEL, date.toString(), cost = amountKop, note = note.trim())
+    }
+
+    /** Похоже на покупку книги — предложить добавить в «Чтение». */
+    fun bookSuggestion(): app.calstats.work.Book? {
+        if (type != TxType.EXPENSE) return null
+        val txt = note.lowercase()
+        val cat = w.category(category)?.name?.lowercase().orEmpty()
+        val isBook = listOf("книг", "учебник", "самоучител", "сборник").any { txt.contains(it) } || cat.contains("образован")
+        if (!isBook) return null
+        val title = note.trim().ifBlank { "Книга" }
+        if (w.readBooks.any { it.title.equals(title, ignoreCase = true) }) return null
+        return app.calstats.work.Book(app.calstats.work.newId(), title, status = app.calstats.work.BookStatus.PLAN)
+    }
+
+    /** Похоже на покупку техники — предложить сохранить гарантию в «Документы». */
+    fun warrantySuggestion(): app.calstats.work.Document? {
+        if (type != TxType.EXPENSE) return null
+        val txt = note.lowercase()
+        val tech = listOf(
+            "холодильник", "стиральн", "телевизор", "ноутбук", "пылесос", "микроволн", "плит", "кондиционер",
+            "смартфон", "телефон", "техник", "монитор", "наушник", "кофеварк", "мультиварк", "духовк", "компьютер",
+        )
+        if (tech.none { txt.contains(it) }) return null
+        val title = note.trim()
+        if (title.isBlank()) return null
+        if (w.documents.any { it.title.equals(title, ignoreCase = true) && it.kind == app.calstats.work.DocKind.WARRANTY }) return null
+        return app.calstats.work.Document(
+            id = app.calstats.work.newId(), kind = app.calstats.work.DocKind.WARRANTY, title = title,
+            issued = date.toString(), expires = date.plusYears(1).toString(), remindDays = 14,
+            note = "Покупка " + SplitMath.money(SplitMath.parse(amount) ?: 0) + " ₽",
+        )
     }
 
     ModalBottomSheet(onDismissRequest = {
@@ -1414,8 +1446,20 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                 }, modifier = Modifier.height(52.dp)) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), "Удалить") }
                 Button(onClick = {
                     if (save()) {
-                        val sug = if (!exists) carSuggestion(SplitMath.parse(amount) ?: 0) else null
-                        if (sug != null) carLink = sug else onDismiss()
+                        val a = SplitMath.parse(amount) ?: 0
+                        val list = mutableListOf<Pair<String, (app.calstats.work.Workspace) -> app.calstats.work.Workspace>>()
+                        if (!exists) {
+                            carSuggestion(a)?.let { ev ->
+                                list += ("Заправка в «Авто»: " + SplitMath.money(ev.cost)) to { ws: app.calstats.work.Workspace -> ws.copy(carEvents = ws.carEvents + ev) }
+                            }
+                            bookSuggestion()?.let { b ->
+                                list += ("Книга в «Чтение»: " + b.title) to { ws: app.calstats.work.Workspace -> ws.copy(readBooks = ws.readBooks + b) }
+                            }
+                            warrantySuggestion()?.let { d ->
+                                list += ("Гарантия в «Документы»: " + d.title) to { ws: app.calstats.work.Workspace -> ws.copy(documents = ws.documents + d) }
+                            }
+                        }
+                        if (list.isEmpty()) onDismiss() else { links = list; linkChosen = list.indices.toSet() }
                     }
                 }, enabled = (SplitMath.parse(amount) ?: 0) > 0, modifier = Modifier.weight(1f).height(52.dp)) {
                     Text(if (exists) "Сохранить" else "Добавить")
@@ -1424,25 +1468,34 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
     }
-    carLink?.let { link ->
+    links?.let { list ->
         AlertDialog(
-            onDismissRequest = { carLink = null; onDismiss() },
-            title = { Text("Заправка в «Авто»?") },
+            onDismissRequest = { links = null; onDismiss() },
+            title = { Text("Добавить ещё?") },
             text = {
-                Text(
-                    "Записать этот расход как заправку для «${w.cars.firstOrNull { it.id == link.carId }?.name ?: "машины"}»? " +
-                        "В финансах операция останется одна — это связь, а не дубль.",
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Из этой покупки можно записать:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    list.forEachIndexed { i, (label, _) ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { linkChosen = if (i in linkChosen) linkChosen - i else linkChosen + i },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(i in linkChosen, { linkChosen = if (i in linkChosen) linkChosen - i else linkChosen + i })
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    vm.updateWork { ws -> ws.copy(carEvents = ws.carEvents + link) }
-                    carLink = null
-                    vm.message = "Заправка добавлена в «Авто»"
+                TextButton(enabled = linkChosen.isNotEmpty(), onClick = {
+                    val chosen = linkChosen.sorted().map { list[it].second }
+                    links = null
+                    vm.updateWork { ws -> chosen.fold(ws) { acc, f -> f(acc) } }
+                    vm.message = "Добавлено связанных записей: ${chosen.size}"
                     onDismiss()
-                }) { Text("Да, добавить") }
+                }) { Text("Добавить") }
             },
-            dismissButton = { TextButton(onClick = { carLink = null; onDismiss() }) { Text("Нет") } },
+            dismissButton = { TextButton(onClick = { links = null; onDismiss() }) { Text("Только расход") } },
         )
     }
 }
