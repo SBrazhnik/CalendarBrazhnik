@@ -77,21 +77,8 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         return added
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                title = { Text("Запасы", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(painterResource(R.drawable.ic_x_back), "Назад") } },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    ModuleScaffold("Запасы", snackbar, fab = "Запас" to { add = true }) {
+        run {
             val expired = w.stock.count { (daysLeft(it) ?: 1) < 0 }
             val soon = w.stock.count { (daysLeft(it) ?: 1) in 0..3 }
             item {

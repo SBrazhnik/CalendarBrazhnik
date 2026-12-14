@@ -343,7 +343,7 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
             Box {
                 EditRow(
                     androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_m_calendar),
-                    onClick = if (isNew) ({ calendarMenu = true }) else null,
+                    onClick = { calendarMenu = true },
                 ) {
                     calendar?.let { ColorDot(it.color, 12.dp) }
                     Spacer(Modifier.width(10.dp))
@@ -360,6 +360,8 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
                             text = { Text("${c.name} · ${c.accountName}") },
                             leadingIcon = { ColorDot(c.color) },
                             onClick = {
+                                // у другого календаря свои ключи цветов — направление придётся выбрать заново
+                                if (c.id != calendar?.id) colorKey = null
                                 calendar = c
                                 calendarMenu = false
                             },

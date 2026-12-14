@@ -1175,7 +1175,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (existingId == null) {
                         repo.insert(calendar.id, title, description, begin, end, allDay, colorKey, rrule, reminders) != null
                     } else {
-                        repo.update(existingId, title, description, begin, end, allDay, colorKey, rrule, reminders)
+                        repo.update(existingId, title, description, begin, end, allDay, colorKey, rrule, reminders, calendarId = calendar.id)
                     }
                 }
                 if (ok) {
