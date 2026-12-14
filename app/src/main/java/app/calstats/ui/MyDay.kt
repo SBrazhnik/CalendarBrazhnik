@@ -62,7 +62,8 @@ fun MyDayCard(vm: MainViewModel) {
     val tasks = if (vm.isEnabled(Tab.TASKS)) w.issues.filter {
         it.assigneeId == ME && (it.dueDate?.let { d -> !d.isAfter(today) } == true) && (it.status != Status.DONE || it.resolvedAt?.let { r -> r > today.atStartOfDay(vm.zone).toInstant().toEpochMilli() } == true)
     }.sortedBy { it.status == Status.DONE } else emptyList()
-    val habits = if (vm.isEnabled(Tab.HABITS)) w.habits.filter { !it.archived && it.kind == HabitKind.DO && it.scheduled(today) } else emptyList()
+    val mctx = androidx.compose.ui.platform.LocalContext.current
+    val habits = if (!app.calstats.VacationMode.active(mctx, today) && vm.isEnabled(Tab.HABITS)) w.habits.filter { !it.archived && it.kind == HabitKind.DO && it.scheduled(today) } else emptyList()
     val pays = if (vm.isEnabled(Tab.FINANCE)) w.recurrings.filter { it.active && !it.next.isAfter(today) } else emptyList()
     val birthdays = vm.birthdaysOn(today)
     val total = events.size + tasks.count { it.status != Status.DONE } + habits.count { !HabitMath.done(it, HabitMath.values(w.habitLogs, it.id), today) } + pays.size
