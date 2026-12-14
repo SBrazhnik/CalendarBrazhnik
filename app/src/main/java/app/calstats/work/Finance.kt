@@ -317,6 +317,33 @@ object FinanceOps {
 
     fun deleteTx(w: Workspace, id: String) = w.copy(transactions = w.transactions.filter { it.id != id })
 
+    /** Нормализованное описание: без знаков, регистра и лишних пробелов. */
+    private fun noteKey(s: String) = s.lowercase()
+        .replace(Regex("[^a-zа-яё0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .take(24)
+
+    /**
+     * Похожая операция уже есть — обычно это одно и то же списание, пришедшее из пуша и SMS.
+     * Совпадают счёт, сумма, тип, дата и описание (или одно описание входит в другое).
+     */
+    fun isDuplicate(w: Workspace, t: Transaction): Boolean = w.transactions.any { e ->
+        e.id != t.id && e.type == t.type && e.amount == t.amount && e.accountId == t.accountId &&
+            e.localDate == t.localDate && run {
+                val a = noteKey(e.note)
+                val b = noteKey(t.note)
+                a == b || (b.length >= 4 && a.contains(b)) || (a.length >= 4 && b.contains(a))
+            }
+    }
+
+    /** Группы операций-двойников (тот же счёт, сумма, тип и дата) — для ручной чистки. */
+    fun duplicates(w: Workspace): List<List<Transaction>> = w.transactions
+        .groupBy { listOf(it.accountId, it.type.name, it.amount, it.date) }
+        .values
+        .filter { it.size > 1 }
+        .sortedByDescending { g -> g.maxOf { it.created } }
+
     fun upsertCategory(w: Workspace, c: FinCategory) =
         if (w.finCategories.any { it.id == c.id }) w.copy(finCategories = w.finCategories.map { if (it.id == c.id) c else it })
         else w.copy(finCategories = w.finCategories + c)

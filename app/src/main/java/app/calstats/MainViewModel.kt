@@ -441,6 +441,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val list = bankPending.filter { it.id in ids && !it.isBill }
         runCatching { BankQueue.remember(getApplication(), list) }
         var matched = 0
+        var skipped = 0
         updateWork { w0 ->
             val w = app.calstats.work.FinanceOps.ensureDefaults(w0)
             if (w.accounts.none { !it.archived }) return@updateWork w0
@@ -448,9 +449,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val rows = items.map { BankImport.Row(java.time.LocalDate.parse(it.date), if (it.income) it.amount else -it.amount, it.merchant.ifBlank { it.bank }, "") }
                 BankImport.toTransactions(rows, accId, w.finCategories, "Уведомление банка")
             }
-            var w2 = w.copy(transactions = w.transactions + txs)
-            // Сверка: фактическое списание закрывает плановый платёж, чтобы прогноз не считал его дважды
+            var w2 = w
+            // Сверка и защита от дублей: одно списание часто приходит и пушем, и SMS
             for (tx in txs) {
+                if (app.calstats.work.FinanceOps.isDuplicate(w2, tx)) { skipped++; continue }
+                w2 = w2.copy(transactions = w2.transactions + tx)
                 val r = app.calstats.work.FinanceOps.matchRecurring(w2, tx) ?: continue
                 w2 = app.calstats.work.FinanceOps.markRecurringPaid(w2, r.id)
                 matched++
@@ -460,8 +463,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (work.accounts.none { !it.archived }) message = "Сначала добавьте счёт в «Финансах»"
         else {
             dropBank(ids)
-            message = (if (quiet) "Из банков добавлено автоматически: " else "Добавлено операций: ") + list.size +
-                (if (matched > 0) " · совпало с платежами: $matched" else "")
+            message = (if (quiet) "Из банков добавлено автоматически: " else "Добавлено операций: ") + (list.size - skipped) +
+                (if (matched > 0) " · совпало с платежами: $matched" else "") +
+                (if (skipped > 0) " · пропущено дублей: $skipped" else "")
         }
     }
     var payday by mutableStateOf(uiPrefs.getInt("payday", 0).takeIf { it > 0 })

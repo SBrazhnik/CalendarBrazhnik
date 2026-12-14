@@ -462,6 +462,51 @@ private fun LazyListScope.transactions(vm: MainViewModel, month: YearMonth, filt
             }
         }
     }
+    // Одинаковые сумма, счёт и дата — обычно одно списание, пришедшее дважды (пуш + SMS)
+    val dups = app.calstats.work.FinanceOps.duplicates(w)
+    if (dups.isNotEmpty()) item(key = "dups") {
+        var open by remember { mutableStateOf(false) }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f))) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Возможные дубли: ${dups.sumOf { it.size - 1 }}", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Одинаковые сумма, счёт и дата. Обычно это одно и то же списание из двух уведомлений.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { open = true }) { Text("Проверить") }
+            }
+        }
+        if (open) AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Возможные дубли") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    dups.take(20).forEach { g ->
+                        val t = g.maxByOrNull { it.created } ?: g.first()
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "${Fmt.dateNoYear(t.localDate)} · ${money(t.amount)} · ${t.note.ifBlank { "без описания" }}",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text("Записей: ${g.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = {
+                                vm.updateWork { ws ->
+                                    val keep = g.minByOrNull { it.created }?.id
+                                    g.filter { it.id != keep }.fold(ws) { a, x -> FinanceOps.deleteTx(a, x.id) }
+                                }
+                                vm.message = "Лишние записи удалены — осталась одна"
+                                open = false
+                            }) { Text("Оставить одну") }
+                        }
+                    }
+                    if (dups.size > 20) Text("Показаны первые 20 групп из ${dups.size}.", style = MaterialTheme.typography.labelSmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Закрыть") } },
+        )
+    }
     val txs = all.filter { it.type == type || (!income && showTransfers && it.type == TxType.TRANSFER) }
     if (txs.isEmpty()) {
         item { Text("Операций за этот месяц нет.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp)) }
@@ -1391,21 +1436,30 @@ private fun ImportDialog(vm: MainViewModel, rows: List<BankImport.Row>, onDismis
                 val acc = account ?: return@TextButton
                 var added = 0
                 var matched = 0
+                var skipped = 0
                 vm.updateWork { ws: Workspace ->
                     val base = FinanceOps.ensureDefaults(ws)
                     val txs = BankImport.toTransactions(rows, acc, base.finCategories, "Выписка")
-                    val r = FinanceOps.importTxs(base, txs)
+                    // Защита от дублей: та же операция могла уже прийти уведомлением или быть в прошлой выписке
+                    var probe = base
+                    val fresh = txs.filter { tx ->
+                        if (FinanceOps.isDuplicate(probe, tx)) { skipped++; false }
+                        else { probe = probe.copy(transactions = probe.transactions + tx); true }
+                    }
+                    val r = FinanceOps.importTxs(base, fresh)
                     added = r.second
                     var w2 = r.first
                     // Сверка с плановыми платежами: списание из выписки закрывает платёж
-                    for (tx in txs) {
+                    for (tx in fresh) {
                         val rec = FinanceOps.matchRecurring(w2, tx) ?: continue
                         w2 = FinanceOps.markRecurringPaid(w2, rec.id)
                         matched++
                     }
                     w2
                 }
-                vm.message = "Загружено операций: $added" + (if (matched > 0) " · совпало с платежами: $matched" else "")
+                vm.message = "Загружено операций: $added" +
+                    (if (matched > 0) " · совпало с платежами: $matched" else "") +
+                    (if (skipped > 0) " · пропущено дублей: $skipped" else "")
                 onDismiss()
             }) { Text("Загрузить") }
         },
