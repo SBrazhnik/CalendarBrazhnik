@@ -72,15 +72,53 @@ fun VitalsView(vm: MainViewModel) {
     val ctx = LocalContext.current
     var addBp by remember { mutableStateOf(false) }
     var addSym by remember { mutableStateOf(false) }
+    var addVisit by remember { mutableStateOf(false) }
     var addLab by remember { mutableStateOf<LabResult?>(null) }
     val w = vm.work
     val bp = w.pressure.sortedByDescending { it.at }
+    if (addVisit) {
+        var date by remember { mutableStateOf(vm.today) }
+        var spec by remember { mutableStateOf("") }
+        var doctor by remember { mutableStateOf("") }
+        var reason by remember { mutableStateOf("") }
+        var concl by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { addVisit = false },
+            title = { Text("Визит к врачу") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = {
+                        android.app.DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                    }) { Text("Дата: ${Fmt.date(date)}") }
+                    OutlinedTextField(spec, { spec = it }, label = { Text("Специальность: терапевт, кардиолог…") }, singleLine = true)
+                    OutlinedTextField(doctor, { doctor = it }, label = { Text("Врач, клиника") }, singleLine = true)
+                    OutlinedTextField(reason, { reason = it }, label = { Text("Причина, жалобы") })
+                    OutlinedTextField(concl, { concl = it }, label = { Text("Заключение, назначения") }, minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = spec.isNotBlank() || doctor.isNotBlank() || reason.isNotBlank() || concl.isNotBlank(),
+                    onClick = {
+                        vm.updateWork { x ->
+                            x.copy(visits = x.visits + app.calstats.work.DoctorVisit(
+                                app.calstats.work.newId(), date.toString(), doctor.trim(), spec.trim(), reason.trim(), concl.trim(),
+                            ))
+                        }
+                        addVisit = false
+                    },
+                ) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { addVisit = false }) { Text("Отмена") } },
+        )
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { addBp = true }) { Text("+ Давление") }
                 OutlinedButton(onClick = { addSym = true }) { Text("+ Самочувствие") }
                 OutlinedButton(onClick = { addLab = LabResult(newId(), vm.today.toString(), "", 0.0) }) { Text("+ Анализ") }
+                OutlinedButton(onClick = { addVisit = true }) { Text("+ Визит") }
             }
         }
         item {
@@ -89,6 +127,33 @@ fun VitalsView(vm: MainViewModel) {
                     Text("📄 Отчёт для врача (PDF)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Text("Давление, анализы с нормами, лекарства, вес, сон, шаги и самочувствие за 30 дней — отправьте врачу или распечатайте",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+        }
+        // Визиты к врачу
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Визиты к врачу", style = MaterialTheme.typography.titleMedium)
+                    if (w.visits.isEmpty()) Text(
+                        "Сохраняйте дату, врача, причину и заключение — история наблюдений попадёт в отчёт для врача.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    w.visits.sortedByDescending { it.date }.take(10).forEach { v ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    listOf(Fmt.date(LocalDate.parse(v.date)), v.specialty, v.doctor).filter { it.isNotBlank() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                val d = listOf(v.reason, v.conclusion).filter { it.isNotBlank() }.joinToString(" — ")
+                                if (d.isNotBlank()) Text(d, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("✕", Modifier.padding(start = 6.dp).clickable {
+                                vm.updateWork { x -> x.copy(visits = x.visits.filter { it.id != v.id }) }
+                            }, color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
                 }
             }
         }
@@ -359,6 +424,15 @@ object DoctorReport {
         line("Самочувствие и жалобы", head, 26f)
         if (sym.isEmpty()) line("нет записей", grey)
         sym.forEach { s -> line("  ${Fmt.date(LocalDate.parse(s.date))} — ${s.name}, сила ${s.level}/5" + if (s.note.isNotBlank()) " (${s.note})" else "") }
+        // Визиты к врачу
+        val visits = w.visits.filter { runCatching { !LocalDate.parse(it.date).isBefore(from) }.getOrDefault(false) }.sortedBy { it.date }
+        line("Визиты к врачу за 30 дней", head, 26f)
+        if (visits.isEmpty()) line("нет записей", grey)
+        visits.forEach { v ->
+            line("  ${Fmt.date(LocalDate.parse(v.date))} — ${listOf(v.specialty, v.doctor).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "визит" }}")
+            if (v.reason.isNotBlank()) line("     причина: ${v.reason}")
+            if (v.conclusion.isNotBlank()) line("     заключение: ${v.conclusion}")
+        }
         line("Это записи пациента, не медицинское заключение.", grey, 26f)
         doc.finishPage(page)
         val dir = File(ctx.cacheDir, "reports").apply { mkdirs() }

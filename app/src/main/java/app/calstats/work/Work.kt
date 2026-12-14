@@ -352,6 +352,8 @@ data class Workspace(
     val debts: List<Debt> = emptyList(),
     val fasts: List<Fast> = emptyList(),
     val meds: List<Med> = emptyList(),
+    /** Визиты к врачу: история наблюдений. */
+    val visits: List<DoctorVisit> = emptyList(),
     val medLogs: List<MedLog> = emptyList(),
     val moods: List<Mood> = emptyList(),
     val cycles: List<CycleLog> = emptyList(),
