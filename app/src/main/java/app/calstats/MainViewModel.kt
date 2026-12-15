@@ -74,6 +74,7 @@ enum class Tab(val title: String, val description: String) {
     PROPERTY("Имущество", "Техника, мебель и гаджеты: стоимость, покупка, гарантия и серийный номер"),
     PANTRY("Запасы", "Продукты и бытовая химия дома: сроки годности и список покупок"),
     FAMILY("Семья", "Семейное пространство: задания, домашние дела, покупки и общие деньги"),
+    AI("Помощник", "ИИ-помощник: вопросы о финансах, задачах, календаре, привычках и здоровье"),
     GUIDE("Инструкции", "Как пользоваться каждым модулем — по шагам с картинками"),
     MONEY("Расходы", "Общие чеки и кто кому должен"),
     ANALYSIS("Анализ", "Дни и часы по направлениям"),
@@ -309,6 +310,109 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Мастер первоначальной настройки — показывается один раз. */
     var onboarding by mutableStateOf(!uiPrefs.getBoolean("onboarded", false))
+
+    // ---------- ИИ-помощник (опционально, свой ключ) ----------
+    data class AiMsg(val fromUser: Boolean, val text: String)
+    private val aiPrefs get() = getApplication<android.app.Application>().getSharedPreferences("ai", android.content.Context.MODE_PRIVATE)
+    var aiEndpoint by mutableStateOf(aiPrefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1")
+        private set
+    var aiKey by mutableStateOf(aiPrefs.getString("key", "") ?: "")
+        private set
+    var aiModel by mutableStateOf(aiPrefs.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini")
+        private set
+    var aiModules by mutableStateOf((aiPrefs.getString("modules", "finance,tasks,calendar,habits,health") ?: "").split(',').filter { it.isNotBlank() }.toSet())
+        private set
+    var aiMessages by mutableStateOf<List<AiMsg>>(emptyList())
+    var aiBusy by mutableStateOf(false)
+        private set
+    var aiError by mutableStateOf<String?>(null)
+
+    fun setAiConfig(endpoint: String, key: String, model: String) {
+        val e = endpoint.trim(); val k = key.trim(); val m = model.trim()
+        aiPrefs.edit().putString("endpoint", e).putString("key", k).putString("model", m).apply()
+        aiEndpoint = e; aiKey = k; aiModel = m
+    }
+
+    fun saveAiModules(s: Set<String>) {
+        aiPrefs.edit().putString("modules", s.joinToString(",")).apply()
+        aiModules = s
+    }
+
+    fun aiClear() { aiMessages = emptyList(); aiError = null }
+
+    /** Короткая сводка выбранных модулей — то, что уходит в модель вместе с вопросом. */
+    fun aiContext(mods: Set<String>): String = buildString {
+        appendLine("Ты — помощник в приложении «Зелёный ритм» (личный органайзер). Отвечай по-русски, коротко и по делу. Опирайся только на данные ниже; если данных нет — прямо скажи об этом.")
+        appendLine("Сегодня: $today.")
+        if ("finance" in mods) {
+            val month = java.time.YearMonth.from(today)
+            val txs = work.transactions.filter { java.time.YearMonth.from(it.localDate) == month }
+            val money = { v: Long -> app.calstats.work.SplitMath.money(v) }
+            appendLine("Финансы за месяц: расходы ${money(txs.filter { it.type == app.calstats.work.TxType.EXPENSE }.sumOf { it.amount })}, доходы ${money(txs.filter { it.type == app.calstats.work.TxType.INCOME }.sumOf { it.amount })}.")
+            val top = txs.filter { it.type == app.calstats.work.TxType.EXPENSE }.groupBy { work.category(it.categoryId)?.name ?: "Без категории" }
+                .mapValues { e -> e.value.sumOf { it.amount } }.entries.sortedByDescending { it.value }.take(5)
+            if (top.isNotEmpty()) appendLine("Топ категорий расходов: " + top.joinToString { "${it.key} ${money(it.value)}" })
+            val next = work.recurrings.filter { it.active }.sortedBy { it.nextDate }.take(5)
+            if (next.isNotEmpty()) appendLine("Ближайшие платежи: " + next.joinToString { "${it.name} ${money(it.amount)} — ${it.nextDate}" })
+        }
+        if ("tasks" in mods) {
+            val open = work.issues.filter { it.status != app.calstats.work.Status.DONE }
+            appendLine("Задач открыто: ${open.size}, просрочено: ${open.count { it.dueDate?.isBefore(today) == true }}.")
+            open.filter { it.assigneeId == app.calstats.work.ME }.sortedBy { it.dueDate ?: LocalDate.MAX }.take(8).forEach {
+                appendLine("• ${it.title}" + (it.dueDate?.let { d -> " — до $d" } ?: ""))
+            }
+        }
+        if ("calendar" in mods) {
+            val byDay = eventsByDay()
+            appendLine("Сегодня событий: ${byDay[today]?.size ?: 0}.")
+            byDay[today].orEmpty().sortedBy { it.begin }.take(8).forEach { e ->
+                appendLine("• ${app.calstats.Fmt.time(java.time.Instant.ofEpochMilli(e.begin).atZone(zone).toLocalTime())} ${e.title}")
+            }
+        }
+        if ("habits" in mods) {
+            work.habits.filter { !it.archived }.take(10).forEach { h ->
+                val v = app.calstats.work.HabitMath.values(work.habitLogs, h.id)[today] ?: 0
+                appendLine("Привычка: ${h.name} — сегодня $v/${h.target}")
+            }
+        }
+        if ("health" in mods) {
+            health?.let { h ->
+                val i = h.days.indexOf(today)
+                if (i >= 0) {
+                    appendLine(
+                        "Здоровье: шаги ${h.steps.getOrElse(i) { 0 }}, сон ${h.sleepMin.getOrElse(i) { 0 }} мин" +
+                            (h.restingHr?.let { ", пульс в покое $it" } ?: "") + (h.weightKg?.let { ", вес $it кг" } ?: ""),
+                    )
+                }
+            }
+        }
+        if ("notes" in mods) appendLine("Заметок: ${work.notes.count { !it.archived }}.")
+        if ("family" in mods) {
+            val fam = work.people.filter { it.id != app.calstats.work.ME && it.family }
+            if (fam.isNotEmpty()) appendLine("Члены семьи: " + fam.joinToString { it.name })
+        }
+    }
+
+    fun aiAsk(question: String) {
+        val q = question.trim()
+        if (q.isEmpty() || aiBusy) return
+        aiMessages = aiMessages + AiMsg(true, q)
+        aiError = null
+        aiBusy = true
+        viewModelScope.launch {
+            try {
+                val ctxText = aiContext(aiModules)
+                val reply = withContext(Dispatchers.IO) {
+                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, ctxText, aiMessages)
+                }
+                aiMessages = aiMessages + AiMsg(false, reply)
+            } catch (e: Exception) {
+                aiError = e.message ?: "Ошибка сети"
+            } finally {
+                aiBusy = false
+            }
+        }
+    }
 
     fun finishOnboarding(name: String, tabs: Set<Tab>) {
         uiPrefs.edit().putBoolean("onboarded", true).apply()
