@@ -116,6 +116,10 @@ function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_family_data (
         family_id INT NOT NULL, kind VARCHAR(40) NOT NULL, version INT NOT NULL, updated BIGINT NOT NULL,
         by_user INT NOT NULL, body $blob NOT NULL, PRIMARY KEY (family_id, kind))$eng");
+    // Статистика использования модулей: только счётчики открытий, без содержимого записей
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_usage (
+        user_id INT NOT NULL, module VARCHAR(32) NOT NULL, opens INT NOT NULL DEFAULT 0, updated BIGINT NOT NULL,
+        PRIMARY KEY (user_id, module))$eng");
     // Один раз: первый зарегистрированный аккаунт становится администратором
     $done = $pdo->query("SELECT v FROM zr_meta WHERE k = 'admin_bootstrap'")->fetchColumn();
     if ($done === false) {

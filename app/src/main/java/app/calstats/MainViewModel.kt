@@ -534,6 +534,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- Статистика использования модулей (счётчики, без содержимого) ----------
+    var usageStatsEnabled by mutableStateOf(uiPrefs.getBoolean("usage_stats", true))
+        private set
+
+    fun setUsageStats(on: Boolean) {
+        uiPrefs.edit().putBoolean("usage_stats", on).apply()
+        usageStatsEnabled = on
+    }
+
+    /** Раз в 12 часов отправляет счётчики открытий модулей (только при входе в аккаунт). */
+    fun uploadUsage() {
+        val ctx = getApplication<android.app.Application>()
+        if (!usageStatsEnabled || !Cloud.loggedIn(ctx)) return
+        val p = ctx.getSharedPreferences("usage_upload", android.content.Context.MODE_PRIVATE)
+        if (System.currentTimeMillis() - p.getLong("last", 0L) < 12 * 3600_000L) return
+        val st = app.calstats.Usage.stats(ctx)
+        val counts = buildJsonObject { st.modules.forEach { (t, n) -> if (t != Tab.HOME && n > 0) put(t.name, n) } }
+        if (counts.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { Cloud.request(ctx, "usage", buildJsonObject { put("counts", counts) }.toString()) }
+                .onSuccess { p.edit().putLong("last", System.currentTimeMillis()).apply() }
+        }
+    }
+
     fun finishOnboarding(name: String, tabs: Set<Tab>) {
         uiPrefs.edit().putBoolean("onboarded", true).apply()
         disabledModules = Tab.modules.filter { it !in tabs }.toSet()
@@ -1259,6 +1283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         if (Cloud.loggedIn(getApplication()) && Cloud.auto(getApplication())) cloudSync(quiet = true)
+        uploadUsage()
         viewModelScope.launch(Dispatchers.IO) { runCatching { Notify.scheduleEvents(getApplication()) } }
         loadBirthdays()
         refreshBank()
