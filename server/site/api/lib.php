@@ -105,6 +105,17 @@ function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_chat (
         id $id, user_id INT NOT NULL, admin $int NOT NULL DEFAULT 0, text TEXT NOT NULL, created BIGINT NOT NULL,
         seen $int NOT NULL DEFAULT 0)$eng");
+    // Семейный доступ: общий список между аккаунтами (семья, участники, приглашения, общие данные)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_families (
+        id $id, name VARCHAR(190) NOT NULL DEFAULT 'Семья', owner_id INT NOT NULL, created BIGINT NOT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_family_members (
+        family_id INT NOT NULL, user_id INT NOT NULL, joined BIGINT NOT NULL, PRIMARY KEY (family_id, user_id))$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_family_invites (
+        code VARCHAR(16) PRIMARY KEY, family_id INT NOT NULL, created_by INT NOT NULL, created BIGINT NOT NULL,
+        until BIGINT NOT NULL, used_by INT NULL, used_at BIGINT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_family_data (
+        family_id INT NOT NULL, kind VARCHAR(40) NOT NULL, version INT NOT NULL, updated BIGINT NOT NULL,
+        by_user INT NOT NULL, body $blob NOT NULL, PRIMARY KEY (family_id, kind))$eng");
     // Один раз: первый зарегистрированный аккаунт становится администратором
     $done = $pdo->query("SELECT v FROM zr_meta WHERE k = 'admin_bootstrap'")->fetchColumn();
     if ($done === false) {

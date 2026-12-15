@@ -67,6 +67,7 @@ import java.time.YearMonth
 @Composable
 fun FamilyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val ctx = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.familyRefresh() }
     val w = vm.work
     val today = vm.today
     val prefs = remember { ctx.getSharedPreferences("family", Context.MODE_PRIVATE) }
@@ -122,6 +123,7 @@ fun FamilyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
+            item { FamilyAccessCard(vm) }
             if (family.isNotEmpty()) {
                 if (showTasks) {
                     item {
@@ -280,6 +282,86 @@ fun FamilyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             },
             confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Готово") } },
         )
+    }
+}
+
+@Composable
+private fun FamilyAccessCard(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val logged = app.calstats.Cloud.loggedIn(ctx)
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f))) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Общий доступ между телефонами", style = MaterialTheme.typography.titleMedium)
+            if (!logged) {
+                Text(
+                    "Чтобы семья была на разных телефонах, войдите в аккаунт zritm.ru: «Настройки» → «Аккаунт и синхронизация».",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                return@Column
+            }
+            val f = vm.family
+            if (f == null) {
+                var famName by remember { mutableStateOf("") }
+                var joinCode by remember { mutableStateOf("") }
+                OutlinedTextField(famName, { famName = it }, label = { Text("Название семьи") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                androidx.compose.material3.Button(onClick = { vm.familyCreate(famName) }, enabled = !vm.familyBusy, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
+                OutlinedTextField(
+                    joinCode.uppercase(),
+                    { joinCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() } },
+                    label = { Text("Код приглашения") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(onClick = { vm.familyJoin(joinCode) }, enabled = joinCode.isNotBlank() && !vm.familyBusy, modifier = Modifier.fillMaxWidth()) { Text("Присоединиться") }
+            } else {
+                Text("${f.name} · участников: ${f.members.size}", style = MaterialTheme.typography.bodyMedium)
+                f.members.forEach { m ->
+                    Text(
+                        "• " + m.name.ifBlank { m.email } + if (m.email.isNotBlank() && m.name.isNotBlank()) " — ${m.email}" else "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (f.code != null) {
+                    Text(
+                        "Код: ${f.code}" + (f.codeUntil?.let { u -> " · действует до " + Fmt.date(java.time.Instant.ofEpochMilli(u).atZone(vm.zone).toLocalDate()) } ?: ""),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.familyInvite() }, enabled = !vm.familyBusy) { Text(if (f.code == null) "Пригласить" else "Новый код") }
+                    TextButton(onClick = { vm.familyLeave() }, enabled = !vm.familyBusy) { Text(if (f.owner == f.myId) "Распустить семью" else "Выйти") }
+                }
+                androidx.compose.material3.HorizontalDivider()
+                Text("Общий список", style = MaterialTheme.typography.titleSmall)
+                var itemText by remember { mutableStateOf("") }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(itemText, { itemText = it }, Modifier.weight(1f), label = { Text("Что добавить") }, singleLine = true)
+                    androidx.compose.material3.Button(onClick = {
+                        if (itemText.isNotBlank()) { vm.familyBoardAdd(itemText); itemText = "" }
+                    }, enabled = !vm.familyBusy) { Text("+") }
+                }
+                f.boardItems.forEach { i ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(i.done, { vm.familyBoardToggle(i.id) })
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                i.text, style = MaterialTheme.typography.bodyMedium,
+                                textDecoration = if (i.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                color = if (i.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (i.by.isNotBlank()) Text("добавил(а): ${i.by}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("✕", Modifier.padding(start = 4.dp).clickable { vm.familyBoardRemove(i.id) }, color = MaterialTheme.colorScheme.outline)
+                    }
+                }
+                if (f.boardItems.isEmpty()) {
+                    Text(
+                        "Список пуст — добавьте общее дело или покупку, его увидят все участники на своих телефонах.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            vm.familyError?.let { Text("Ошибка: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = { vm.familyRefresh() }, enabled = !vm.familyBusy) { Text(if (vm.familyBusy) "Обновление…" else "Обновить") }
+        }
     }
 }
 
