@@ -318,6 +318,12 @@ object Notify {
                 l in 1..7 -> out += "🔧 Через $l дн. обслуживание: ${s.title}"
             }
         }
+        w.people.forEach { p ->
+            p.promises.filter { !it.done }.forEach { pr ->
+                val due = pr.due?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                if (due != null && !due.isAfter(today)) out += "🤝 Обещание (${p.name}): ${pr.text}"
+            }
+        }
         w.property.forEach { p ->
             p.warrantyUntil?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.let { d ->
                 val l = java.time.temporal.ChronoUnit.DAYS.between(today, d)

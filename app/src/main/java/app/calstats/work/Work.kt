@@ -23,6 +23,20 @@ data class Person(
     val phone: String = "",
     /** Член семьи: его задания, дела и покупки видны в семейном пространстве. */
     val family: Boolean = false,
+    /** Идеи подарков. */
+    val gifts: String = "",
+    /** Обещания, данные этому человеку. */
+    val promises: List<PersonPromise> = emptyList(),
+)
+
+/** Обещание человеку: «отправить контакты мастера», срок, выполнено. */
+@Serializable
+data class PersonPromise(
+    val id: String,
+    val text: String,
+    val due: String? = null,
+    val done: Boolean = false,
+    val created: Long = System.currentTimeMillis(),
 )
 
 @Serializable
