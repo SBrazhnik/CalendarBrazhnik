@@ -220,23 +220,33 @@ private fun SituationTemplatesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "Выберите ситуацию — готовые задачи добавятся в проект «${project?.name ?: "—"}». Их можно потом поправить и удалить.",
+                    "Выберите ситуацию — задачи со сроками добавятся в проект «${project?.name ?: "—"}», бюджет — заметкой с чек-листом статей, документы — в раздел «Документы». Всё можно поправить и удалить.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 app.calstats.work.SituationTemplates.ALL.forEach { t ->
                     OutlinedButton(
                         onClick = {
                             var n = 0
+                            var budget = 0
+                            var docs = 0
                             vm.updateWork { ws ->
-                                val (w2, added) = app.calstats.work.SituationTemplates.apply(ws, t, project?.id)
+                                val (w2, added) = app.calstats.work.SituationTemplates.apply(ws, t, project?.id, vm.today)
                                 n = added
+                                budget = if (t.budget.isNotEmpty()) 1 else 0
+                                docs = t.docs.size
                                 w2
                             }
-                            vm.message = "Добавлено задач: $n — ${t.name}"
+                            vm.message = "Добавлено: $n задач" + (if (budget > 0) " · бюджет-заметка" else "") + (if (docs > 0) " · документов: $docs" else "") + " — ${t.name}"
                             onDismiss()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("${t.emoji} ${t.name} · ${t.tasks.size} задач") }
+                    ) {
+                        Text(
+                            "${t.emoji} ${t.name} · ${t.tasks.size} задач" +
+                                (if (t.budget.isNotEmpty()) " · бюджет" else "") +
+                                (if (t.docs.isNotEmpty()) " · док. ${t.docs.size}" else ""),
+                        )
+                    }
                 }
             }
         },
