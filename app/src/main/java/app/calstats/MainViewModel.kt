@@ -1284,6 +1284,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ).joinToString(" · "),
                 )
             }
+            "service" -> w.services.firstOrNull { it.id == id }?.let { s ->
+                it.copy(
+                    text = s.title,
+                    sub = listOfNotNull(
+                        s.place.takeIf { x -> x.isNotBlank() },
+                        "каждые ${s.everyDays} дн.",
+                        app.calstats.Fmt.dateNoYear(s.nextDue(java.time.LocalDate.now())),
+                    ).joinToString(" · "),
+                )
+            }
             "stock" -> w.stock.firstOrNull { it.id == id }?.let { s ->
                 it.copy(
                     text = s.name,

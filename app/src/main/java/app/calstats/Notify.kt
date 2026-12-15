@@ -309,6 +309,21 @@ object Notify {
         w.mealPlans.filter { it.date == today.toString() }.sortedBy { it.slot.ordinal }.takeIf { it.isNotEmpty() }?.let { l ->
             out += "🍽 Меню: " + l.joinToString { p -> w.recipes.firstOrNull { it.id == p.recipeId }?.title ?: p.text }
         }
+        w.services.forEach { s ->
+            val next = s.nextDue(today)
+            val l = java.time.temporal.ChronoUnit.DAYS.between(today, next)
+            when {
+                l < 0L -> out += "🔧 Просрочено обслуживание: ${s.title}"
+                l == 0L -> out += "🔧 Сегодня обслуживание: ${s.title}"
+                l in 1..7 -> out += "🔧 Через $l дн. обслуживание: ${s.title}"
+            }
+        }
+        w.property.forEach { p ->
+            p.warrantyUntil?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.let { d ->
+                val l = java.time.temporal.ChronoUnit.DAYS.between(today, d)
+                if (l in listOf(30L, 14L, 7L, 1L, 0L)) out += "🛡 Гарантия на «${p.name}» заканчивается ${Fmt.dateNoYear(d)}"
+            }
+        }
         val habits = w.habits.filter { !it.archived && it.kind == HabitKind.DO && it.scheduled(today) }
         if (habits.isNotEmpty()) out += "✅ Привычки на сегодня: ${habits.size}"
         return out

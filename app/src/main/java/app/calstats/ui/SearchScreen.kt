@@ -136,6 +136,26 @@ object SearchIndex {
         if (vm.isEnabled(Tab.WORKOUTS)) w.exercises.filter { m(it.name, it.group) }.forEach { e ->
             out += Hit("Тренировки", "🏋", e.name, app.calstats.work.Training.best(w, e.id)?.let { "рекорд ${it.weight} кг × ${it.reps}" } ?: e.group, 0) { go(Tab.WORKOUTS) }
         }
+        if (vm.isEnabled(Tab.PROPERTY)) {
+            w.property.filter { m(it.name, it.category, it.place, it.serial, it.note) }.forEach { p ->
+                out += Hit("Имущество", "🏠", p.name, listOf(p.place, p.category, p.serial).filter { it.isNotBlank() }.joinToString(" · "), p.created / 86_400_000) { go(Tab.PROPERTY) }
+            }
+            w.services.filter { m(it.title, it.place, it.note) }.forEach { s ->
+                out += Hit("Обслуживание", "🔧", s.title, listOf(s.place, "каждые ${s.everyDays} дн.", Fmt.dateNoYear(s.nextDue(LocalDate.now()))).filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.PROPERTY) }
+            }
+        }
+        if (vm.isEnabled(Tab.PANTRY)) w.stock.filter { m(it.name, it.category) }.forEach { s ->
+            out += Hit("Запасы", "🥫", s.name, listOf(s.qty, s.expires?.let { "до " + Fmt.date(LocalDate.parse(it)) }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.PANTRY) }
+        }
+        if (vm.isEnabled(Tab.WARDROBE)) w.wardrobe.filter { m(it.name, it.category, it.color, it.note) }.forEach { g ->
+            out += Hit("Гардероб", "👕", g.name, listOf(g.category, g.season, g.color).filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.WARDROBE) }
+        }
+        if (vm.isEnabled(Tab.MOVIES)) w.movies.filter { m(it.title, it.original, it.genres.joinToString(" ")) }.forEach { mv ->
+            out += Hit("Кино", "🎬", mv.title, listOf(mv.status.title, mv.genres.take(3).joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.MOVIES) }
+        }
+        if (vm.isEnabled(Tab.PEOPLE)) w.friends.filter { m(it.name, it.note, it.phone, it.gifts) }.forEach { f ->
+            out += Hit("Близкие", "🤝", f.name, listOf(f.note, f.phone).filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.PEOPLE) }
+        }
         w.people.filter { m(it.name, it.note, it.phone) }.forEach { p -> out += Hit("Люди", "👤", p.name, listOf(p.note, p.phone).filter { it.isNotBlank() }.joinToString(" · "), 0) { vm.push(Screen.People) } }
         return out
     }
