@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- NFC-метки: касание телефоном отмечает привычку, дело или добавляет воду -->
+    <uses-permission android:name="android.permission.NFC" />
     <!-- Запись совещаний в заметки -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -67,6 +69,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- NFC-метки Зелёного ритма -->
+            <intent-filter android:label="NFC-метка Зелёного ритма">
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="zritm" />
             </intent-filter>
             <!-- Бонусные карты: файлы .pkpass (Apple Wallet, PassWallet) -->
             <intent-filter android:label="Карты в Зелёный ритм">
