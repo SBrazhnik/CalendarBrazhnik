@@ -534,6 +534,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- Погода на сегодня (Open-Meteo, без ключа API) ----------
+    private val weatherPrefs get() = getApplication<android.app.Application>().getSharedPreferences("weather", android.content.Context.MODE_PRIVATE)
+    var weather by mutableStateOf<Weather.Info?>(null)
+        private set
+    var weatherCity by mutableStateOf(weatherPrefs.getString("city", "") ?: "")
+        private set
+    var weatherError by mutableStateOf<String?>(null)
+        private set
+
+    fun saveWeatherCity(city: String) {
+        weatherPrefs.edit().putString("city", city.trim()).remove("lat").remove("lon").remove("at").apply()
+        weatherCity = city.trim()
+        weather = null
+        weatherError = null
+        refreshWeather(force = true)
+    }
+
+    /** Обновить погоду: не чаще раза в 30 минут, город и координаты — в prefs (только на телефоне). */
+    fun refreshWeather(force: Boolean = false) {
+        if (weatherCity.isBlank()) return
+        val p = weatherPrefs
+        if (!force && System.currentTimeMillis() - p.getLong("at", 0L) < 30 * 60_000L && weather != null) return
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    var lat = p.getString("lat", null)?.toDoubleOrNull()
+                    var lon = p.getString("lon", null)?.toDoubleOrNull()
+                    var name = weatherCity
+                    if (lat == null || lon == null) {
+                        val g = Weather.geocode(weatherCity) ?: throw IllegalStateException("Город не найден")
+                        name = g.first; lat = g.second; lon = g.third
+                        p.edit().putString("city", name).putString("lat", lat.toString()).putString("lon", lon.toString()).apply()
+                    }
+                    val w = Weather.fetch(lat, lon) ?: throw IllegalStateException("Нет данных о погоде")
+                    p.edit().putLong("at", System.currentTimeMillis()).apply()
+                    name to w
+                }
+                weatherCity = res.first
+                weather = res.second
+                weatherError = null
+                val w0 = res.second
+                weatherPrefs.edit().putString(
+                    "summary",
+                    res.first + ": " + w0.temp + "°, днём " + w0.tMax + "° · " + Weather.codeText(w0.code) +
+                        (if (w0.rain >= 40) " · дождь " + w0.rain + "%" else "") + " · " + Weather.clothes(w0.tMin, w0.code),
+                ).apply()
+            } catch (e: Exception) { weatherError = e.message }
+        }
+    }
+
     // ---------- Статистика использования модулей (счётчики, без содержимого) ----------
     var usageStatsEnabled by mutableStateOf(uiPrefs.getBoolean("usage_stats", true))
         private set
@@ -1372,6 +1422,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         if (Cloud.loggedIn(getApplication()) && Cloud.auto(getApplication())) cloudSync(quiet = true)
         uploadUsage()
+        refreshWeather()
         // Общий календарь и бюджет семьи: обновляем при открытии, если семья уже создана
         if (Cloud.loggedIn(getApplication()) &&
             getApplication<android.app.Application>().getSharedPreferences("family", android.content.Context.MODE_PRIVATE).getBoolean("in_family", false)) familyRefresh()
