@@ -311,6 +311,9 @@ fun IncomingFileDialog(vm: MainViewModel, f: app.calstats.MainViewModel.SharedFi
                 if (f.mime.startsWith("image/") && f.receipt != null) {
                     ChoiceRow(Tab.FINANCE, "Записать как расход") { vm.saveIncomingFileAsReceipt() }
                 }
+                if (f.ocr?.isNotBlank() == true && vm.isEnabled(Tab.SHOPPING)) {
+                    ChoiceRow(Tab.SHOPPING, "Распознать как список покупок") { vm.saveIncomingFileAsShopping() }
+                }
                 if (vm.isEnabled(Tab.NOTES)) {
                     ChoiceRow(Tab.NOTES, if (f.mime == "application/pdf") "Сохранить PDF в заметку" else "Сохранить фото в заметку") { vm.saveIncomingFileAsNote() }
                 }
