@@ -275,6 +275,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val enabledModules: List<Tab> get() = moduleOrder.filter { it !in disabledModules }
 
+    /** Мастер первоначальной настройки — показывается один раз. */
+    var onboarding by mutableStateOf(!uiPrefs.getBoolean("onboarded", false))
+
+    fun finishOnboarding(name: String, tabs: Set<Tab>) {
+        uiPrefs.edit().putBoolean("onboarded", true).apply()
+        disabledModules = Tab.modules.filter { it !in tabs }.toSet()
+        saveModules()
+        uiChanged()
+        if (name.isNotBlank()) updateWork { it.copy(meName = name.trim()) }
+        onboarding = false
+    }
+
     /** Нижняя панель: Главная + до 4 закреплённых включённых модулей. */
     val bottomTabs: List<Tab> get() = listOf(Tab.HOME) + enabledModules.filter { it !in unpinnedModules }.take(4)
 
