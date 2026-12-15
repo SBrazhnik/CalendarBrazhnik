@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+﻿@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.calstats.ui
 
@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.calstats.Fmt
+import kotlin.math.roundToInt
 import app.calstats.MainViewModel
 import app.calstats.Tab
 import app.calstats.work.Book
@@ -218,14 +219,14 @@ fun MealsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     Tip(listOfNotNull(r.minutes?.let { "$it мин" }, "${r.servings} порц.").joinToString(" · "))
                     r.ingredients.forEach { Text("• ${it.name}" + if (it.qty.isNotBlank()) " — ${it.qty}" else "", style = MaterialTheme.typography.bodyMedium) }
                     if (r.steps.isNotBlank()) { Spacer(Modifier.width(4.dp)); Text(r.steps, style = MaterialTheme.typography.bodyMedium) }
-                    r.kcal?.let { k -> Tip("$k ккал на порцию") }
+                    r.kcal?.let { k -> Tip("$k ккал на порцию" + if (r.protein > 0 || r.fat > 0 || r.carbs > 0) " · Б${r.protein.roundToInt()} Ж${r.fat.roundToInt()} У${r.carbs.roundToInt()}" else "") }
                 }
             },
             confirmButton = {
                 if (r.kcal != null && vm.isEnabled(Tab.HEALTH)) TextButton(onClick = {
                     val h = java.time.LocalTime.now().hour
                     val meal = when { h < 11 -> app.calstats.work.Meal.BREAKFAST; h < 16 -> app.calstats.work.Meal.LUNCH; h < 21 -> app.calstats.work.Meal.DINNER; else -> app.calstats.work.Meal.SNACK }
-                    vm.updateWork { app.calstats.work.HealthOps.addFood(it, app.calstats.work.FoodEntry(newId(), vm.today.toString(), meal, r.title, 300, r.kcal.toDouble(), 0.0, 0.0, 0.0), null) }
+                    vm.updateWork { app.calstats.work.HealthOps.addFood(it, app.calstats.work.FoodEntry(newId(), vm.today.toString(), meal, r.title, 300, r.kcal.toDouble(), r.protein, r.fat, r.carbs), null) }
                     vm.message = "🍽 ${r.title}: ${r.kcal} ккал записано в «Здоровье»"; openRecipe = null
                 }) { Text("Съел порцию") } else TextButton(onClick = { openRecipe = null }) { Text("Закрыть") }
             },
@@ -284,6 +285,9 @@ private fun RecipeEditDialog(vm: MainViewModel, r: Recipe, onDismiss: () -> Unit
     var ings by remember { mutableStateOf(r.ingredients.joinToString("\n") { it.name + if (it.qty.isNotBlank()) " — ${it.qty}" else "" }) }
     var steps by remember { mutableStateOf(r.steps) }
     var kcal by remember { mutableStateOf(r.kcal?.toString() ?: "") }
+    var protein by remember { mutableStateOf(if (r.protein > 0) numText(r.protein) else "") }
+    var fat by remember { mutableStateOf(if (r.fat > 0) numText(r.fat) else "") }
+    var carbs by remember { mutableStateOf(if (r.carbs > 0) numText(r.carbs) else "") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Рецепт" else "Новый рецепт") },
@@ -301,6 +305,11 @@ private fun RecipeEditDialog(vm: MainViewModel, r: Recipe, onDismiss: () -> Unit
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                 OutlinedTextField(steps, { steps = it }, label = { Text("Как готовить") }, minLines = 3, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                 OutlinedTextField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Ккал на порцию (необязательно)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(protein, { protein = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f), label = { Text("Белки, г") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(fat, { fat = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f), label = { Text("Жиры, г") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(carbs, { carbs = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f), label = { Text("Углеводы, г") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
                 if (exists) TextButton(onClick = { vm.updateWork { w -> w.copy(recipes = w.recipes.filter { it.id != r.id }) }; onDismiss() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -310,7 +319,13 @@ private fun RecipeEditDialog(vm: MainViewModel, r: Recipe, onDismiss: () -> Unit
                     val p = l.split(Regex("\\s+[—–-]\\s+|:\\s*"), limit = 2)
                     RecipeIng(p[0].trim(), p.getOrNull(1)?.trim().orEmpty())
                 }
-                val nr = r.copy(title = title.trim(), emoji = emoji, minutes = minutes.toIntOrNull(), servings = servings.toIntOrNull() ?: 2, ingredients = list, steps = steps.trim(), kcal = kcal.toIntOrNull())
+                val nr = r.copy(
+                    title = title.trim(), emoji = emoji, minutes = minutes.toIntOrNull(), servings = servings.toIntOrNull() ?: 2,
+                    ingredients = list, steps = steps.trim(), kcal = kcal.toIntOrNull(),
+                    protein = protein.trim().replace(',', '.').toDoubleOrNull() ?: 0.0,
+                    fat = fat.trim().replace(',', '.').toDoubleOrNull() ?: 0.0,
+                    carbs = carbs.trim().replace(',', '.').toDoubleOrNull() ?: 0.0,
+                )
                 vm.updateWork { w -> w.copy(recipes = if (exists) w.recipes.map { if (it.id == r.id) nr else it } else w.recipes + nr) }
                 onDismiss()
             }) { Text("Сохранить") }
@@ -1301,3 +1316,10 @@ private fun ParcelDialog(p: app.calstats.Parcel, exists: Boolean, onSave: (app.c
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }
+
+private fun numText(v: Double): String = when {
+    v <= 0.0 -> ""
+    v == Math.floor(v) -> v.toInt().toString()
+    else -> v.toString().replace('.', ',')
+}
+

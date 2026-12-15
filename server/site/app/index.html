@@ -694,7 +694,11 @@ const R = {
 
   shop(el) {
     el.innerHTML = L('shopLists').filter(l => !l.archived).map(l => { const items = L('shopItems').filter(i => i.listId === l.id).sort((a, b) => a.done - b.done);
-      return `<h3>${esc(l.emoji + ' ' + l.name)}</h3><div class="list" style="margin-bottom:18px">${items.map(i => row((i.done ? '<s>' : '') + esc(i.name) + (i.done ? '</s>' : ''), esc([i.qty, i.store].filter(Boolean).join(' · ')), i.price ? `<span class="amt">${money(i.price)}</span>` : '')).join('') || empty('Список пуст')}</div>`; }).join('') || empty('Списков нет');
+      const open = items.filter(i => !i.done);
+      const sum = open.reduce((a, i) => a + (i.price || 0), 0);
+      const kcal = open.reduce((a, i) => a + (i.kcal ? i.kcal * (i.grams || 100) / 100 : 0), 0);
+      const meta = [sum ? 'на ' + money(sum) : '', kcal ? '~' + Math.round(kcal) + ' ккал' : ''].filter(Boolean).join(' · ');
+      return `<h3>${esc(l.emoji + ' ' + l.name)}${meta ? ' <span class="muted" style="font-weight:400;font-size:13px">' + esc(meta) + '</span>' : ''}</h3><div class="list" style="margin-bottom:18px">${items.map(i => row((i.done ? '<s>' : '') + esc(i.name) + (i.done ? '</s>' : ''), esc([i.qty, i.store, i.kcal ? i.kcal + ' ккал/100 г' : '', i.composition ? 'состав: ' + i.composition.slice(0, 80) : ''].filter(Boolean).join(' · ')), i.price ? `<span class="amt">${money(i.price)}</span>` : '')).join('') || empty('Список пуст')}</div>`; }).join('') || empty('Списков нет');
   },
 
   health(el) {
@@ -763,7 +767,7 @@ const R = {
 
   pantry(el) {
     const s = L('stock');
-    el.innerHTML = `<div class="list">${s.slice().sort((a, b) => (a.expires || '9999').localeCompare(b.expires || '9999')).map(x => row(esc(x.name) + (x.qty ? ' · ' + esc(x.qty) : ''), [x.category, x.expires ? 'годен до ' + fmtDate(x.expires) : ''].filter(Boolean).join(' · '), x.expires && x.expires < today ? '<span class="amt" style="color:var(--red)">просрочено</span>' : '')).join('') || empty('Запасов нет')}</div>`;
+    el.innerHTML = `<div class="list">${s.slice().sort((a, b) => (a.expires || '9999').localeCompare(b.expires || '9999')).map(x => row(esc(x.name) + (x.qty ? ' · ' + esc(x.qty) : ''), [x.category, x.expires ? 'годен до ' + fmtDate(x.expires) : '', x.kcal ? x.kcal + ' ккал/100 г' : '', x.composition ? 'состав: ' + x.composition.slice(0, 80) : ''].filter(Boolean).join(' · '), x.expires && x.expires < today ? '<span class="amt" style="color:var(--red)">просрочено</span>' : '')).join('') || empty('Запасов нет')}</div>`;
   },
 
   wardrobe(el) {
