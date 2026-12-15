@@ -188,4 +188,59 @@ object HealthLink {
         ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING -> "Растяжка"
         else -> "Тренировка"
     }
+
+    /** Приложение-источник данных в Health Connect (Samsung Health, Google Fit, Garmin Connect…). */
+    data class Source(val packageName: String, val label: String, val kinds: List<String>)
+
+    /** Откуда пришли данные за последние дни: читаем метаданные записей Health Connect. */
+    suspend fun sources(ctx: Context, days: Int = 14): List<Source> {
+        val client = HealthConnectClient.getOrCreate(ctx)
+        val granted = granted(ctx)
+        val pm = ctx.packageManager
+        val from = LocalDate.now().minusDays(days - 1L).atStartOfDay()
+        val to = LocalDate.now().plusDays(1).atStartOfDay()
+        val filter = TimeRangeFilter.between(from, to)
+        val map = LinkedHashMap<String, LinkedHashSet<String>>()
+        suspend fun scan(kind: String, k: kotlin.reflect.KClass<out androidx.health.connect.client.records.Record>) {
+            if (HealthPermission.getReadPermission(k) !in granted) return
+            runCatching {
+                var token: String? = null
+                var pages = 0
+                do {
+                    val resp = client.readRecords(
+                        ReadRecordsRequest(recordType = k, timeRangeFilter = filter, pageSize = 1000, pageToken = token),
+                    )
+                    resp.records.forEach { r -> map.getOrPut(r.metadata.dataOrigin.packageName) { LinkedHashSet() } += kind }
+                    token = resp.pageToken
+                    pages++
+                } while (token != null && pages < 5)
+            }
+        }
+        scan("Шаги", StepsRecord::class)
+        scan("Сон", SleepSessionRecord::class)
+        scan("Пульс", HeartRateRecord::class)
+        scan("Вес", WeightRecord::class)
+        scan("Тренировки", ExerciseSessionRecord::class)
+        scan("Калории", ActiveCaloriesBurnedRecord::class)
+        return map.map { (pkg, kinds) ->
+            val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }
+                .getOrNull()?.takeIf { it.isNotBlank() } ?: friendlySource(pkg)
+            Source(pkg, label, kinds.toList())
+        }.sortedBy { it.label }
+    }
+
+    fun friendlySource(pkg: String): String = when {
+        pkg.contains("fitness") -> "Google Fit"
+        pkg.contains("connectmobile") || pkg.contains("garmin") -> "Garmin Connect"
+        pkg.contains("shealth") -> "Samsung Health"
+        pkg.contains("healthdata") -> "Health Connect"
+        pkg.contains("fitbit") -> "Fitbit"
+        pkg.contains("strava") -> "Strava"
+        pkg.contains("huawei") -> "Huawei Health"
+        pkg.contains("xiaomi") || pkg.contains("wearable") -> "Mi Fitness"
+        pkg.contains("zepp") || pkg.contains("huami") -> "Zepp"
+        pkg.contains("whoop") -> "WHOOP"
+        pkg.contains("oura") -> "Oura"
+        else -> pkg
+    }
 }
