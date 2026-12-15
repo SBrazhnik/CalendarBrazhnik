@@ -87,7 +87,50 @@ object WeekInsights {
             }
         }
 
-        return out.take(3)
+        // 5. Свободное время на ближайшие 7 дней (9:00–21:00) по календарю
+        val nextFrom = today.plusDays(1)
+        val nextTo = today.plusDays(7)
+        val winFrom = nextFrom.atStartOfDay(zone).toInstant().toEpochMilli()
+        val winTo = nextTo.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val evsNext = vm.instances.filter { !it.allDay && it.end > winFrom && it.begin < winTo }
+        if (evsNext.isNotEmpty()) {
+            var busyMs = 0L
+            for (d in 0..6L) {
+                val day = nextFrom.plusDays(d)
+                val wStart = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+                val wEnd = day.atTime(21, 0).atZone(zone).toInstant().toEpochMilli()
+                evsNext.forEach { e ->
+                    val a = maxOf(e.begin, wStart)
+                    val b = minOf(e.end, wEnd)
+                    if (b > a) busyMs += b - a
+                }
+            }
+            val busyH = busyMs / 3_600_000
+            val freeH = ((7 * 12 - busyH).coerceAtLeast(0))
+            out += "На ближайшие 7 дней свободно около $freeH ч (9:00–21:00), занято — $busyH ч по календарю."
+        }
+
+        // 6. Регулярные платежи выросли
+        val monthlyNow = w.recurrings.filter { it.active && it.type == TxType.EXPENSE }.sumOf { r ->
+            when (r.period) {
+                app.calstats.work.RepeatPeriod.WEEKLY -> r.amount * 52 / 12
+                app.calstats.work.RepeatPeriod.MONTHLY -> r.amount
+                app.calstats.work.RepeatPeriod.YEARLY -> r.amount / 12
+            }
+        }
+        val monthStart = today.withDayOfMonth(1)
+        val paid = w.transactions.filter {
+            it.type == TxType.EXPENSE && it.source == "Регулярный платёж" &&
+                it.localDate.isBefore(monthStart) && !it.localDate.isBefore(monthStart.minusMonths(3))
+        }
+        if (paid.isNotEmpty()) {
+            val avgMonthly = paid.groupBy { java.time.YearMonth.from(it.localDate) }.values.sumOf { m -> m.sumOf { it.amount } } / 3
+            if (avgMonthly > 0 && monthlyNow > avgMonthly + avgMonthly * 15 / 100) {
+                out += "Регулярные платежи выросли: сейчас примерно ${app.calstats.work.SplitMath.money(monthlyNow)} в месяц против ${app.calstats.work.SplitMath.money(avgMonthly)} в среднем за 3 месяца."
+            }
+        }
+
+        return out.take(5)
     }
 
     private fun plural(n: Int): String {
