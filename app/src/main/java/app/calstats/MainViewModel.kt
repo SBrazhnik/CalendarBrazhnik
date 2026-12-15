@@ -1201,7 +1201,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Семья: общий доступ между аккаунтами (сервер zritm.ru) ----------
     data class FamilyMember(val id: Int, val name: String, val email: String)
-    data class FamilyBoardItem(val id: String, val text: String, val done: Boolean = false, val by: String = "")
+    data class FamilyBoardItem(val id: String, val text: String, val done: Boolean = false, val by: String = "", val kind: String = "board", val sub: String = "")
     data class FamilyState(
         val id: Int, val name: String, val owner: Int, val members: List<FamilyMember>,
         val code: String?, val codeUntil: Long?, val boardVersion: Int, val boardItems: List<FamilyBoardItem>, val myId: Int = 0,
@@ -1248,6 +1248,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 (o["text"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                 (o["done"] as? JsonPrimitive)?.booleanOrNull == true,
                 (o["by"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["kind"] as? JsonPrimitive)?.contentOrNull ?: "board",
+                (o["sub"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             )
         } ?: emptyList()
         return FamilyState(
@@ -1295,6 +1297,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         familyBoardChange { it + FamilyBoardItem(java.util.UUID.randomUUID().toString(), text.trim(), false, my) }
     }
 
+    /** Поделиться выбранными записями модуля (тип — раздел общего списка). */
+    fun familyBoardShare(kind: String, entries: List<Pair<String, String>>) {
+        if (entries.isEmpty()) return
+        val my = Cloud.name(getApplication()).ifBlank { Cloud.email(getApplication()) }
+        familyBoardChange { cur ->
+            cur + entries.map { (t, sub) ->
+                FamilyBoardItem(java.util.UUID.randomUUID().toString(), t.trim(), false, my, kind, sub)
+            }
+        }
+    }
+
     fun familyBoardToggle(id: String) = familyBoardChange { list -> list.map { if (it.id == id) it.copy(done = !it.done) else it } }
 
     fun familyBoardRemove(id: String) = familyBoardChange { list -> list.filter { it.id != id } }
@@ -1310,7 +1323,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val body = buildJsonObject {
                     put("base", cur.boardVersion)
                     put("items", buildJsonArray {
-                        items.forEach { i -> addJsonObject { put("id", i.id); put("text", i.text); put("done", i.done); put("by", i.by) } }
+                        items.forEach { i -> addJsonObject { put("id", i.id); put("text", i.text); put("done", i.done); put("by", i.by); put("kind", i.kind); put("sub", i.sub) } }
                     })
                 }
                 val r = withContext(Dispatchers.IO) { Cloud.request(ctx, "family_board", body.toString()) }
@@ -1328,6 +1341,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             (o["text"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                             (o["done"] as? JsonPrimitive)?.booleanOrNull == true,
                             (o["by"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            (o["kind"] as? JsonPrimitive)?.contentOrNull ?: "board",
+                            (o["sub"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                         )
                     } ?: emptyList()
                     family = cur.copy(

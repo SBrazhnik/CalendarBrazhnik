@@ -2,6 +2,8 @@ package app.calstats.ui
 
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -300,6 +303,7 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                 return@Column
             }
             val f = vm.family
+            var shareOpen by remember { mutableStateOf(false) }
             if (f == null) {
                 var famName by remember { mutableStateOf("") }
                 var joinCode by remember { mutableStateOf("") }
@@ -338,18 +342,28 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                         if (itemText.isNotBlank()) { vm.familyBoardAdd(itemText); itemText = "" }
                     }, enabled = !vm.familyBusy) { Text("+") }
                 }
-                f.boardItems.forEach { i ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(i.done, { vm.familyBoardToggle(i.id) })
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                i.text, style = MaterialTheme.typography.bodyMedium,
-                                textDecoration = if (i.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
-                                color = if (i.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (i.by.isNotBlank()) Text("добавил(а): ${i.by}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                f.boardItems.groupBy { it.kind }.forEach { (k, list) ->
+                    val title = mapOf(
+                        "board" to "Общее", "task" to "Задачи", "shopping" to "Покупки", "chore" to "Дела по дому",
+                        "wish" to "Желания", "wardrobe" to "Гардероб", "property" to "Имущество", "stock" to "Запасы",
+                        "note" to "Заметки", "folder" to "Папки заметок", "movie" to "Кино", "reading" to "Чтение",
+                        "trip" to "Поездки", "goal" to "Цели", "recipe" to "Рецепты",
+                    )[k] ?: k
+                    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+                    list.forEach { i ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(i.done, { vm.familyBoardToggle(i.id) })
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    i.text + if (i.sub.isNotBlank()) " · ${i.sub}" else "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textDecoration = if (i.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                    color = if (i.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                )
+                                if (i.by.isNotBlank()) Text("добавил(а): ${i.by}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("✕", Modifier.padding(start = 4.dp).clickable { vm.familyBoardRemove(i.id) }, color = MaterialTheme.colorScheme.outline)
                         }
-                        Text("✕", Modifier.padding(start = 4.dp).clickable { vm.familyBoardRemove(i.id) }, color = MaterialTheme.colorScheme.outline)
                     }
                 }
                 if (f.boardItems.isEmpty()) {
@@ -358,11 +372,125 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                OutlinedButton(
+                    onClick = { shareOpen = true }, enabled = !vm.familyBusy, modifier = Modifier.fillMaxWidth(),
+                ) { Text("Поделиться из модулей…") }
             }
             vm.familyError?.let { Text("Ошибка: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             TextButton(onClick = { vm.familyRefresh() }, enabled = !vm.familyBusy) { Text(if (vm.familyBusy) "Обновление…" else "Обновить") }
+            if (shareOpen) FamilyShareDialog(vm) { shareOpen = false }
         }
     }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val w = vm.work
+    val kinds = listOf(
+        "Покупки", "Дела по дому", "Желания", "Гардероб", "Имущество", "Запасы", "Задачи",
+        "Заметки", "Папки заметок", "Кино", "Чтение", "Поездки", "Цели", "Рецепты",
+    )
+    var kind by remember { mutableStateOf("Покупки") }
+    val options: List<Pair<String, String>> = remember(kind, w) {
+        when (kind) {
+            "Задачи" -> w.issues.filter { it.status != app.calstats.work.Status.DONE }.map { i ->
+                i.title to (i.dueDate?.let { d -> "до ${app.calstats.Fmt.dateNoYear(d)}" } ?: "")
+            }
+            "Покупки" -> w.shopLists.filter { !it.archived }.map { l ->
+                val open = w.shopItems.filter { it.listId == l.id && !it.done }.joinToString(", ") { it.name }
+                l.name to open.take(120)
+            }
+            "Дела по дому" -> w.chores.map { c -> c.title to (if (c.everyDays > 0) "каждые ${c.everyDays} дн." else "") }
+            "Желания" -> w.wishLists.filter { !it.archived }.map { l ->
+                val ws = w.wishes.filter { it.listId == l.id }.joinToString(", ") { it.title }
+                (l.emoji + " " + l.title.ifBlank { l.occasion.ifBlank { "Список желаний" } }) to ws.take(120)
+            }
+            "Гардероб" -> w.wardrobe.map { g ->
+                g.name to listOf(g.category, g.season, g.color).filter { it.isNotBlank() }.joinToString(" · ")
+            }
+            "Имущество" -> w.property.map { p ->
+                p.name to listOfNotNull(p.category, p.price.takeIf { it > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · ")
+            }
+            "Запасы" -> w.stock.map { s ->
+                s.name to listOfNotNull(s.qty.takeIf { it.isNotBlank() }, s.expires?.let { e -> "до $e" }).joinToString(" · ")
+            }
+            "Заметки" -> w.notes.filter { !it.archived }.map { n ->
+                val folder = w.noteFolders.firstOrNull { it.id == n.folderId }?.name
+                n.title.ifBlank { n.body.lineSequence().firstOrNull().orEmpty().take(60) } to
+                    listOfNotNull(folder?.let { "папка: $it" }, if (n.isChecklist) "чек-лист" else null, n.body.take(80).takeIf { it.isNotBlank() && n.title.isNotBlank() }).joinToString(" · ")
+            }
+            "Папки заметок" -> w.noteFolders.map { f ->
+                val items = w.notes.filter { !it.archived && it.folderId == f.id }
+                f.name to (items.joinToString(", ") { it.title.ifBlank { "без названия" } }.take(120).ifBlank { "заметок: 0" })
+            }
+            "Кино" -> w.movies.map { m ->
+                (m.title + (m.year?.let { y -> " ($y)" } ?: "")) to
+                    listOfNotNull(m.status.title, m.genres.take(3).joinToString(", ").takeIf { it.isNotBlank() }).joinToString(" · ")
+            }
+            "Чтение" -> w.readBooks.map { b ->
+                (b.title + if (b.author.isNotBlank()) " — ${b.author}" else "") to
+                    listOfNotNull(b.status.title, b.kind.title, if (b.total > 0) "${b.current}/${b.total}" else null).joinToString(" · ")
+            }
+            "Поездки" -> w.trips.map { t ->
+                (t.title + if (t.place.isNotBlank() && t.place != t.title) " — ${t.place}" else "") to
+                    listOfNotNull(t.start.takeIf { it.isNotBlank() }, t.end.takeIf { it.isNotBlank() && it != t.start }, t.budget.takeIf { b -> b > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · ")
+            }
+            "Цели" -> w.lifeGoals.filter { !it.done }.map { g ->
+                g.title to
+                    listOfNotNull(g.area.takeIf { it.isNotBlank() }, if (g.steps.isNotEmpty()) "шагов: ${g.steps.count { it.done }}/${g.steps.size}" else null, "год ${g.year}").joinToString(" · ")
+            }
+            "Рецепты" -> w.recipes.map { r ->
+                r.title to
+                    listOfNotNull(r.minutes?.takeIf { it > 0 }?.let { "$it мин" }, if (r.ingredients.isNotEmpty()) "ингредиентов: ${r.ingredients.size}" else null).joinToString(" · ")
+            }
+            else -> emptyList()
+        }
+    }
+    var checked by remember(kind) { mutableStateOf(setOf<Int>()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Поделиться с семьёй") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Отметьте только то, что увидят участники семьи, — остальное остаётся личным.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    kinds.forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) }) }
+                }
+                if (options.isEmpty()) Text("В этом разделе пока нечего поделиться.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                options.forEachIndexed { i, (title, sub) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { checked = if (i in checked) checked - i else checked + i },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(i in checked, { checked = if (i in checked) checked - i else checked + i })
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = checked.isNotEmpty(), onClick = {
+                vm.familyBoardShare(
+                    when (kind) {
+                        "Задачи" -> "task"; "Покупки" -> "shopping"; "Дела по дому" -> "chore"; "Желания" -> "wish"
+                        "Гардероб" -> "wardrobe"; "Имущество" -> "property"; "Запасы" -> "stock"
+                        "Заметки" -> "note"; "Папки заметок" -> "folder"; "Кино" -> "movie"; "Чтение" -> "reading"
+                        "Поездки" -> "trip"; "Цели" -> "goal"; "Рецепты" -> "recipe"; else -> "board"
+                    },
+                    checked.sorted().map { options[it] },
+                )
+                onDismiss()
+            }) { Text("Поделиться") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 @Composable
