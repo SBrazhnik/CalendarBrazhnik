@@ -315,6 +315,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- ИИ-помощник (опционально, свой ключ) ----------
     data class AiMsg(val fromUser: Boolean, val text: String)
+    /** Действие, предложенное моделью: пользователь подтверждает — запись создаётся. */
+    data class AiAction(
+        val type: String, val text: String, val amount: Long = 0, val category: String? = null,
+        val date: String? = null, val time: String? = null, val end: String? = null, val items: List<String> = emptyList(),
+    )
     private val aiPrefs get() = getApplication<android.app.Application>().getSharedPreferences("ai", android.content.Context.MODE_PRIVATE)
     var aiEndpoint by mutableStateOf(aiPrefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1")
         private set
@@ -328,6 +333,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var aiBusy by mutableStateOf(false)
         private set
     var aiError by mutableStateOf<String?>(null)
+    var aiActions by mutableStateOf<List<AiAction>>(emptyList())
 
     fun setAiConfig(endpoint: String, key: String, model: String) {
         val e = endpoint.trim(); val k = key.trim(); val m = model.trim()
@@ -340,7 +346,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         aiModules = s
     }
 
-    fun aiClear() { aiMessages = emptyList(); aiError = null }
+    fun aiClear() { aiMessages = emptyList(); aiError = null; aiActions = emptyList() }
 
     /** Короткая сводка выбранных модулей — то, что уходит в модель вместе с вопросом. */
     fun aiContext(mods: Set<String>): String = buildString {
@@ -393,6 +399,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val fam = work.people.filter { it.id != app.calstats.work.ME && it.family }
             if (fam.isNotEmpty()) appendLine("Члены семьи: " + fam.joinToString { it.name })
         }
+        appendLine("Ты можешь предлагать действия. Если пользователь просит что-то добавить, создать или записать (задачу, расход, доход, покупки, заметку, событие) либо в его сообщении перечислено несколько таких записей — ответь ТОЛЬКО валидным JSON без markdown и без пояснений:")
+        appendLine("{\"answer\":\"краткий ответ пользователю\",\"actions\":[{\"type\":\"task|expense|income|shopping|note|event\",\"text\":\"...\",\"amount\":0,\"category\":\"...\",\"date\":\"YYYY-MM-DD\",\"time\":\"HH:MM\",\"end\":\"HH:MM\",\"items\":[\"молоко\"]}]}")
+        appendLine("Если действия не нужны — верни {\"answer\":\"...\",\"actions\":[]}. Даты считай от сегодняшней; поля, которых нет, не добавляй. Текст действий — короткий, на русском.")
+    }
+
+    /** Разбор ответа модели: JSON {answer, actions}; если модель ответила обычным текстом — он и есть ответ. */
+    private fun parseAiReply(raw: String): Pair<String, List<AiAction>> {
+        val text = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val start = text.indexOf('{')
+        val end = text.lastIndexOf('}')
+        if (start < 0 || end <= start) return raw to emptyList()
+        return try {
+            val o = Json.parseToJsonElement(text.substring(start, end + 1)).jsonObject
+            val answer = (o["answer"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: raw
+            val arr = (o["actions"] as? JsonArray) ?: JsonArray(emptyList())
+            val actions = arr.mapNotNull { e ->
+                val a = e as? JsonObject ?: return@mapNotNull null
+                val type = (a["type"] as? JsonPrimitive)?.contentOrNull?.lowercase() ?: return@mapNotNull null
+                AiAction(
+                    type = type,
+                    text = (a["text"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                    amount = (a["amount"] as? JsonPrimitive)?.longOrNull ?: 0,
+                    category = (a["category"] as? JsonPrimitive)?.contentOrNull,
+                    date = (a["date"] as? JsonPrimitive)?.contentOrNull,
+                    time = (a["time"] as? JsonPrimitive)?.contentOrNull,
+                    end = (a["end"] as? JsonPrimitive)?.contentOrNull,
+                    items = (a["items"] as? JsonArray)?.mapNotNull { i -> (i as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
+                )
+            }
+            answer to actions
+        } catch (e: Exception) { raw to emptyList() }
+    }
+
+    /** Подтверждение действия помощника: создаёт запись через общий быстрый ввод. */
+    fun aiApply(a: AiAction) {
+        val date = a.date?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
+        fun tm(s: String?): java.time.LocalTime? = s?.let { runCatching { java.time.LocalTime.parse(it.trim().padStart(5, '0')) }.getOrNull() }
+        val r = when (a.type) {
+            "task" -> app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.TASK, a.text.trim(), date = date)
+            "expense" -> app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.EXPENSE, a.text.trim(), amount = a.amount, category = a.category, date = date)
+            "income" -> app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.INCOME, a.text.trim(), amount = a.amount, category = a.category, date = date)
+            "shopping" -> app.calstats.work.SmartInput.Result(
+                app.calstats.work.SmartInput.Kind.SHOP, a.text.trim(),
+                items = (if (a.items.isNotEmpty()) a.items else a.text.split(",", ";", "\n")).map { it.trim() to "" }.filter { it.first.isNotBlank() },
+            )
+            "note" -> app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.NOTE, a.text.trim())
+            "event" -> app.calstats.work.SmartInput.Result(
+                app.calstats.work.SmartInput.Kind.EVENT, a.text.trim(), date = date, time = tm(a.time), end = tm(a.end),
+            )
+            else -> null
+        }
+        if (r == null || r.text.isBlank()) { message = "Не понял действие"; return }
+        aiActions = aiActions.filter { it != a }
+        message = applySmart(r).ifBlank { "Готово" }
     }
 
     fun aiAsk(question: String) {
@@ -407,7 +467,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val reply = withContext(Dispatchers.IO) {
                     app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, ctxText, aiMessages)
                 }
-                aiMessages = aiMessages + AiMsg(false, reply)
+                val parsed = parseAiReply(reply)
+                aiMessages = aiMessages + AiMsg(false, parsed.first)
+                aiActions = parsed.second
             } catch (e: Exception) {
                 aiError = e.message ?: "Ошибка сети"
             } finally {

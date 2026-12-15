@@ -111,7 +111,10 @@ fun AiTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             if (vm.aiMessages.isEmpty()) item {
                 Text("О чём спросить", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Куда ушли деньги за месяц?", "Что у меня сегодня?", "Что просрочено?", "Как идут привычки?").forEach { q ->
+                    listOf(
+                        "Куда ушли деньги за месяц?", "Что у меня сегодня?", "Что просрочено?", "Как идут привычки?",
+                        "Запиши трату 450 на такси", "Добавь задачу купить подарок жене",
+                    ).forEach { q ->
                         FilterChip(selected = false, onClick = { vm.aiAsk(q) }, label = { Text(q) })
                     }
                 }
@@ -127,6 +130,33 @@ fun AiTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             containerColor = if (m.fromUser) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                         ),
                     ) { Text(m.text, Modifier.padding(10.dp), style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+            if (vm.aiActions.isNotEmpty()) item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Предлагаю добавить", style = MaterialTheme.typography.titleSmall)
+                        val labels = mapOf(
+                            "task" to "Задача", "expense" to "Расход", "income" to "Доход",
+                            "shopping" to "Покупки", "note" to "Заметка", "event" to "Событие",
+                        )
+                        vm.aiActions.forEach { a ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text((labels[a.type] ?: a.type) + ": " + a.text, style = MaterialTheme.typography.bodyMedium)
+                                    val sub = listOfNotNull(
+                                        if (a.amount > 0) app.calstats.work.SplitMath.money(a.amount) else null,
+                                        a.category?.takeIf { it.isNotBlank() },
+                                        listOfNotNull(a.date, a.time).joinToString(" ").takeIf { it.isNotBlank() },
+                                        if (a.items.isNotEmpty()) a.items.joinToString(", ") else null,
+                                    ).joinToString(" · ")
+                                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                }
+                                TextButton(onClick = { vm.aiApply(a) }) { Text("Добавить") }
+                            }
+                        }
+                        TextButton(onClick = { vm.aiActions = emptyList() }) { Text("Отклонить всё") }
+                    }
                 }
             }
             if (vm.aiBusy) item { Text("Думаю…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
