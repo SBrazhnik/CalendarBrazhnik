@@ -156,7 +156,9 @@ object SearchIndex {
         if (vm.isEnabled(Tab.PEOPLE)) w.friends.filter { m(it.name, it.note, it.phone, it.gifts) }.forEach { f ->
             out += Hit("Близкие", "🤝", f.name, listOf(f.note, f.phone).filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.PEOPLE) }
         }
-        w.people.filter { m(it.name, it.note, it.phone) }.forEach { p -> out += Hit("Люди", "👤", p.name, listOf(p.note, p.phone).filter { it.isNotBlank() }.joinToString(" · "), 0) { vm.push(Screen.People) } }
+        w.people.filter { m(it.name, it.note, it.phone, it.gifts, it.promises.joinToString(" ") { pr -> pr.text }) }.forEach { p ->
+            out += Hit("Люди", "👤", p.name, listOf(p.note, p.phone, p.promises.firstOrNull { !it.done }?.let { "обещание: ${it.text}" }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "), 0) { vm.push(Screen.People) }
+        }
         return out
     }
 }

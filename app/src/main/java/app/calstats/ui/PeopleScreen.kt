@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import app.calstats.Fmt
 import app.calstats.MainViewModel
 import app.calstats.work.Group
 import app.calstats.work.ME
@@ -70,6 +71,7 @@ import app.calstats.work.Person
 import app.calstats.work.Project
 import app.calstats.work.WorkOps
 import app.calstats.work.newId
+import java.time.LocalDate
 
 /** Люди и группы: семья, коллеги, друзья — для задач и общих расходов. */
 @Composable
@@ -128,7 +130,13 @@ fun PeopleScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             }
             items(w.people, key = { it.id }) { p ->
                 val groups = w.groups.filter { p.id in it.memberIds }.joinToString(", ") { it.name }
-                PersonCard(p, subtitle = groups.ifEmpty { p.note }) { editPerson = p }
+                val pending = p.promises.count { !it.done }
+            val sub = listOfNotNull(
+                groups.ifEmpty { p.note }.takeIf { it.isNotBlank() },
+                if (pending > 0) "обещаний: $pending" else null,
+                p.gifts.takeIf { it.isNotBlank() }?.let { "🎁 " + it.take(40) },
+            ).joinToString(" · ")
+            PersonCard(p, subtitle = sub) { editPerson = p }
             }
         }
     }
@@ -139,12 +147,15 @@ fun PeopleScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
         var color by remember(p.id) { mutableStateOf(p.color) }
         var phone by remember(p.id) { mutableStateOf(p.phone) }
         var family by remember(p.id) { mutableStateOf(p.family) }
+        var gifts by remember(p.id) { mutableStateOf(p.gifts) }
+        var promises by remember(p.id) { mutableStateOf(p.promises) }
+        var newPromise by remember(p.id) { mutableStateOf("") }
         val exists = w.people.any { it.id == p.id }
         AlertDialog(
             onDismissRequest = { editPerson = null },
             title = { Text(if (exists) "Человек" else "Новый человек") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ContactChip { c -> if (c.name.isNotBlank()) name = c.name; if (c.phone.isNotBlank()) phone = c.phone }
                     OutlinedTextField(
                         name, { name = it }, label = { Text("Имя") }, singleLine = true,
@@ -153,6 +164,30 @@ fun PeopleScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     OutlinedTextField(note, { note = it }, label = { Text("Кто это (необязательно)") }, singleLine = true)
                     OutlinedTextField(phone, { phone = it }, label = { Text("Телефон") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
+                    OutlinedTextField(gifts, { gifts = it }, label = { Text("Идеи подарков") }, minLines = 2)
+                    Text("Обещания", style = MaterialTheme.typography.titleSmall)
+                    promises.forEachIndexed { i, pr ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(pr.done, { done ->
+                                promises = promises.mapIndexed { k, x -> if (k == i) x.copy(done = done) else x }
+                            })
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    pr.text, style = MaterialTheme.typography.bodyMedium,
+                                    textDecoration = if (pr.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                )
+                                pr.due?.let { d -> Text("до " + Fmt.dateNoYear(LocalDate.parse(d)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
+                            TextButton(onClick = { promises = promises.filterIndexed { k, _ -> k != i } }) { Text("✕") }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(newPromise, { newPromise = it }, Modifier.weight(1f), label = { Text("Что обещал") }, singleLine = true)
+                        TextButton(enabled = newPromise.isNotBlank(), onClick = {
+                            promises = promises + app.calstats.work.PersonPromise(app.calstats.work.newId(), newPromise.trim())
+                            newPromise = ""
+                        }) { Text("+") }
+                    }
                     ColorPicker(color) { color = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.Checkbox(family, { family = it })
@@ -162,7 +197,7 @@ fun PeopleScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
-                    vm.updateWork { WorkOps.upsertPerson(it, p.copy(name = name.trim(), note = note.trim(), color = color, phone = phone.trim(), family = family)) }
+                    vm.updateWork { WorkOps.upsertPerson(it, p.copy(name = name.trim(), note = note.trim(), color = color, phone = phone.trim(), family = family, gifts = gifts.trim(), promises = promises)) }
                     editPerson = null
                 }) { Text("Сохранить") }
             },
