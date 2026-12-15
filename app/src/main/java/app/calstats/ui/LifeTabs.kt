@@ -855,6 +855,15 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     val st = app.calstats.work.CarHints.stations(w.carEvents, car.id)
                     if (st.size >= 2) Text("⛽ Дешевле всего: " + st.take(3).joinToString { "${it.first} ${"%.2f".format(it.second).replace('.', ',')} ₽/л" },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val carSpent = ev.sumOf { it.cost }
+                    val ownership = car.price + carSpent
+                    if (ownership > 0) {
+                        Text(
+                            "Стоимость владения: ${SplitMath.money(ownership)}" +
+                                (if (car.price > 0) " (покупка ${SplitMath.money(car.price)}" + (if (carSpent > 0) " + расходы ${SplitMath.money(carSpent)}" else "") + ")" else " (расходы: топливо, ТО, страховка, штрафы)"),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -879,6 +888,8 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         var months by remember { mutableStateOf(c.serviceMonths.toString()) }
         var osago by remember { mutableStateOf(c.osagoUntil?.let { LocalDate.parse(it) }) }
         var kasko by remember { mutableStateOf(c.kaskoUntil?.let { LocalDate.parse(it) }) }
+        var price by remember { mutableStateOf(if (c.price > 0) (c.price / 100).toString() else "") }
+        var bought by remember { mutableStateOf(c.bought?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
         val cctx = LocalContext.current
         val exists = w.cars.any { it.id == c.id }
         AlertDialog(
@@ -888,6 +899,10 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Марка и модель") }, singleLine = true)
                     OutlinedTextField(plate, { plate = it.uppercase() }, label = { Text("Госномер") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(price, { price = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Цена покупки, ₽") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedButton(onClick = { pickDate(cctx, bought ?: vm.today) { bought = it } }) { Text(bought?.let { "Куплена " + Fmt.dateNoYear(it) } ?: "Дата покупки") }
+                    }
                     Text("ТО каждые", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(km, { km = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("км") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -905,7 +920,8 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     val nc = c.copy(name = name.trim(), plate = plate.trim(), serviceKm = km.toIntOrNull() ?: 10_000, serviceMonths = months.toIntOrNull() ?: 12,
-                        osagoUntil = osago?.toString(), kaskoUntil = kasko?.toString())
+                        osagoUntil = osago?.toString(), kaskoUntil = kasko?.toString(),
+                        price = (price.toLongOrNull() ?: 0L) * 100, bought = bought?.toString())
                     vm.updateWork { w0 -> w0.copy(cars = if (exists) w0.cars.map { if (it.id == c.id) nc else it } else w0.cars + nc) }
                     sel = nc.id
                     carDialog = null

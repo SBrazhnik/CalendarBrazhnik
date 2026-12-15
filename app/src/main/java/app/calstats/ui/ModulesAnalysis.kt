@@ -171,18 +171,29 @@ fun ModulesAnalysis(vm: MainViewModel) {
     val stats = remember(vm.work, start, end, vm.today, vm.disabledModules) {
         ModulesAnalysisMath.compute(vm.work, start, end, vm.today) { vm.isEnabled(it) }
     }
-    val insights = remember(vm.work, vm.health, vm.today) {
+    val insights = remember(vm.work, vm.health, vm.today, vm.instances) {
         val h = vm.health
         val sleep = h?.days?.zip(h.sleepMin)?.toMap().orEmpty()
         val steps = h?.days?.zip(h.steps)?.toMap().orEmpty()
-        app.calstats.work.Insights.find(app.calstats.work.Insights.series(vm.work, sleep, steps, vm.today.minusDays(59), vm.today))
+        val from = vm.today.minusDays(59)
+        val z = vm.zone
+        val busy = HashMap<java.time.LocalDate, Double>()
+        val fromMs = from.atStartOfDay(z).toInstant().toEpochMilli()
+        val toMs = vm.today.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli()
+        vm.instances.filter { !it.allDay && it.end > fromMs && it.begin < toMs }.forEach { e ->
+            val d = java.time.Instant.ofEpochMilli(e.begin).atZone(z).toLocalDate()
+            val a = maxOf(e.begin, d.atStartOfDay(z).toInstant().toEpochMilli())
+            val b = minOf(e.end, d.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli())
+            if (b > a) busy[d] = (busy[d] ?: 0.0) + (b - a) / 3_600_000.0
+        }
+        app.calstats.work.Insights.find(app.calstats.work.Insights.series(vm.work, sleep, steps, from, vm.today, busy))
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Закономерности за 2 месяца", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 if (insights.isEmpty()) Text(
-                    "Появятся, когда наберётся 2–3 недели записей: настроение, сон (Health Connect), траты, привычки, вода. Приложение сравнит дни и покажет, что на что влияет.",
+                    "Появятся, когда наберётся 2–3 недели записей: настроение, сон (Health Connect), траты, привычки, вода, занятость по календарю. Приложение сравнит дни и покажет, что на что влияет.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 insights.forEach { Text("${it.emoji} ${it.text}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer) }

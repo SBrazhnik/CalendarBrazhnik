@@ -220,6 +220,9 @@ object Journal {
 @Serializable
 data class Car(
     val id: String, val name: String, val plate: String = "", val year: Int? = null, val serviceKm: Int = 10_000, val serviceMonths: Int = 12,
+    /** Цена покупки, копейки, и дата — для стоимости владения. */
+    val price: Long = 0,
+    val bought: String? = null,
     /** Срок ОСАГО и КАСКО. */
     val osagoUntil: String? = null, val kaskoUntil: String? = null,
 )
