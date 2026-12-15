@@ -50,7 +50,9 @@ jobs:
           }
 
       - name: Имя файла
-        run: cp app/build/outputs/apk/release/app-release.apk Napravleniya-${{ github.run_number }}.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Napravleniya-${{ github.run_number }}.apk
+          cp wear/build/outputs/apk/release/wear-release.apk ZritmWear-${{ github.run_number }}.apk
 
       # «Что нового» берёт текст отсюда: список изменений из сообщений коммитов с прошлого релиза
       - name: Заметки к релизу
@@ -60,12 +62,15 @@ jobs:
           git log --no-merges --pretty=format:'- %s' $range | grep -v -i 'skip ci' | head -40 > notes.txt || true
           if [ ! -s notes.txt ]; then echo "- Сборка ${{ github.run_number }}" > notes.txt; fi
           printf '\nСкачайте файл APK ниже и откройте его на телефоне.\n' >> notes.txt
+          printf '\nДля часов Wear OS — отдельный файл ZritmWear: установить через adb или приложение-компаньон.\n' >> notes.txt
           cat notes.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: Napravleniya-${{ github.run_number }}
-          path: Napravleniya-*.apk
+          path: |
+            Napravleniya-*.apk
+            ZritmWear-*.apk
 
       - name: Публикация в Releases
         uses: softprops/action-gh-release@v2
@@ -73,5 +78,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Направления, сборка ${{ github.run_number }}
           body_path: notes.txt
-          files: Napravleniya-*.apk
+          files: |
+            Napravleniya-*.apk
+            ZritmWear-*.apk
           make_latest: true

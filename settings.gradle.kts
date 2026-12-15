@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "CalendarBrazhnik"
 include(":app")
+include(":wear")
