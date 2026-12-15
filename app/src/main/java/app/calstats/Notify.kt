@@ -369,6 +369,15 @@ object Notify {
         if (tomorrow.isNotEmpty()) out += "📌 Завтра срок: " + tomorrow.take(4).joinToString(", ") { it.title }
         w.recurrings.filter { it.active && it.next == today.plusDays(1) }.forEach { out += "🔁 Завтра платёж: ${it.name} — ${SplitMath.money(it.amount)}" }
         val food = w.foodLog.count { it.date == today.toString() }
+        runCatching {
+            val wp = ctx.getSharedPreferences("weather", android.content.Context.MODE_PRIVATE)
+            val at = wp.getLong("at", 0L)
+            val tm = wp.getString("tomorrow", null)
+            if (tm != null && at > 0 &&
+                java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == today) {
+                out += "🌤 " + tm
+            }
+        }
         if (w.healthProfile != null && food == 0) out += "🍽 Дневник питания за сегодня пуст"
         return out
     }

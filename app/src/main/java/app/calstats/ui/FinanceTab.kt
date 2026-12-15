@@ -1033,6 +1033,29 @@ private fun LazyListScope.goals(vm: MainViewModel) {
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
+                if (!g.done) {
+                    val rate = remember(w.transactions, vm.today) {
+                        val months = (1..3).map { YearMonth.from(vm.today).minusMonths(it.toLong()) }
+                        val nets = months.map { m ->
+                            val txs = w.transactions.filter { YearMonth.from(it.localDate) == m }
+                            txs.filter { it.type == app.calstats.work.TxType.INCOME }.sumOf { it.amount } -
+                                txs.filter { it.type == app.calstats.work.TxType.EXPENSE }.sumOf { it.amount }
+                        }
+                        if (nets.sum() > 0) nets.sum() / 3 else 0L
+                    }
+                    val left = g.target - g.saved
+                    if (rate > 0 && left > 0) {
+                        val monthsLeft = ((left + rate - 1) / rate).coerceAtLeast(1)
+                        val eta = YearMonth.from(vm.today).plusMonths(monthsLeft)
+                        val monthName = eta.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale("ru"))
+                        Text(
+                            "При темпе ${money(rate)}/мес — ещё ~$monthsLeft мес., к $monthName ${eta.year}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
             }
         }
         if (edit) GoalDialog(vm, g) { edit = false }

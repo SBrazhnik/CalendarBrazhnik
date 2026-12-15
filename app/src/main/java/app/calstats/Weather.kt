@@ -11,7 +11,11 @@ import java.net.URLEncoder
 
 /** Погода на сегодня: Open-Meteo, без ключа API и без регистрации. Город хранится только на телефоне. */
 object Weather {
-    data class Info(val temp: Int, val tMin: Int, val tMax: Int, val code: Int, val rain: Int)
+    data class Info(
+        val temp: Int, val tMin: Int, val tMax: Int, val code: Int, val rain: Int,
+        val tomorrowMin: Int? = null, val tomorrowMax: Int? = null,
+        val tomorrowCode: Int? = null, val tomorrowRain: Int? = null,
+    )
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -52,9 +56,9 @@ object Weather {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,weather_code" +
             "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code" +
-            "&timezone=auto&forecast_days=1"
+            "&timezone=auto&forecast_days=2"
         val root = json.parseToJsonElement(Net.get(url)).jsonObject
-        fun arrNum(arr: JsonArray?): Double? = (arr?.firstOrNull() as? JsonPrimitive)?.doubleOrNull
+        fun arrNum(arr: JsonArray?, i: Int = 0): Double? = (arr?.getOrNull(i) as? JsonPrimitive)?.doubleOrNull
         val cur = root["current"] as? JsonObject
         val daily = root["daily"] as? JsonObject
         val temp = (cur?.get("temperature_2m") as? JsonPrimitive)?.doubleOrNull ?: return null
@@ -62,6 +66,14 @@ object Weather {
         val tMax = arrNum(daily?.get("temperature_2m_max") as? JsonArray) ?: temp
         val tMin = arrNum(daily?.get("temperature_2m_min") as? JsonArray) ?: temp
         val rain = arrNum(daily?.get("precipitation_probability_max") as? JsonArray)?.toInt() ?: 0
-        return Info(Math.round(temp).toInt(), Math.round(tMin).toInt(), Math.round(tMax).toInt(), code, rain)
+        val tMin2 = arrNum(daily?.get("temperature_2m_min") as? JsonArray, 1)
+        val tMax2 = arrNum(daily?.get("temperature_2m_max") as? JsonArray, 1)
+        val code2 = arrNum(daily?.get("weather_code") as? JsonArray, 1)?.toInt()
+        val rain2 = arrNum(daily?.get("precipitation_probability_max") as? JsonArray, 1)?.toInt()
+        return Info(
+            Math.round(temp).toInt(), Math.round(tMin).toInt(), Math.round(tMax).toInt(), code, rain,
+            tMin2?.let { Math.round(it).toInt() }, tMax2?.let { Math.round(it).toInt() },
+            code2, rain2,
+        )
     }
 }

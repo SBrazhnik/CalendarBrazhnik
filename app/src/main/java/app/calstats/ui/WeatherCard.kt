@@ -1,4 +1,4 @@
-﻿package app.calstats.ui
+package app.calstats.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +40,15 @@ fun WeatherCard(vm: MainViewModel) {
                     app.calstats.Weather.clothes(info.tMin, info.code),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (info.tomorrowMax != null) {
+                    val code = info.tomorrowCode ?: 0
+                    val rain = info.tomorrowRain ?: 0
+                    Text(
+                        "Завтра: " + (info.tomorrowMin ?: info.tomorrowMax) + "…" + info.tomorrowMax + "°, " +
+                            app.calstats.Weather.codeText(code) + (if (rain >= 50) ", дождь " + rain + "%" else ""),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             vm.weatherError?.takeIf { vm.weatherCity.isNotBlank() && info == null }?.let {
                 Text("Погода недоступна: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)

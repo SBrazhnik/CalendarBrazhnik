@@ -335,9 +335,16 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                     OutlinedButton(onClick = { vm.familyInvite() }, enabled = !vm.familyBusy) { Text(if (f.code == null) "Пригласить" else "Новый код") }
                     TextButton(onClick = { vm.familyLeave() }, enabled = !vm.familyBusy) { Text(if (f.owner == f.myId) "Распустить семью" else "Выйти") }
                 }
+                var showList by remember { mutableStateOf(true) }
+                var showCal by remember { mutableStateOf(true) }
+                var showBudget by remember { mutableStateOf(true) }
                 androidx.compose.material3.HorizontalDivider()
-                Text("Общий список", style = MaterialTheme.typography.titleSmall)
-                var itemText by remember { mutableStateOf("") }
+                Row(Modifier.fillMaxWidth().clickable { showList = !showList }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Общий список", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(if (showList) "▾" else "▸", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (showList) {
+                    var itemText by remember { mutableStateOf("") }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(itemText, { itemText = it }, Modifier.weight(1f), label = { Text("Что добавить") }, singleLine = true)
                     androidx.compose.material3.Button(onClick = {
@@ -375,14 +382,19 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                }
                 OutlinedButton(
                     onClick = { shareOpen = true }, enabled = !vm.familyBusy, modifier = Modifier.fillMaxWidth(),
                 ) { Text("Поделиться из модулей…") }
                 androidx.compose.material3.HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Общий календарь", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Row(Modifier.weight(1f).clickable { showCal = !showCal }, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Общий календарь", style = MaterialTheme.typography.titleSmall)
+                        Text(if (showCal) " ▾" else " ▸", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     TextButton(onClick = { eventOpen = true }, enabled = !vm.familyBusy) { Text("+ Событие") }
                 }
+                if (showCal) {
                 val sharedCal = f.boardItems.filter { it.kind == "calevent" }.sortedWith(compareBy({ it.day }, { it.time }))
                 if (sharedCal.isEmpty()) {
                     Text(
@@ -403,13 +415,18 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                         Text("✕", Modifier.padding(start = 4.dp).clickable { vm.familyBoardRemove(i.id) }, color = MaterialTheme.colorScheme.outline)
                     }
                 }
+                }
                 androidx.compose.material3.HorizontalDivider()
                 val monthKey = vm.today.toString().take(7)
                 val monthBudget = f.boardItems.filter { it.kind == "fbudget" && it.day.startsWith(monthKey) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Семейный бюджет", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Row(Modifier.weight(1f).clickable { showBudget = !showBudget }, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Семейный бюджет", style = MaterialTheme.typography.titleSmall)
+                        Text(if (showBudget) " ▾" else " ▸", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     TextButton(onClick = { budgetOpen = true }, enabled = !vm.familyBusy) { Text("+ Трата") }
                 }
+                if (showBudget) {
                 Text("За этот месяц: ${app.calstats.work.SplitMath.money(monthBudget.sumOf { it.amount })}", style = MaterialTheme.typography.bodyMedium)
                 val byPerson = monthBudget.groupBy { it.by.ifBlank { "—" } }.mapValues { e -> e.value.sumOf { it.amount } }
                 if (byPerson.isNotEmpty()) {
@@ -435,6 +452,7 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                         }
                         Text("✕", Modifier.padding(start = 4.dp).clickable { vm.familyBoardRemove(i.id) }, color = MaterialTheme.colorScheme.outline)
                     }
+                }
                 }
             }
             vm.familyError?.let { Text("Ошибка: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

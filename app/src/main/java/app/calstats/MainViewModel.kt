@@ -575,11 +575,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 weather = res.second
                 weatherError = null
                 val w0 = res.second
+                val tomorrow = w0.tomorrowMax?.let { mx ->
+                    val mn = w0.tomorrowMin ?: mx
+                    val c2 = w0.tomorrowCode ?: 0
+                    val r2 = w0.tomorrowRain ?: 0
+                    val wet = r2 >= 50 || c2 in 51..67 || c2 in 80..82 || c2 in 95..99
+                    "Завтра: $mn…$mx°, " + Weather.codeText(c2) + (if (r2 >= 50) ", дождь $r2%" else "") +
+                        (if (wet) " — возьмите зонт" else "")
+                }
                 weatherPrefs.edit().putString(
                     "summary",
                     res.first + ": " + w0.temp + "°, днём " + w0.tMax + "° · " + Weather.codeText(w0.code) +
                         (if (w0.rain >= 40) " · дождь " + w0.rain + "%" else "") + " · " + Weather.clothes(w0.tMin, w0.code),
-                ).apply()
+                ).putString("tomorrow", tomorrow).apply()
             } catch (e: Exception) { weatherError = e.message }
         }
     }
@@ -827,6 +835,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         pendingTx = tx
         incomingFile = null
+    }
+
+    /** Распознать текст чека/списка с фото и добавить строки в список покупок. */
+    fun saveIncomingFileAsShopping() {
+        val f = incomingFile ?: return
+        val text = f.ocr.orEmpty()
+        val bad = Regex("(?i)(итог|итого|всего|сумма|ндс|скидк|оплат|карта|кассир|чек|спасибо|телефон|адрес|сайт|www|http|ооо|\\bип\\b|касса|смена|место расчет|безнал|наличн|фн\\b|фд\\b|фп\\b)")
+        val items = text.lines().map { l ->
+            l.trim()
+                .replace(Regex("""[\s—–-]*\d+[.,]\d{2}\s*$"""), "")
+                .replace(Regex("""^\d+\s*(шт|г|кг|мл|л)?\.?\s*"""), "")
+                .trim()
+        }.filter { l -> l.length in 2..60 && l.any { it.isLetter() } && !bad.containsMatchIn(l) }
+            .distinct().take(40)
+        if (items.isEmpty()) {
+            message = "Не удалось распознать список — сохраните фото в заметку"
+            return
+        }
+        if (!isEnabled(Tab.SHOPPING)) setModuleEnabled(Tab.SHOPPING, true)
+        updateWork { ws ->
+            val list = ws.shopLists.firstOrNull { !it.archived } ?: app.calstats.work.ShopList(app.calstats.work.newId(), "Продукты", "🛒")
+            val lists = if (ws.shopLists.any { it.id == list.id }) ws.shopLists else ws.shopLists + list
+            ws.copy(shopLists = lists, shopItems = ws.shopItems + items.map { app.calstats.work.ShopItem(app.calstats.work.newId(), list.id, it) })
+        }
+        incomingFile = null
+        tab = Tab.SHOPPING
+        message = "🛒 В покупки: ${items.size}"
     }
 
     /** Вечерний «Итог дня». */
