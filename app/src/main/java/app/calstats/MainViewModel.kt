@@ -1290,6 +1290,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         hasPermission = checkPermission()
         now = System.currentTimeMillis()
         today = LocalDate.now()
+        runCatching {
+            val snap = app.calstats.work.CapitalMath.snap(work, today)
+            val cur = work.capitalLog.firstOrNull { it.month == snap.month }
+            if (app.calstats.work.CapitalMath.changed(cur, snap)) updateWork { app.calstats.work.CapitalMath.record(it, today) }
+        }
         if (hasPermission) {
             registerObserver()
             reload()

@@ -76,6 +76,13 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val owned = w.property.sumOf { it.price } + w.services.sumOf { it.cost }
+                        if (owned > 0) {
+                            Text(
+                                "Стоимость владения: ${SplitMath.money(owned)}" + (if (w.services.any { it.cost > 0 }) " (вещи + обслуживание)" else ""),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { add = true }) { Text("+ Добавить") }
                     }

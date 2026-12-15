@@ -374,6 +374,8 @@ data class Workspace(
     val property: List<PropertyItem> = emptyList(),
     /** График обслуживания: фильтры, ТО, замена расходников. */
     val services: List<ServiceItem> = emptyList(),
+    /** История капитала по месяцам: счета, имущество, долги. */
+    val capitalLog: List<CapitalSnap> = emptyList(),
     /** Домашние запасы: продукты и бытовая химия со сроками годности. */
     val stock: List<StockItem> = emptyList(),
     /** Правила «если — то»: условия на расходы и автоматические действия. */
