@@ -170,6 +170,7 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
                 item { NowCard(vm) }
                 item { MyDayCard(vm) }
+            item { WeatherCard(vm) }
             }
             if (!vm.editHome) item { Column { QuickActions(vm) { txSheet = it } } }
             if (!vm.editHome && (vm.today.dayOfWeek.value >= 6 || vm.today.dayOfWeek.value == 1)) item { RhythmCard(vm, onOpen = { vm.tab = Tab.ANALYSIS }) }

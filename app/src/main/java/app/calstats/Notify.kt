@@ -242,6 +242,16 @@ object Notify {
         val zone = ZoneId.systemDefault()
         val bdToday = Birthdays.load(ctx).filter { it.day == java.time.MonthDay.from(today) }
         bdToday.forEach { out += "🎂 День рождения: " + Birthdays.text(it, today) }
+        // Погода на сегодня — если уже загружена (город выбран в приложении)
+        runCatching {
+            val wp = ctx.getSharedPreferences("weather", android.content.Context.MODE_PRIVATE)
+            val at = wp.getLong("at", 0L)
+            val sum = wp.getString("summary", null)
+            if (sum != null && at > 0 &&
+                java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == today) {
+                out += "🌤 " + sum
+            }
+        }
         val bdNames = bdToday.map { it.name }
         if (hasCalendar(ctx)) {
             val from = today.atStartOfDay(zone).toInstant().toEpochMilli()
