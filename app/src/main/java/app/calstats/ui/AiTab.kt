@@ -1,0 +1,181 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package app.calstats.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import app.calstats.MainViewModel
+import app.calstats.R
+
+/** ИИ-помощник: спрашивает у выбранной модели о своих данных (сводка уходит только по согласию). */
+@Composable
+fun AiTab(vm: MainViewModel, snackbar: SnackbarHostState) {
+    var config by remember { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(vm.aiMessages.size) {
+        if (vm.aiMessages.isNotEmpty()) runCatching { listState.animateScrollToItem(vm.aiMessages.size - 1) }
+    }
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = { MenuButton() },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = { Text("Помощник", style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    IconButton(onClick = { config = true }) { Icon(painterResource(R.drawable.ic_x_settings), "Настройки помощника") }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    input, { input = it }, Modifier.weight(1f),
+                    placeholder = { Text("Спросите о своей жизни…") }, maxLines = 3,
+                )
+                FilledIconButton(
+                    onClick = { if (input.isNotBlank()) { vm.aiAsk(input); input = "" } },
+                    enabled = !vm.aiBusy && input.isNotBlank(),
+                ) { Icon(painterResource(R.drawable.ic_x_chev_u), "Отправить") }
+            }
+        },
+    ) { pad ->
+        LazyColumn(
+            Modifier.padding(pad).fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (vm.aiKey.isBlank()) item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Нужен ключ API", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Помощник работает на вашем ключе OpenAI-совместимого сервиса. Ключ и настройки хранятся только на телефоне.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Button(onClick = { config = true }, modifier = Modifier.fillMaxWidth()) { Text("Настроить") }
+                    }
+                }
+            }
+            if (vm.aiMessages.isEmpty()) item {
+                Text("О чём спросить", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Куда ушли деньги за месяц?", "Что у меня сегодня?", "Что просрочено?", "Как идут привычки?").forEach { q ->
+                        FilterChip(selected = false, onClick = { vm.aiAsk(q) }, label = { Text(q) })
+                    }
+                }
+            }
+            items(vm.aiMessages) { m ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start,
+                ) {
+                    Card(
+                        modifier = Modifier.widthIn(max = 320.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (m.fromUser) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        ),
+                    ) { Text(m.text, Modifier.padding(10.dp), style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+            if (vm.aiBusy) item { Text("Думаю…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            vm.aiError?.let { item { Text("Ошибка: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+            if (vm.aiMessages.isNotEmpty()) item { TextButton(onClick = { vm.aiClear() }) { Text("Очистить диалог") } }
+        }
+    }
+    if (config) AiConfigDialog(vm) { config = false }
+}
+
+@Composable
+private fun AiConfigDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    var endpoint by remember { mutableStateOf(vm.aiEndpoint) }
+    var key by remember { mutableStateOf(vm.aiKey) }
+    var model by remember { mutableStateOf(vm.aiModel) }
+    var mods by remember { mutableStateOf(vm.aiModules) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Настройки помощника") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Адрес API (…/v1)") }, singleLine = true)
+                OutlinedTextField(
+                    key, { key = it }, label = { Text("Ключ API") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                OutlinedTextField(model, { model = it }, label = { Text("Модель") }, singleLine = true)
+                Text("Что помощник может читать", style = MaterialTheme.typography.titleSmall)
+                listOf(
+                    "finance" to "Финансы (сводка за месяц)", "tasks" to "Задачи", "calendar" to "Календарь (сегодня)",
+                    "habits" to "Привычки", "health" to "Здоровье", "notes" to "Заметки (количество)", "family" to "Семья",
+                ).forEach { (k, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { mods = if (k in mods) mods - k else mods + k },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(k in mods, { mods = if (k in mods) mods - k else mods + k })
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Text(
+                    "В модель уходит только сводка выбранных модулей и ваш вопрос — не все записи. Ключ и настройки хранятся на телефоне и не попадают в облако и резервные копии.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.setAiConfig(endpoint, key, model); vm.saveAiModules(mods); onDismiss() }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
