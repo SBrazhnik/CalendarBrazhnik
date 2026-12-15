@@ -345,7 +345,7 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                 f.boardItems.groupBy { it.kind }.forEach { (k, list) ->
                     val title = mapOf(
                         "board" to "Общее", "task" to "Задачи", "shopping" to "Покупки", "chore" to "Дела по дому",
-                        "wish" to "Желания", "wardrobe" to "Гардероб", "property" to "Имущество", "stock" to "Запасы",
+                        "wish" to "Желания", "wardrobe" to "Гардероб", "property" to "Имущество", "service" to "Обслуживание", "stock" to "Запасы",
                         "note" to "Заметки", "folder" to "Папки заметок", "movie" to "Кино", "reading" to "Чтение",
                         "trip" to "Поездки", "goal" to "Цели", "recipe" to "Рецепты",
                         "event" to "События", "habit" to "Привычки", "budget" to "Бюджеты", "expense" to "Расходы", "doc" to "Документы",
@@ -389,7 +389,7 @@ private fun FamilyAccessCard(vm: MainViewModel) {
 private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val w = vm.work
     val kinds = listOf(
-        "Покупки", "Дела по дому", "Желания", "Гардероб", "Имущество", "Запасы", "Задачи",
+        "Покупки", "Дела по дому", "Желания", "Гардероб", "Имущество", "Обслуживание", "Запасы", "Задачи",
         "Заметки", "Папки заметок", "Кино", "Чтение", "Поездки", "Цели", "Рецепты",
         "События", "Привычки", "Бюджеты", "Расходы", "Документы",
     )
@@ -413,6 +413,13 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
             }
             "Имущество" -> w.property.map { p ->
                 Triple(p.name, listOfNotNull(p.place.takeIf { it.isNotBlank() }, p.category, p.price.takeIf { it > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · "), "property:${p.id}")
+            }
+            "Обслуживание" -> w.services.map { s ->
+                Triple(
+                    s.title,
+                    listOfNotNull(s.place.takeIf { it.isNotBlank() }, "каждые ${s.everyDays} дн.", app.calstats.Fmt.dateNoYear(s.nextDue(vm.today))).joinToString(" · "),
+                    "service:${s.id}",
+                )
             }
             "Запасы" -> w.stock.map { s ->
                 Triple(s.name, listOfNotNull(s.qty.takeIf { it.isNotBlank() }, s.expires?.let { e -> "до $e" }).joinToString(" · "), "stock:${s.id}")
@@ -512,7 +519,7 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 vm.familyBoardShare(
                     when (kind) {
                         "Задачи" -> "task"; "Покупки" -> "shopping"; "Дела по дому" -> "chore"; "Желания" -> "wish"
-                        "Гардероб" -> "wardrobe"; "Имущество" -> "property"; "Запасы" -> "stock"
+                        "Гардероб" -> "wardrobe"; "Имущество" -> "property"; "Обслуживание" -> "service"; "Запасы" -> "stock"
                         "Заметки" -> "note"; "Папки заметок" -> "folder"; "Кино" -> "movie"; "Чтение" -> "reading"
                         "Поездки" -> "trip"; "Цели" -> "goal"; "Рецепты" -> "recipe"
                         "События" -> "event"; "Привычки" -> "habit"; "Бюджеты" -> "budget"; "Расходы" -> "expense"; "Документы" -> "doc"

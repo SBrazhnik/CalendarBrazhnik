@@ -50,6 +50,7 @@ import app.calstats.MainViewModel
 import app.calstats.R
 import app.calstats.work.PROPERTY_CATEGORIES
 import app.calstats.work.PropertyItem
+import app.calstats.work.ServiceItem
 import app.calstats.work.SplitMath
 import app.calstats.work.newId
 import java.time.LocalDate
@@ -62,6 +63,8 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var add by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<PropertyItem?>(null) }
     var renamePlace by remember { mutableStateOf<String?>(null) }
+    var addService by remember { mutableStateOf(false) }
+    var editService by remember { mutableStateOf<ServiceItem?>(null) }
     ModuleScaffold("Имущество", snackbar, fab = "Вещь" to { add = true }) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -118,10 +121,128 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
+            item(key = "services") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Обслуживание", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { addService = true }) { Text("+ Добавить") }
+                }
+            }
+            if (w.services.isEmpty()) item {
+                Text(
+                    "Фильтр воды, ТО техники, замена батарей — добавляйте сюда с периодом, и приложение напомнит в утренней сводке заранее.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(w.services.sortedBy { it.nextDue(vm.today) }, key = { "s:" + it.id }) { s ->
+                val next = s.nextDue(vm.today)
+                val left = java.time.temporal.ChronoUnit.DAYS.between(vm.today, next)
+                Card(onClick = { editService = s }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            TextButton(onClick = {
+                                vm.updateWork { ws -> ws.copy(services = ws.services.map { if (it.id == s.id) it.copy(lastDone = vm.today.toString()) else it }) }
+                                vm.message = "Отмечено: ${s.title}"
+                            }) { Text("Выполнено") }
+                        }
+                        Text(
+                            buildString {
+                                append("следующее: ").append(Fmt.dateNoYear(next))
+                                append(if (left < 0) " · просрочено" else if (left == 0L) " · сегодня" else " · через $left дн.")
+                                append(" · каждые ${s.everyDays} дн.")
+                                if (s.place.isNotBlank()) append(" · ${s.place}")
+                                if (s.lastDone != null) append(" · выполнялось ").append(Fmt.dateNoYear(LocalDate.parse(s.lastDone)))
+                                if (s.cost > 0) append(" · ").append(SplitMath.money(s.cost))
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     if (add) PropertyDialog(vm, PropertyItem(newId(), "")) { add = false }
     edit?.let { p -> PropertyDialog(vm, p) { edit = null } }
     renamePlace?.let { place -> RenamePlaceDialog(vm, place) { renamePlace = null } }
+    if (addService) ServiceDialog(vm, ServiceItem(newId(), "")) { addService = false }
+    editService?.let { s -> ServiceDialog(vm, s) { editService = null } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ServiceDialog(vm: MainViewModel, s: ServiceItem, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val exists = vm.work.services.any { it.id == s.id }
+    var title by remember { mutableStateOf(s.title) }
+    var every by remember { mutableStateOf(s.everyDays) }
+    var last by remember { mutableStateOf(s.lastDone?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
+    var place by remember { mutableStateOf(s.place) }
+    var cost by remember { mutableStateOf(if (s.cost > 0) SplitMath.plain(s.cost) else "") }
+    var note by remember { mutableStateOf(s.note) }
+    val presets = listOf(30 to "Месяц", 90 to "3 месяца", 180 to "Полгода", 365 to "Год", 730 to "2 года")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (exists) "Обслуживание" else "Новое обслуживание") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Что: фильтр воды, ТО кондиционера…") }, singleLine = true)
+                Text("Как часто", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { (d, t) -> FilterChip(selected = every == d, onClick = { every = d }, label = { Text(t) }) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = {
+                        val d = last ?: vm.today
+                        android.app.DatePickerDialog(ctx, { _, y, m, dd -> last = LocalDate.of(y, m + 1, dd) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+                    }) { Text(last?.let { "Выполнялось " + Fmt.dateNoYear(it) } ?: "Когда выполнялось") }
+                    if (last != null) TextButton(onClick = { last = null }) { Text("✕") }
+                }
+                OutlinedTextField(place, { place = it }, label = { Text("Где: кухня, дача, квартира…") }, singleLine = true)
+                val places = remember(vm.work.property, vm.work.services) {
+                    (vm.work.property.map { it.place.trim() } + vm.work.services.map { it.place.trim() }).filter { it.isNotBlank() }.distinct()
+                }
+                if (places.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        places.forEach { pl -> FilterChip(selected = place.trim() == pl, onClick = { place = pl }, label = { Text(pl) }) }
+                    }
+                }
+                OutlinedTextField(
+                    cost, { v -> cost = v.filter { it.isDigit() || it == ',' || it == '.' } },
+                    label = { Text("Стоимость, ₽") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(note, { note = it }, label = { Text("Заметка: какой фильтр, мастер…") })
+                if (exists) {
+                    Text(
+                        "Следующее: " + Fmt.dateNoYear(s.nextDue(vm.today)),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = title.isNotBlank(), onClick = {
+                vm.updateWork { w ->
+                    val item = s.copy(
+                        title = title.trim(), everyDays = every, lastDone = last?.toString(),
+                        place = place.trim(), cost = SplitMath.parse(cost) ?: 0, note = note.trim(),
+                    )
+                    if (w.services.any { it.id == item.id }) w.copy(services = w.services.map { if (it.id == item.id) item else it })
+                    else w.copy(services = w.services + item)
+                }
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                if (exists) TextButton(onClick = {
+                    vm.updateWork { w -> w.copy(services = w.services.filter { it.id != s.id }) }
+                    onDismiss()
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
+    )
 }
 
 @Composable
