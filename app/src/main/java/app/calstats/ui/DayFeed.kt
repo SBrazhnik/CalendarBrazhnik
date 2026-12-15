@@ -87,6 +87,23 @@ object DayFeed {
         w.moods.filter { it.date == date.toString() }.forEach { m ->
             out += FeedItem(dayStart + 14, null, "🙂", "Настроение: ${m.mood}/5", m.note.take(60))
         }
+        // Общий календарь и бюджет семьи
+        vm.family?.let { f ->
+            f.boardItems.filter { it.day == date.toString() }.forEach { i ->
+                when (i.kind) {
+                    "calevent" -> {
+                        val at = i.time.takeIf { it.isNotBlank() }?.let { tm ->
+                            runCatching { java.time.LocalTime.parse(tm.padStart(5, '0')) }.getOrNull()
+                        }?.let { t -> date.atTime(t).atZone(zone).toInstant().toEpochMilli() } ?: (dayStart + 16)
+                        out += FeedItem(at, i.time.takeIf { it.isNotBlank() }, "👨‍👩‍👧", i.text, "семья" + if (i.by.isNotBlank()) " · ${i.by}" else "")
+                    }
+                    "fbudget" -> out += FeedItem(
+                        dayStart + 17, null, "💸", i.text + " — " + app.calstats.work.SplitMath.money(i.amount),
+                        "семейный бюджет" + if (i.by.isNotBlank()) " · ${i.by}" else "",
+                    )
+                }
+            }
+        }
         return out.sortedWith(compareBy<FeedItem> { it.time == null }.thenBy { it.at })
     }
 }

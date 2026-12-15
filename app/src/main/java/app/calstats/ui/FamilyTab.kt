@@ -304,6 +304,8 @@ private fun FamilyAccessCard(vm: MainViewModel) {
             }
             val f = vm.family
             var shareOpen by remember { mutableStateOf(false) }
+            var eventOpen by remember { mutableStateOf(false) }
+            var budgetOpen by remember { mutableStateOf(false) }
             if (f == null) {
                 var famName by remember { mutableStateOf("") }
                 var joinCode by remember { mutableStateOf("") }
@@ -342,7 +344,7 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                         if (itemText.isNotBlank()) { vm.familyBoardAdd(itemText); itemText = "" }
                     }, enabled = !vm.familyBusy) { Text("+") }
                 }
-                f.boardItems.groupBy { it.kind }.forEach { (k, list) ->
+                f.boardItems.filter { it.kind != "calevent" && it.kind != "fbudget" }.groupBy { it.kind }.forEach { (k, list) ->
                     val title = mapOf(
                         "board" to "Общее", "task" to "Задачи", "shopping" to "Покупки", "chore" to "Дела по дому",
                         "wish" to "Желания", "wardrobe" to "Гардероб", "property" to "Имущество", "service" to "Обслуживание", "stock" to "Запасы",
@@ -376,12 +378,148 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                 OutlinedButton(
                     onClick = { shareOpen = true }, enabled = !vm.familyBusy, modifier = Modifier.fillMaxWidth(),
                 ) { Text("Поделиться из модулей…") }
+                androidx.compose.material3.HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Общий календарь", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { eventOpen = true }, enabled = !vm.familyBusy) { Text("+ Событие") }
+                }
+                val sharedCal = f.boardItems.filter { it.kind == "calevent" }.sortedWith(compareBy({ it.day }, { it.time }))
+                if (sharedCal.isEmpty()) {
+                    Text(
+                        "Пока пусто — добавьте общее событие: его увидят все участники на своих телефонах и в ленте дня.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                sharedCal.forEach { i ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(i.text, style = MaterialTheme.typography.bodyMedium)
+                            val whenTxt = i.day.takeIf { it.isNotBlank() }?.let { d -> runCatching { Fmt.dateNoYear(java.time.LocalDate.parse(d)) }.getOrDefault(d) }
+                            Text(
+                                listOfNotNull(whenTxt, i.time.takeIf { it.isNotBlank() }, i.by.takeIf { it.isNotBlank() }?.let { "добавил(а): $it" }).joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text("✕", Modifier.padding(start = 4.dp).clickable { vm.familyBoardRemove(i.id) }, color = MaterialTheme.colorScheme.outline)
+                    }
+                }
+                androidx.compose.material3.HorizontalDivider()
+                val monthKey = vm.today.toString().take(7)
+                val monthBudget = f.boardItems.filter { it.kind == "fbudget" && it.day.startsWith(monthKey) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Семейный бюджет", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { budgetOpen = true }, enabled = !vm.familyBusy) { Text("+ Трата") }
+                }
+                Text("За этот месяц: ${app.calstats.work.SplitMath.money(monthBudget.sumOf { it.amount })}", style = MaterialTheme.typography.bodyMedium)
+                val byPerson = monthBudget.groupBy { it.by.ifBlank { "—" } }.mapValues { e -> e.value.sumOf { it.amount } }
+                if (byPerson.isNotEmpty()) {
+                    Text(
+                        byPerson.entries.joinToString(" · ") { (n, s) -> "$n: ${app.calstats.work.SplitMath.money(s)}" },
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (monthBudget.isEmpty()) {
+                    Text("Общих трат в этом месяце нет.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                monthBudget.sortedByDescending { it.day }.forEach { i ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(i.text + " — " + app.calstats.work.SplitMath.money(i.amount), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                listOfNotNull(
+                                    i.day.takeIf { it.isNotBlank() }?.let { d -> runCatching { Fmt.dateNoYear(java.time.LocalDate.parse(d)) }.getOrDefault(d) },
+                                    i.by.takeIf { it.isNotBlank() },
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text("✕", Modifier.padding(start = 4.dp).clickable { vm.familyBoardRemove(i.id) }, color = MaterialTheme.colorScheme.outline)
+                    }
+                }
             }
             vm.familyError?.let { Text("Ошибка: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             TextButton(onClick = { vm.familyRefresh() }, enabled = !vm.familyBusy) { Text(if (vm.familyBusy) "Обновление…" else "Обновить") }
             if (shareOpen) FamilyShareDialog(vm) { shareOpen = false }
+            if (eventOpen) FamilyEventDialog(vm) { eventOpen = false }
+            if (budgetOpen) FamilyBudgetDialog(vm) { budgetOpen = false }
         }
     }
+}
+
+@Composable
+private fun FamilyEventDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(vm.today) }
+    var time by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Общее событие семьи") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Что") }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        android.app.DatePickerDialog(ctx, { _, y, m, d -> date = java.time.LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                    }) { Text(Fmt.dateNoYear(date)) }
+                    OutlinedTextField(
+                        time, { v -> time = v.filter { it.isDigit() || it == ':' }.take(5) }, Modifier.weight(1f),
+                        label = { Text("Время, напр. 18:00") }, singleLine = true,
+                    )
+                }
+                Text(
+                    "Событие увидят все участники семьи на своих телефонах — и в ленте дня. Время можно не указывать.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = title.isNotBlank(), onClick = {
+                vm.familyAddEvent(title, date.toString(), time.trim())
+                onDismiss()
+            }) { Text("Добавить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun FamilyBudgetDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(vm.today) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Общая трата семьи") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("На что") }, singleLine = true)
+                OutlinedTextField(
+                    amount, { v -> amount = v.filter { it.isDigit() || it == ',' || it == '.' } },
+                    label = { Text("Сумма, ₽") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        android.app.DatePickerDialog(ctx, { _, y, m, d -> date = java.time.LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                    }) { Text(Fmt.dateNoYear(date)) }
+                }
+                Text(
+                    "В бюджете видно, кто сколько внёс; сумма считается за месяц. Это отдельный семейный учёт, личные финансы не меняются.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = title.isNotBlank() && amount.isNotBlank(), onClick = {
+                val kop = Math.round((amount.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100)
+                vm.familyAddBudget(title, kop, date.toString())
+                onDismiss()
+            }) { Text("Добавить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

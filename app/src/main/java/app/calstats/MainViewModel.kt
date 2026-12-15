@@ -1284,6 +1284,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         if (Cloud.loggedIn(getApplication()) && Cloud.auto(getApplication())) cloudSync(quiet = true)
         uploadUsage()
+        // Общий календарь и бюджет семьи: обновляем при открытии, если семья уже создана
+        if (Cloud.loggedIn(getApplication()) &&
+            getApplication<android.app.Application>().getSharedPreferences("family", android.content.Context.MODE_PRIVATE).getBoolean("in_family", false)) familyRefresh()
         viewModelScope.launch(Dispatchers.IO) { runCatching { Notify.scheduleEvents(getApplication()) } }
         loadBirthdays()
         refreshBank()
@@ -1352,6 +1355,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     data class FamilyBoardItem(
         val id: String, val text: String, val done: Boolean = false, val by: String = "", val kind: String = "board",
         val sub: String = "", val ref: String = "", val owner: String = "",
+        val day: String = "", val time: String = "", val amount: Long = 0,
     )
     data class FamilyState(
         val id: Int, val name: String, val owner: Int, val members: List<FamilyMember>,
@@ -1368,6 +1372,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun familyRefresh() {
         val ctx = getApplication<android.app.Application>()
         if (!Cloud.loggedIn(ctx)) { familyLoaded = true; return }
+        if (familyBusy) return
         familyBusy = true
         viewModelScope.launch {
             var followed: List<FamilyBoardItem>? = null
@@ -1375,6 +1380,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val r = withContext(Dispatchers.IO) { Cloud.request(ctx, "family") }
                 val f = parseFamily(r, Cloud.email(ctx))
                 family = f
+                ctx.getSharedPreferences("family", android.content.Context.MODE_PRIVATE).edit().putBoolean("in_family", f != null).apply()
                 if (f != null) followed = followList(f.boardItems)
                 familyError = null
             } catch (e: Exception) { familyError = e.message ?: "Ошибка" }
@@ -1553,6 +1559,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 (o["sub"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                 (o["ref"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                 (o["owner"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["day"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["time"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["amount"] as? JsonPrimitive)?.longOrNull ?: 0L,
             )
         } ?: emptyList()
         return FamilyState(
@@ -1600,6 +1609,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         familyBoardChange { it + FamilyBoardItem(java.util.UUID.randomUUID().toString(), text.trim(), false, my) }
     }
 
+    /** Общее событие семьи (общий календарь между аккаунтами). */
+    fun familyAddEvent(title: String, day: String, time: String) {
+        val t = title.trim()
+        if (t.isBlank()) return
+        val my = Cloud.name(getApplication()).ifBlank { Cloud.email(getApplication()) }
+        familyBoardChange {
+            it + FamilyBoardItem(java.util.UUID.randomUUID().toString(), t, false, my, "calevent", time.trim(), "", "", day, time.trim(), 0)
+        }
+    }
+
+    /** Общая трата семьи (семейный бюджет между аккаунтами), сумма в копейках. */
+    fun familyAddBudget(title: String, amountKop: Long, day: String) {
+        val t = title.trim()
+        if (t.isBlank() || amountKop <= 0) return
+        val my = Cloud.name(getApplication()).ifBlank { Cloud.email(getApplication()) }
+        familyBoardChange {
+            it + FamilyBoardItem(java.util.UUID.randomUUID().toString(), t, false, my, "fbudget", app.calstats.work.SplitMath.money(amountKop), "", "", day, "", amountKop)
+        }
+    }
+
     /** Поделиться выбранными записями модуля (тип — раздел общего списка). Triple: текст, подробности, ссылка на исходную запись. */
     fun familyBoardShare(kind: String, entries: List<Triple<String, String, String>>) {
         if (entries.isEmpty()) return
@@ -1627,7 +1656,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val body = buildJsonObject {
                     put("base", cur.boardVersion)
                     put("items", buildJsonArray {
-                        items.forEach { i -> addJsonObject { put("id", i.id); put("text", i.text); put("done", i.done); put("by", i.by); put("kind", i.kind); put("sub", i.sub); put("ref", i.ref); put("owner", i.owner) } }
+                        items.forEach { i -> addJsonObject { put("id", i.id); put("text", i.text); put("done", i.done); put("by", i.by); put("kind", i.kind); put("sub", i.sub); put("ref", i.ref); put("owner", i.owner); put("day", i.day); put("time", i.time); put("amount", i.amount) } }
                     })
                 }
                 val r = withContext(Dispatchers.IO) { Cloud.request(ctx, "family_board", body.toString()) }
@@ -1649,6 +1678,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             (o["sub"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                             (o["ref"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                             (o["owner"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            (o["day"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            (o["time"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            (o["amount"] as? JsonPrimitive)?.longOrNull ?: 0L,
                         )
                     } ?: emptyList()
                     family = cur.copy(

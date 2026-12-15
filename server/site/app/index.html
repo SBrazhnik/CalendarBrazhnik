@@ -787,7 +787,7 @@ const R = {
     }
     const items = (f.board && f.board.items) || [];
     const base = (f.board && f.board.version) || 0;
-    const kindNames = {board: 'Общее', task: 'Задачи', shopping: 'Покупки', chore: 'Дела по дому', wish: 'Желания', wardrobe: 'Гардероб', property: 'Имущество', stock: 'Запасы', note: 'Заметки', folder: 'Папки заметок', movie: 'Кино', reading: 'Чтение', trip: 'Поездки', goal: 'Цели', recipe: 'Рецепты', event: 'События', habit: 'Привычки', budget: 'Бюджеты', expense: 'Расходы', doc: 'Документы'};
+    const kindNames = {board: 'Общее', task: 'Задачи', shopping: 'Покупки', chore: 'Дела по дому', wish: 'Желания', wardrobe: 'Гардероб', property: 'Имущество', stock: 'Запасы', note: 'Заметки', folder: 'Папки заметок', movie: 'Кино', reading: 'Чтение', trip: 'Поездки', goal: 'Цели', recipe: 'Рецепты', event: 'События', habit: 'Привычки', budget: 'Бюджеты', expense: 'Расходы', doc: 'Документы', calevent: 'Общий календарь', fbudget: 'Семейный бюджет', service: 'Обслуживание'};
     let html = `<div class="card"><h3>${esc(f.name)}</h3><div class="muted">Участники: ${f.members.map(m => esc(m.name || m.email)).join(', ')}</div>${f.code ? `<div class="muted">Код приглашения: <b>${esc(f.code)}</b> (настраивается в приложении)</div>` : ''}</div>`;
     const groups = {};
     items.forEach((it, n) => { const k = it.kind || 'board'; (groups[k] = groups[k] || []).push([it, n]); });
