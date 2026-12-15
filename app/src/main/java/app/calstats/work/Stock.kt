@@ -11,6 +11,14 @@ data class StockItem(
     val category: String = "Продукты",
     val expires: String? = null,
     val created: Long = System.currentTimeMillis(),
+    /** Состав (для продуктов). */
+    val composition: String = "",
+    /** КБЖУ на 100 г. */
+    val kcal: Double = 0.0,
+    val protein: Double = 0.0,
+    val fat: Double = 0.0,
+    val carbs: Double = 0.0,
+    val link: String = "",
 )
 
 val STOCK_CATEGORIES = listOf("Продукты", "Бытовая химия", "Аптека", "Другое")

@@ -1,7 +1,8 @@
-package app.calstats
+﻿package app.calstats
 
 import android.Manifest
 import kotlinx.serialization.json.*
+import kotlin.math.roundToInt
 import android.app.Application
 import android.content.pm.PackageManager
 import android.database.ContentObserver
@@ -327,7 +328,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var aiModel by mutableStateOf(aiPrefs.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini")
         private set
-    var aiModules by mutableStateOf((aiPrefs.getString("modules", "finance,tasks,calendar,habits,health") ?: "").split(',').filter { it.isNotBlank() }.toSet())
+    var aiModules by mutableStateOf((aiPrefs.getString("modules", "finance,tasks,calendar,habits,health,food") ?: "").split(',').filter { it.isNotBlank() }.toSet())
         private set
     var aiMessages by mutableStateOf<List<AiMsg>>(emptyList())
     var aiBusy by mutableStateOf(false)
@@ -395,13 +396,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if ("notes" in mods) appendLine("Заметок: ${work.notes.count { !it.archived }}.")
+        if ("food" in mods) {
+            val st = work.stock.sortedBy { it.expires ?: "9999" }
+            if (st.isNotEmpty()) {
+                appendLine("Дома (запасы): " + st.take(40).joinToString("; ") { s -> s.name + (if (s.qty.isNotBlank()) " (${s.qty})" else "") + (s.expires?.let { e -> ", до $e" } ?: "") })
+            }
+            if (work.recipes.isNotEmpty()) {
+                appendLine("Рецепты: " + work.recipes.take(25).joinToString("; ") { r -> r.title + " [" + r.ingredients.joinToString(", ") { it.name } + "]" })
+            }
+            val todayFood = work.foodLog.filter { it.date == today.toString() }
+            if (todayFood.isNotEmpty()) {
+                val t = app.calstats.work.HealthMath.totals(todayFood)
+                appendLine("Съедено сегодня: ${t.kcal.roundToInt()} ккал, белки ${t.protein.roundToInt()} г, жиры ${t.fat.roundToInt()} г, углеводы ${t.carbs.roundToInt()} г.")
+            }
+            work.healthProfile?.let { hp ->
+                val n = app.calstats.work.HealthMath.norms(hp, today)
+                appendLine("Норма на сегодня: ${n.kcal} ккал, белки ${n.protein} г, жиры ${n.fat} г, углеводы ${n.carbs} г.")
+            }
+        }
         if ("family" in mods) {
             val fam = work.people.filter { it.id != app.calstats.work.ME && it.family }
             if (fam.isNotEmpty()) appendLine("Члены семьи: " + fam.joinToString { it.name })
         }
         appendLine("Ты можешь предлагать действия. Если пользователь просит что-то добавить, создать или записать (задачу, расход, доход, покупки, заметку, событие) либо в его сообщении перечислено несколько таких записей — ответь ТОЛЬКО валидным JSON без markdown и без пояснений:")
         appendLine("{\"answer\":\"краткий ответ пользователю\",\"actions\":[{\"type\":\"task|expense|income|shopping|note|event\",\"text\":\"...\",\"amount\":0,\"category\":\"...\",\"date\":\"YYYY-MM-DD\",\"time\":\"HH:MM\",\"end\":\"HH:MM\",\"items\":[\"молоко\"]}]}")
-        appendLine("Если действия не нужны — верни {\"answer\":\"...\",\"actions\":[]}. Даты считай от сегодняшней; поля, которых нет, не добавляй. Текст действий — короткий, на русском.")
+        appendLine("Если спрашивают, что приготовить или что купить, — выбирай из запасов и рецептов; отмечай продукты с истекающим сроком; чего не хватает, можешь предложить добавить в покупки. Если действия не нужны — верни {\"answer\":\"...\",\"actions\":[]}. Даты считай от сегодняшней; поля, которых нет, не добавляй. Текст действий — короткий, на русском.")
     }
 
     /** Разбор ответа модели: JSON {answer, actions}; если модель ответила обычным текстом — он и есть ответ. */

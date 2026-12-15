@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.calstats.Fmt
+import kotlin.math.roundToInt
 import app.calstats.MainViewModel
 import app.calstats.Tab
 import androidx.compose.material3.DropdownMenu
@@ -195,6 +196,7 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var input by remember { mutableStateOf("") }
     var newList by remember { mutableStateOf(false) }
     var priceFor by remember { mutableStateOf<ShopItem?>(null) }
+    var lookupFor by remember { mutableStateOf<ShopItem?>(null) }
     if (lists.isEmpty()) {
         androidx.compose.runtime.LaunchedEffect(Unit) {
             vm.updateWork { it.copy(shopLists = listOf(ShopList(newId(), "Продукты", "🛒"), ShopList(newId(), "Аптека", "💊"), ShopList(newId(), "Для дома", "🧴"))) }
@@ -243,6 +245,10 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             if (all.isEmpty()) item { Hint("Пишите через запятую — каждая позиция добавится отдельно. Список сам разложится по отделам магазина. Долгое нажатие на товар — цена и магазин: приложение подскажет, где дешевле.") }
             val total = open.mapNotNull { it.price }.sum()
             if (total > 0) item { Hint("Примерно на ${SplitMath.money(total)} по известным ценам") }
+            val knownKcal = open.sumOf { i -> if (i.kcal > 0) i.kcal * (i.grams ?: 100) / 100 else 0.0 }
+            if (knownKcal > 0) item {
+                Hint("В корзине: ~${knownKcal.roundToInt()} ккал по продуктам с заполненным КБЖУ" + if (open.any { it.kcal <= 0 }) " · у части продуктов состав не заполнен" else "")
+            }
             items(items, key = { it.id }) { i -> Column {
                 if (byAisle && !i.done) {
                     val a = Shop.aisle(i.name)
@@ -259,11 +265,22 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(i.done, { vm.updateWork { w0 -> w0.copy(shopItems = w0.shopItems.map { if (it.id == i.id) it.copy(done = !it.done) else it }) } })
-                    Text(
-                        i.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-                        textDecoration = if (i.done) TextDecoration.LineThrough else null,
-                        color = if (i.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            i.name, style = MaterialTheme.typography.bodyLarge,
+                            textDecoration = if (i.done) TextDecoration.LineThrough else null,
+                            color = if (i.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        )
+                        val info = listOfNotNull(
+                            i.composition.takeIf { it.isNotBlank() }?.let { c -> "Состав: " + c.take(90) },
+                            if (i.kcal > 0) "${i.kcal.roundToInt()} ккал · Б${i.protein.roundToInt()} Ж${i.fat.roundToInt()} У${i.carbs.roundToInt()} на 100 г" else null,
+                        ).joinToString(" · ")
+                        if (info.isNotBlank() && !i.done) Text(
+                            info, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Column(horizontalAlignment = Alignment.End) {
                         if (i.qty.isNotBlank() || i.price != null) Text(listOfNotNull(i.qty.takeIf { it.isNotBlank() }, i.price?.let { SplitMath.money(it) }).joinToString(" · "),
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -288,11 +305,17 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         var price by remember { mutableStateOf(i.price?.let { SplitMath.plain(it) } ?: "") }
         val stores = w.shopPrices.map { it.store }.distinct().take(8)
         var store by remember { mutableStateOf(i.store.ifBlank { stores.firstOrNull().orEmpty() }) }
+        var grams by remember { mutableStateOf(i.grams?.toString() ?: "") }
+        var kcal by remember { mutableStateOf(numText(i.kcal)) }
+        var protein by remember { mutableStateOf(numText(i.protein)) }
+        var fat by remember { mutableStateOf(numText(i.fat)) }
+        var carbs by remember { mutableStateOf(numText(i.carbs)) }
+        var composition by remember { mutableStateOf(i.composition) }
         AlertDialog(
             onDismissRequest = { priceFor = null },
             title = { Text(i.name) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(qty, { qty = it }, label = { Text("Количество") }, singleLine = true)
                     OutlinedTextField(price, { price = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Цена, ₽") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
@@ -300,6 +323,36 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         (stores + listOf("Пятёрочка", "Магнит", "Перекрёсток", "Лента", "Ашан", "ВкусВилл")).distinct().take(10).forEach { s -> FilterChip(store == s, { store = s }, label = { Text(s) }) }
                     }
+                    OutlinedTextField(
+                        grams, { v -> grams = v.filter { it.isDigit() } }, label = { Text("Вес упаковки, г") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    )
+                    Text("КБЖУ на 100 г (для питания и корзины)", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            kcal, { v -> kcal = v.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f),
+                            label = { Text("Ккал") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        )
+                        OutlinedTextField(
+                            protein, { v -> protein = v.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f),
+                            label = { Text("Белки") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            fat, { v -> fat = v.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f),
+                            label = { Text("Жиры") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        )
+                        OutlinedTextField(
+                            carbs, { v -> carbs = v.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f),
+                            label = { Text("Углеводы") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        )
+                    }
+                    OutlinedTextField(composition, { composition = it }, label = { Text("Состав продукта") })
                     val hist = w.shopPrices.filter { it.name == i.name.trim().lowercase() }.sortedByDescending { it.date }.take(5)
                     if (hist.isNotEmpty()) Hint("Раньше: " + hist.joinToString { "${it.store} ${SplitMath.money(it.price)}" })
                 }
@@ -309,14 +362,87 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     val p = price.replace(',', '.').toDoubleOrNull()?.let { Math.round(it * 100) }
                     vm.updateWork { w0 ->
                         w0.copy(
-                            shopItems = w0.shopItems.map { if (it.id == i.id) it.copy(qty = qty.trim(), price = p, store = store.trim()) else it },
+                            shopItems = w0.shopItems.map { if (it.id == i.id) it.copy(qty = qty.trim(), price = p, store = store.trim(), grams = grams.toIntOrNull(), kcal = parseNum(kcal), protein = parseNum(protein), fat = parseNum(fat), carbs = parseNum(carbs), composition = composition.trim()) else it },
                             shopPrices = if (p != null && store.isNotBlank()) (w0.shopPrices + ShopPrice(i.name.trim().lowercase(), store.trim(), p, vm.today.toString())).takeLast(1000) else w0.shopPrices,
                         )
                     }
                     priceFor = null
                 }) { Text("Сохранить") }
             },
-            dismissButton = { TextButton(onClick = { priceFor = null }) { Text("Отмена") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { priceFor = null; lookupFor = i }) { Text("Найти состав") }
+                    TextButton(onClick = {
+                        vm.updateWork { w0 ->
+                            val st = app.calstats.work.StockItem(
+                                id = app.calstats.work.newId(), name = i.name, qty = qty.trim(), category = "Продукты",
+                                composition = composition.trim(), kcal = parseNum(kcal), protein = parseNum(protein),
+                                fat = parseNum(fat), carbs = parseNum(carbs), link = i.link,
+                            )
+                            w0.copy(stock = w0.stock + st)
+                        }
+                        vm.message = "«${i.name}» добавлено в запасы"
+                        priceFor = null
+                    }) { Text("В запасы") }
+                    TextButton(onClick = { priceFor = null }) { Text("Отмена") }
+                }
+            },
+        )
+    }
+    lookupFor?.let { look ->
+        var results by remember(look.id) { mutableStateOf<List<app.calstats.work.FoodItem>?>(null) }
+        var error by remember(look.id) { mutableStateOf<String?>(null) }
+        var searching by remember(look.id) { mutableStateOf(true) }
+        androidx.compose.runtime.LaunchedEffect(look.id) {
+            try {
+                val r = app.calstats.health.FoodSearch.search(look.name)
+                results = r
+                if (r.isEmpty()) error = "Ничего не нашлось — заполните состав вручную в карточке товара"
+            } catch (e: Exception) { error = e.message ?: "Нет связи с базой продуктов" }
+            searching = false
+        }
+        AlertDialog(
+            onDismissRequest = { lookupFor = null },
+            title = { Text("Состав и КБЖУ: ${look.name}") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Данные из открытой базы Open Food Facts. После заполнения их можно поправить в карточке товара.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (searching) Text("Ищу…", style = MaterialTheme.typography.bodySmall)
+                    error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    results?.take(8)?.forEach { f ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(f.name, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "${f.kcal.roundToInt()} ккал · Б${f.protein.roundToInt()} Ж${f.fat.roundToInt()} У${f.carbs.roundToInt()} на 100 г" +
+                                    if (f.composition.isNotBlank()) " · состав: ${f.composition.take(90)}" else "",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = {
+                                vm.updateWork { w0 ->
+                                    w0.copy(shopItems = w0.shopItems.map {
+                                        if (it.id == look.id) it.copy(
+                                            kcal = f.kcal, protein = f.protein, fat = f.fat, carbs = f.carbs,
+                                            composition = f.composition,
+                                        ) else it
+                                    })
+                                }
+                                vm.message = "«${look.name}»: состав и КБЖУ заполнены"
+                                lookupFor = null
+                            }) { Text("Заполнить") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { lookupFor = null }) { Text("Закрыть") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    val u = android.net.Uri.parse("https://vkusvill.ru/search/?q=" + android.net.Uri.encode(look.name))
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u)) }
+                }) { Text("Открыть во ВкусВилл") }
+            },
         )
     }
     if (newList) {
@@ -1190,3 +1316,13 @@ private fun petPassport(ctx: android.content.Context, w: app.calstats.work.Works
     val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Паспорт питомца"))
 }
+
+
+private fun numText(v: Double): String = when {
+    v <= 0.0 -> ""
+    v == Math.floor(v) -> v.toInt().toString()
+    else -> v.toString().replace('.', ',')
+}
+
+private fun parseNum(s: String): Double = s.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+
