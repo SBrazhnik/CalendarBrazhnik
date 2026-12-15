@@ -173,6 +173,8 @@ private fun AiConfigDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var key by remember { mutableStateOf(vm.aiKey) }
     var model by remember { mutableStateOf(vm.aiModel) }
     var mods by remember { mutableStateOf(vm.aiModules) }
+    var showGuide by remember { mutableStateOf(false) }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Настройки помощника") },
@@ -184,6 +186,57 @@ private fun AiConfigDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                 )
                 OutlinedTextField(model, { model = it }, label = { Text("Модель") }, singleLine = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "DeepSeek" to ("https://api.deepseek.com/v1" to "deepseek-chat"),
+                        "OpenAI" to ("https://api.openai.com/v1" to "gpt-4o-mini"),
+                        "OpenRouter" to ("https://openrouter.ai/api/v1" to "deepseek/deepseek-chat"),
+                    ).forEach { (name, cfg) ->
+                        FilterChip(
+                            selected = endpoint.trim() == cfg.first && model.trim() == cfg.second,
+                            onClick = { endpoint = cfg.first; model = cfg.second },
+                            label = { Text(name) },
+                        )
+                    }
+                }
+                TextButton(onClick = { showGuide = !showGuide }) { Text(if (showGuide) "Скрыть инструкцию" else "Как получить ключ API?") }
+                if (showGuide) {
+                    Text(
+                        "Помощник работает на вашем ключе: приложение не хранит общий ключ и не платит за запросы. Регистрация и создание ключа занимают несколько минут.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val providers = listOf(
+                        Triple("DeepSeek — самый дешёвый", "https://platform.deepseek.com", listOf(
+                            "1. Откройте platform.deepseek.com и войдите (почта или Google).",
+                            "2. Слева «API keys» → «Create new API key» → скопируйте ключ (начинается с sk-). Он показывается один раз.",
+                            "3. В «Billing» пополните баланс — без этого запросы не работают.",
+                            "4. Выберите пресет «DeepSeek» выше (адрес https://api.deepseek.com/v1, модель deepseek-chat), вставьте ключ в поле «Ключ API» и нажмите «Сохранить».",
+                        )),
+                        Triple("OpenAI (ChatGPT)", "https://platform.openai.com", listOf(
+                            "1. platform.openai.com → войдите или зарегистрируйтесь.",
+                            "2. «API keys» → «Create new secret key» → скопируйте ключ (sk-…).",
+                            "3. В «Billing» добавьте способ оплаты или кредиты.",
+                            "4. Пресет «OpenAI» (адрес https://api.openai.com/v1, модель gpt-4o-mini), вставьте ключ, «Сохранить».",
+                        )),
+                        Triple("OpenRouter — много моделей в одном месте", "https://openrouter.ai", listOf(
+                            "1. openrouter.ai → войдите через Google или GitHub.",
+                            "2. «Keys» → «Create key» → скопируйте ключ (sk-or-…).",
+                            "3. В «Credits» пополните баланс.",
+                            "4. Пресет «OpenRouter» (адрес https://openrouter.ai/api/v1, модель deepseek/deepseek-chat), вставьте ключ, «Сохранить».",
+                        )),
+                    )
+                    providers.forEach { (title, url, steps) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { runCatching { uri.openUri(url) } }) { Text("Открыть") }
+                        }
+                        steps.forEach { s -> Text(s, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    Text(
+                        "Ключ хранится только на телефоне, не попадает в облако и резервные копии; отозвать его можно на сайте провайдера в любой момент.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text("Что помощник может читать", style = MaterialTheme.typography.titleSmall)
                 listOf(
                     "finance" to "Финансы (сводка за месяц)", "tasks" to "Задачи", "calendar" to "Календарь (сегодня)",
