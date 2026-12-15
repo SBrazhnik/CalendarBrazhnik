@@ -101,6 +101,52 @@ fun LazyListScope.savingsCard(vm: MainViewModel, onDebts: () -> Unit) {
     }
 }
 
+/** История капитала по месяцам — для обзора Финансов. */
+fun LazyListScope.capitalHistoryCard(vm: MainViewModel) {
+    val w = vm.work
+    val log = w.capitalLog.sortedBy { it.month }
+    if (log.isEmpty()) return
+    item(key = "capital_history") {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Капитал по месяцам", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val last = log.last()
+                Text(money(last.net), style = MaterialTheme.typography.headlineSmall)
+                val prev = log.getOrNull(log.size - 2)
+                if (prev != null) {
+                    val diff = last.net - prev.net
+                    Text(
+                        (if (diff >= 0) "+" else "−") + money(Math.abs(diff)) + " к прошлому месяцу",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (diff >= 0) PLUS else MINUS,
+                    )
+                }
+                Text(
+                    "Счета ${money(last.accounts)} · имущество ${money(last.property)}" +
+                        (if (last.owedToMe > 0) " · мне должны ${money(last.owedToMe)}" else "") +
+                        (if (last.iOwe > 0) " · я должен ${money(last.iOwe)}" else "") +
+                        (if (last.credit < 0) " · кредитки ${money(last.credit)}" else ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                log.takeLast(6).reversed().forEach { s ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(monthLabel(s.month), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text(money(s.net), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun monthLabel(m: String): String {
+    val parts = m.split("-")
+    if (parts.size < 2) return m
+    val names = listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+    val idx = (parts[1].toIntOrNull() ?: 1) - 1
+    return names.getOrElse(idx) { parts[1] } + " " + parts[0]
+}
+
 /** Блок «Долги» в обзоре Финансов. */
 fun LazyListScope.debtsOverview(vm: MainViewModel, onDebts: () -> Unit, onOpen: (Debt) -> Unit, onNew: () -> Unit) {
     item(key = "debts_overview") {

@@ -318,6 +318,7 @@ private fun LazyListScope.overview(vm: MainViewModel, month: YearMonth, onTx: (T
     bankInbox(vm)
     forecastCard(vm)
     savingsCard(vm) { onView("DEBTS") }
+    capitalHistoryCard(vm)
     debtsOverview(vm, onDebts = { onView("DEBTS") }, onOpen = { vm.openDebt = it.id }, onNew = { onView("DEBTS"); vm.newDebt = true })
     trendsCard(vm)
     val byCat = FinanceMath.byCategory(txs)
