@@ -294,6 +294,17 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 OutlinedButton(onClick = { vm.push(app.calstats.Screen.Modules) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Включить, выключить, порядок")
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Статистика использования модулей")
+                        Text(
+                            "Отправлять на zritm.ru только счётчики открытий модулей — без содержимого записей. Помогает понять, что развивать дальше. Выключите, если не хотите делиться.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = vm.usageStatsEnabled, onCheckedChange = { vm.setUsageStats(it) })
+                }
             }
 
             Section("Синхронизация с Google") {

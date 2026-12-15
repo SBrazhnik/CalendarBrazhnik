@@ -428,6 +428,43 @@ switch ($route) {
     }
 
     // ---------- Кинопоиск через сервер: ключ хранится здесь (не в приложении), ответы кешируются ----------
+    // ---------- Статистика использования модулей (только счётчики, без содержимого) ----------
+    case 'usage': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        $b = body();
+        $counts = $b['counts'] ?? null;
+        if (!is_array($counts)) fail(400, 'Нет счётчиков');
+        $pdo = db();
+        $now = now();
+        foreach ($counts as $mod => $n) {
+            $mod = preg_replace('/[^A-Z_]/', '', strtoupper((string) $mod));
+            if ($mod === '' || strlen($mod) > 32) continue;
+            $n = (int) $n;
+            if ($n < 0) continue;
+            $st = $pdo->prepare('SELECT opens FROM zr_usage WHERE user_id = ? AND module = ?');
+            $st->execute([$uid, $mod]);
+            $cur = $st->fetchColumn();
+            if ($cur === false) {
+                $pdo->prepare('INSERT INTO zr_usage (user_id, module, opens, updated) VALUES (?, ?, ?, ?)')->execute([$uid, $mod, $n, $now]);
+            } else {
+                $pdo->prepare('UPDATE zr_usage SET opens = ?, updated = ? WHERE user_id = ? AND module = ?')->execute([$n, $now, $uid, $mod]);
+            }
+        }
+        out(['ok' => true]);
+    }
+    case 'usage_stats': {
+        $u = auth();
+        if (!is_admin($u)) fail(403, 'Только для администратора');
+        $pdo = db();
+        $items = [];
+        foreach ($pdo->query('SELECT module, SUM(opens) AS opens, COUNT(*) AS users FROM zr_usage GROUP BY module ORDER BY opens DESC') as $r) {
+            $items[] = ['module' => $r['module'], 'opens' => (int) $r['opens'], 'users' => (int) $r['users']];
+        }
+        $total = (int) $pdo->query('SELECT COUNT(DISTINCT user_id) FROM zr_usage')->fetchColumn();
+        out(['ok' => true, 'items' => $items, 'totalUsers' => $total]);
+    }
     // ---------- Семья: общий доступ к списку между аккаунтами ----------
     case 'family': {
         $u = auth();

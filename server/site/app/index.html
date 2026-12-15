@@ -344,9 +344,10 @@ const UI = () => (D && D.ui) || {};
 const menuTabs = () => (UI().menu || DEFAULT_MENU).filter(t => TABS[t]);
 const tabOfView = v => Object.keys(TABS).find(t => TABS[t][0] === v);
 const VIEWS = {home: ['home', 'Главная'], settings: ['settings', 'Аккаунт'], stats: ['analysis', 'Установки'], access: ['lock', 'Доступы'],
+  mods: ['analysis', 'Модули'],
   thanks: ['heart', 'Благодарности'], chat: ['message', 'Обратная связь'], news: ['bell', 'Сообщения'], tg: ['send', 'Telegram-бот']};
 const viewTitle = v => { const t = tabOfView(v); return t ? [TABS[t][1], TABS[t][2]] : (VIEWS[v] || VIEWS.home); };
-const SERVICE = ['settings', 'stats', 'access', 'thanks', 'chat', 'news', 'tg'];
+const SERVICE = ['settings', 'stats', 'access', 'mods', 'thanks', 'chat', 'news', 'tg'];
 
 // Тема: как выбрано в приложении, можно поменять здесь (только в этом браузере)
 function scheme() {
@@ -390,7 +391,7 @@ function render() {
       })()}
       <div class="sep"></div>
       ${nav('news', 'bell', 'Сообщения')}${nav('chat', 'message', 'Обратная связь')}
-      ${USER.stats ? nav('stats', 'analysis', 'Установки') : ''}${USER.admin ? nav('access', 'lock', 'Доступы') + nav('thanks', 'heart', 'Благодарности') + nav('tg', 'send', 'Telegram-бот') : ''}
+      ${USER.stats ? nav('stats', 'analysis', 'Установки') : ''}${USER.admin ? nav('mods', 'analysis', 'Модули') + nav('access', 'lock', 'Доступы') + nav('thanks', 'heart', 'Благодарности') + nav('tg', 'send', 'Telegram-бот') : ''}
       ${nav('settings', 'settings', 'Аккаунт')}
       <div class="lbl">ТЕМА</div>
       <div class="themes">${[['SYSTEM', 'Авто'], ['LIGHT', 'Светлая'], ['DARK', 'Тёмная'], ['FOREST', 'Лес']].map(([k, t]) => `<button data-th="${k}" class="${k === theme ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -809,6 +810,17 @@ const R = {
     const add = () => { const t = $('#fnew').value.trim(); if (!t) return; save(items.concat([{id: String(Date.now()), text: t, done: false, by: USER.name || USER.email, kind: 'board', sub: ''}])); };
     $('#fadd').onclick = add;
     $('#fnew').onkeydown = e2 => { if (e2.key === 'Enter') add(); };
+  },
+
+  async mods(el) {
+    el.innerHTML = empty('Загрузка…');
+    let j; try { j = await call('usage_stats'); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+    const names = {}; Object.keys(TABS).forEach(k => { names[k] = TABS[k][2]; });
+    const items = j.items || [];
+    const total = items.reduce((a, x) => a + x.opens, 0) || 1;
+    el.innerHTML = `<div class="card"><h3>Использование модулей</h3><div class="muted">Пользователей со статистикой: ${j.totalUsers || 0} · всего открытий модулей: ${total}</div>
+      <div class="muted" style="margin-top:6px">Счётчики приходят только от приложений с включённой статистикой и привязаны к аккаунту. Содержимое записей не передаётся.</div></div>
+      <div class="list">${items.map(x => row(esc(names[x.module] || x.module), x.users + ' чел. · ' + x.opens + ' открытий', Math.round(x.opens * 100 / total) + '%')).join('') || empty('Статистики пока нет — она появится, когда приложения начнут её присылать')}</div>`;
   },
 
   settings(el) {
