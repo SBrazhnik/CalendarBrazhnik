@@ -754,8 +754,11 @@ const R = {
 
   property(el) {
     const p = L('property');
-    el.innerHTML = `<div class="card"><h3>Имущество</h3><div class="muted">Вещей: ${p.length} · на ${money(p.reduce((a, x) => a + (x.price || 0), 0))}</div></div>
-      <div class="list">${p.slice().sort((a, b) => (b.created || 0) - (a.created || 0)).map(x => row(esc(x.name), [x.category, x.bought ? 'куплено ' + fmtDate(x.bought) : '', x.warrantyUntil ? 'гарантия до ' + fmtDate(x.warrantyUntil) : '', x.serial ? 'серийный ' + esc(x.serial) : ''].filter(Boolean).join(' · '), x.price ? `<span class="amt">${money(x.price)}</span>` : '')).join('') || empty('Имущества нет')}</div>`;
+    const groups = {};
+    p.forEach(x => { const k = (x.place || '').trim(); (groups[k] = groups[k] || []).push(x); });
+    const keys = Object.keys(groups).sort((a, b) => (!a) - (!b) || a.localeCompare(b));
+    el.innerHTML = `<div class="card"><h3>Имущество</h3><div class="muted">Вещей: ${p.length} · на ${money(p.reduce((a, x) => a + (x.price || 0), 0))} · папок: ${keys.filter(Boolean).length}</div></div>
+      ${keys.map(k => `<h3 style="margin:14px 0 6px">${esc(k || 'Без места')} · ${money(groups[k].reduce((a, x) => a + (x.price || 0), 0))}</h3><div class="list">${groups[k].slice().sort((a, b) => (b.created || 0) - (a.created || 0)).map(x => row(esc(x.name), [x.category, x.bought ? 'куплено ' + fmtDate(x.bought) : '', x.warrantyUntil ? 'гарантия до ' + fmtDate(x.warrantyUntil) : '', x.serial ? 'серийный ' + esc(x.serial) : ''].filter(Boolean).join(' · '), x.price ? `<span class="amt">${money(x.price)}</span>` : '')).join('')}</div>`).join('') || empty('Имущества нет')}`;
   },
 
   pantry(el) {

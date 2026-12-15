@@ -1277,7 +1277,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "property" -> w.property.firstOrNull { it.id == id }?.let { p ->
                 it.copy(
                     text = p.name,
-                    sub = listOfNotNull(p.category, p.price.takeIf { x -> x > 0 }?.let { m -> app.calstats.work.SplitMath.money(m) }).joinToString(" · "),
+                    sub = listOfNotNull(
+                        p.place.takeIf { x -> x.isNotBlank() },
+                        p.category,
+                        p.price.takeIf { x -> x > 0 }?.let { m -> app.calstats.work.SplitMath.money(m) },
+                    ).joinToString(" · "),
                 )
             }
             "stock" -> w.stock.firstOrNull { it.id == id }?.let { s ->

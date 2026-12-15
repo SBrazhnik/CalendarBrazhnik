@@ -412,7 +412,7 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 Triple(g.name, listOf(g.category, g.season, g.color).filter { it.isNotBlank() }.joinToString(" · "), "wardrobe:${g.id}")
             }
             "Имущество" -> w.property.map { p ->
-                Triple(p.name, listOfNotNull(p.category, p.price.takeIf { it > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · "), "property:${p.id}")
+                Triple(p.name, listOfNotNull(p.place.takeIf { it.isNotBlank() }, p.category, p.price.takeIf { it > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · "), "property:${p.id}")
             }
             "Запасы" -> w.stock.map { s ->
                 Triple(s.name, listOfNotNull(s.qty.takeIf { it.isNotBlank() }, s.expires?.let { e -> "до $e" }).joinToString(" · "), "stock:${s.id}")
