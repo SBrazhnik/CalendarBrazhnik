@@ -428,6 +428,125 @@ switch ($route) {
     }
 
     // ---------- Кинопоиск через сервер: ключ хранится здесь (не в приложении), ответы кешируются ----------
+    // ---------- Семья: общий доступ к списку между аккаунтами ----------
+    case 'family': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $st = db()->prepare('SELECT f.id, f.name, f.owner_id, f.created FROM zr_families f JOIN zr_family_members m ON m.family_id = f.id WHERE m.user_id = ?');
+        $st->execute([$uid]);
+        $f = $st->fetch();
+        if (!$f) out(['ok' => true, 'family' => null]);
+        $fid = (int) $f['id'];
+        $ms = db()->prepare('SELECT u.id, u.name, u.email FROM zr_family_members m JOIN zr_users u ON u.id = m.user_id WHERE m.family_id = ? ORDER BY m.joined');
+        $ms->execute([$fid]);
+        $inv = db()->prepare('SELECT code, until FROM zr_family_invites WHERE family_id = ? AND used_by IS NULL AND until > ? ORDER BY created DESC LIMIT 1');
+        $inv->execute([$fid, now()]);
+        $i = $inv->fetch();
+        $bd = db()->prepare('SELECT version, updated, body FROM zr_family_data WHERE family_id = ? AND kind = ?');
+        $bd->execute([$fid, 'board']);
+        $b = $bd->fetch();
+        out(['ok' => true, 'family' => [
+            'id' => $fid, 'name' => $f['name'], 'owner' => (int) $f['owner_id'],
+            'members' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'email' => $r['email']], $ms->fetchAll()),
+            'code' => $i ? $i['code'] : null, 'codeUntil' => $i ? (int) $i['until'] : null,
+            'board' => $b
+                ? ['version' => (int) $b['version'], 'updated' => (int) $b['updated'], 'items' => json_decode(gzdecode($b['body']), true)]
+                : ['version' => 0, 'updated' => 0, 'items' => []],
+        ]]);
+    }
+    case 'family_create': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth(); $uid = (int) $u['id'];
+        $ex = db()->prepare('SELECT family_id FROM zr_family_members WHERE user_id = ?'); $ex->execute([$uid]);
+        if ($ex->fetch()) fail(400, 'Вы уже в семье');
+        $b = body();
+        $name = mb_substr(trim((string) ($b['name'] ?? '')), 0, 120);
+        if ($name === '') $name = 'Семья';
+        $pdo = db();
+        $pdo->prepare('INSERT INTO zr_families (name, owner_id, created) VALUES (?, ?, ?)')->execute([$name, $uid, now()]);
+        $fid = (int) $pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO zr_family_members (family_id, user_id, joined) VALUES (?, ?, ?)')->execute([$fid, $uid, now()]);
+        out(['ok' => true, 'family' => ['id' => $fid, 'name' => $name]]);
+    }
+    case 'family_invite': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth(); $uid = (int) $u['id'];
+        $st = db()->prepare('SELECT family_id FROM zr_family_members WHERE user_id = ?'); $st->execute([$uid]);
+        $fid = $st->fetchColumn();
+        if (!$fid) fail(404, 'Вы не в семье');
+        $code = strtoupper(bin2hex(random_bytes(5)));
+        $until = now() + 7 * 86400000;
+        db()->prepare('INSERT INTO zr_family_invites (code, family_id, created_by, created, until) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$code, (int) $fid, $uid, now(), $until]);
+        out(['ok' => true, 'code' => $code, 'until' => $until]);
+    }
+    case 'family_join': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth(); $uid = (int) $u['id'];
+        $b = body();
+        $code = strtoupper(trim((string) ($b['code'] ?? '')));
+        $pdo = db();
+        $st = $pdo->prepare('SELECT family_id, until, used_by FROM zr_family_invites WHERE code = ?');
+        $st->execute([$code]);
+        $i = $st->fetch();
+        if (!$i || $i['used_by'] !== null || (int) $i['until'] < now()) fail(404, 'Код не найден или истёк');
+        $in = $pdo->prepare('SELECT family_id FROM zr_family_members WHERE user_id = ?'); $in->execute([$uid]);
+        if ($in->fetchColumn()) fail(400, 'Вы уже в семье');
+        $pdo->prepare('INSERT INTO zr_family_members (family_id, user_id, joined) VALUES (?, ?, ?)')->execute([(int) $i['family_id'], $uid, now()]);
+        $pdo->prepare('UPDATE zr_family_invites SET used_by = ?, used_at = ? WHERE code = ?')->execute([$uid, now(), $code]);
+        out(['ok' => true, 'family_id' => (int) $i['family_id']]);
+    }
+    case 'family_leave': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth(); $uid = (int) $u['id'];
+        $st = db()->prepare('SELECT family_id FROM zr_family_members WHERE user_id = ?'); $st->execute([$uid]);
+        $fid = $st->fetchColumn();
+        if (!$fid) out(['ok' => true]);
+        $f = db()->prepare('SELECT owner_id FROM zr_families WHERE id = ?'); $f->execute([(int) $fid]);
+        $owner = (int) $f->fetchColumn();
+        if ($owner === $uid) {
+            // Владелец уходит — семья распускается, общий список удаляется
+            db()->prepare('DELETE FROM zr_family_data WHERE family_id = ?')->execute([(int) $fid]);
+            db()->prepare('DELETE FROM zr_family_invites WHERE family_id = ?')->execute([(int) $fid]);
+            db()->prepare('DELETE FROM zr_family_members WHERE family_id = ?')->execute([(int) $fid]);
+            db()->prepare('DELETE FROM zr_families WHERE id = ?')->execute([(int) $fid]);
+        } else {
+            db()->prepare('DELETE FROM zr_family_members WHERE family_id = ? AND user_id = ?')->execute([(int) $fid, $uid]);
+        }
+        out(['ok' => true]);
+    }
+    case 'family_board': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth(); $uid = (int) $u['id'];
+        $b = body();
+        $st = db()->prepare('SELECT family_id FROM zr_family_members WHERE user_id = ?'); $st->execute([$uid]);
+        $fid = $st->fetchColumn();
+        if (!$fid) fail(404, 'Вы не в семье');
+        $items = $b['items'] ?? null;
+        if (!is_array($items)) fail(400, 'Нет списка');
+        $json = json_encode(array_values($items), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($json) > 200000) fail(413, 'Слишком большой список');
+        $pdo = db();
+        $st2 = $pdo->prepare('SELECT version FROM zr_family_data WHERE family_id = ? AND kind = ?'); $st2->execute([(int) $fid, 'board']);
+        $cur = $st2->fetch();
+        $curVer = $cur ? (int) $cur['version'] : 0;
+        $base = (int) ($b['base'] ?? 0);
+        if ($cur && $base !== $curVer) {
+            $bd = $pdo->prepare('SELECT version, updated, body FROM zr_family_data WHERE family_id = ? AND kind = ?'); $bd->execute([(int) $fid, 'board']);
+            $r = $bd->fetch();
+            out(['ok' => false, 'conflict' => true, 'version' => (int) $r['version'], 'updated' => (int) $r['updated'],
+                'items' => json_decode(gzdecode($r['body']), true)], 409);
+        }
+        $gz = gzencode($json, 6);
+        if ($cur) {
+            $pdo->prepare('UPDATE zr_family_data SET version = version + 1, updated = ?, by_user = ?, body = ? WHERE family_id = ? AND kind = ?')
+                ->execute([now(), $uid, $gz, (int) $fid, 'board']);
+        } else {
+            $pdo->prepare('INSERT INTO zr_family_data (family_id, kind, version, updated, by_user, body) VALUES (?, ?, 1, ?, ?, ?)')
+                ->execute([(int) $fid, 'board', now(), $uid, $gz]);
+        }
+        out(['ok' => true, 'version' => $curVer + 1]);
+    }
     case 'kp': {
         $u = auth();
         $key = meta_get('kp_key');

@@ -1,6 +1,7 @@
 package app.calstats
 
 import android.Manifest
+import kotlinx.serialization.json.*
 import android.app.Application
 import android.content.pm.PackageManager
 import android.database.ContentObserver
@@ -1196,6 +1197,150 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         resolver.registerContentObserver(CalendarContract.CONTENT_URI, true, o)
         observer = o
+    }
+
+    // ---------- Семья: общий доступ между аккаунтами (сервер zritm.ru) ----------
+    data class FamilyMember(val id: Int, val name: String, val email: String)
+    data class FamilyBoardItem(val id: String, val text: String, val done: Boolean = false, val by: String = "")
+    data class FamilyState(
+        val id: Int, val name: String, val owner: Int, val members: List<FamilyMember>,
+        val code: String?, val codeUntil: Long?, val boardVersion: Int, val boardItems: List<FamilyBoardItem>, val myId: Int = 0,
+    )
+    var family by mutableStateOf<FamilyState?>(null)
+        private set
+    var familyLoaded by mutableStateOf(false)
+        private set
+    var familyBusy by mutableStateOf(false)
+        private set
+    var familyError by mutableStateOf<String?>(null)
+
+    fun familyRefresh() {
+        val ctx = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(ctx)) { familyLoaded = true; return }
+        familyBusy = true
+        viewModelScope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { Cloud.request(ctx, "family") }
+                family = parseFamily(r, Cloud.email(ctx))
+                familyError = null
+            } catch (e: Exception) { familyError = e.message ?: "Ошибка" }
+            familyLoaded = true
+            familyBusy = false
+        }
+    }
+
+    private fun parseFamily(r: JsonObject, email: String): FamilyState? {
+        val f = (r["family"] as? JsonObject) ?: return null
+        val members = (f["members"] as? JsonArray)?.mapNotNull { m ->
+            val o = m as? JsonObject ?: return@mapNotNull null
+            FamilyMember(
+                (o["id"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null,
+                (o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["email"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            )
+        } ?: emptyList()
+        val board = f["board"] as? JsonObject
+        val items = (board?.get("items") as? JsonArray)?.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            FamilyBoardItem(
+                id,
+                (o["text"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["done"] as? JsonPrimitive)?.booleanOrNull == true,
+                (o["by"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            )
+        } ?: emptyList()
+        return FamilyState(
+            id = (f["id"] as? JsonPrimitive)?.intOrNull ?: 0,
+            name = (f["name"] as? JsonPrimitive)?.contentOrNull ?: "Семья",
+            owner = (f["owner"] as? JsonPrimitive)?.intOrNull ?: 0,
+            members = members,
+            code = (f["code"] as? JsonPrimitive)?.contentOrNull,
+            codeUntil = (f["codeUntil"] as? JsonPrimitive)?.longOrNull,
+            boardVersion = (board?.get("version") as? JsonPrimitive)?.intOrNull ?: 0,
+            boardItems = items,
+            myId = members.firstOrNull { it.email.equals(email, ignoreCase = true) }?.id ?: 0,
+        )
+    }
+
+    private fun familyPost(route: String, body: JsonObject): JsonObject {
+        val ctx = getApplication<android.app.Application>()
+        return Cloud.request(ctx, route, body.toString())
+    }
+
+    private fun familyAction(call: () -> JsonObject, ok: String = "Семья обновлена") {
+        if (familyBusy) return
+        familyBusy = true
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { call() }
+                message = ok
+                familyError = null
+            } catch (e: Exception) {
+                familyError = e.message ?: "Ошибка"
+                message = familyError
+            }
+            familyBusy = false
+            familyRefresh()
+        }
+    }
+
+    fun familyCreate(name: String) = familyAction({ familyPost("family_create", buildJsonObject { put("name", name.trim().ifBlank { "Семья" }) }) }, "Семья создана")
+    fun familyInvite() = familyAction({ familyPost("family_invite", buildJsonObject { }) }, "Код приглашения готов")
+    fun familyJoin(code: String) = familyAction({ familyPost("family_join", buildJsonObject { put("code", code.trim().uppercase()) }) }, "Вы присоединились к семье")
+    fun familyLeave() = familyAction({ familyPost("family_leave", buildJsonObject { }) }, "Вы вышли из семьи")
+
+    fun familyBoardAdd(text: String) {
+        val my = Cloud.name(getApplication()).ifBlank { Cloud.email(getApplication()) }
+        familyBoardChange { it + FamilyBoardItem(java.util.UUID.randomUUID().toString(), text.trim(), false, my) }
+    }
+
+    fun familyBoardToggle(id: String) = familyBoardChange { list -> list.map { if (it.id == id) it.copy(done = !it.done) else it } }
+
+    fun familyBoardRemove(id: String) = familyBoardChange { list -> list.filter { it.id != id } }
+
+    private fun familyBoardChange(transform: (List<FamilyBoardItem>) -> List<FamilyBoardItem>) {
+        val cur = family ?: return
+        if (familyBusy) return
+        val items = transform(cur.boardItems)
+        familyBusy = true
+        viewModelScope.launch {
+            try {
+                val ctx = getApplication<android.app.Application>()
+                val body = buildJsonObject {
+                    put("base", cur.boardVersion)
+                    put("items", buildJsonArray {
+                        items.forEach { i -> addJsonObject { put("id", i.id); put("text", i.text); put("done", i.done); put("by", i.by) } }
+                    })
+                }
+                val r = withContext(Dispatchers.IO) { Cloud.request(ctx, "family_board", body.toString()) }
+                if ((r["ok"] as? JsonPrimitive)?.booleanOrNull == true) {
+                    family = cur.copy(
+                        boardVersion = (r["version"] as? JsonPrimitive)?.intOrNull ?: (cur.boardVersion + 1),
+                        boardItems = items,
+                    )
+                } else {
+                    val serverItems = (r["items"] as? JsonArray)?.mapNotNull { e ->
+                        val o = e as? JsonObject ?: return@mapNotNull null
+                        val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                        FamilyBoardItem(
+                            id,
+                            (o["text"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            (o["done"] as? JsonPrimitive)?.booleanOrNull == true,
+                            (o["by"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                        )
+                    } ?: emptyList()
+                    family = cur.copy(
+                        boardVersion = (r["version"] as? JsonPrimitive)?.intOrNull ?: cur.boardVersion,
+                        boardItems = serverItems,
+                    )
+                    message = "Список обновили с другого телефона — показан свежий"
+                }
+            } catch (e: Exception) {
+                message = e.message ?: "Не удалось сохранить список"
+            }
+            familyBusy = false
+        }
     }
 
     override fun onCleared() {
