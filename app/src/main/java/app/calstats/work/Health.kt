@@ -51,6 +51,8 @@ data class FoodItem(
     val carbs: Double,
     val barcode: String? = null,
     val portion: Int = 100,
+    /** Состав продукта (из открытой базы или вручную). */
+    val composition: String = "",
 )
 
 /** Запись в дневнике питания (значения уже пересчитаны на вес порции). */

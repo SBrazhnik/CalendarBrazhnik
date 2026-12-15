@@ -20,6 +20,16 @@ data class ShopItem(
     val created: Long = System.currentTimeMillis(),
     val price: Long? = null,
     val store: String = "",
+    /** Вес/объём упаковки, г. */
+    val grams: Int? = null,
+    /** КБЖУ на 100 г (для продуктов). */
+    val kcal: Double = 0.0,
+    val protein: Double = 0.0,
+    val fat: Double = 0.0,
+    val carbs: Double = 0.0,
+    /** Состав продукта. */
+    val composition: String = "",
+    val link: String = "",
 )
 
 /** Цена товара в магазине — для подсказки «где дешевле». */

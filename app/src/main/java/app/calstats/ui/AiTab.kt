@@ -114,6 +114,7 @@ fun AiTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     listOf(
                         "Куда ушли деньги за месяц?", "Что у меня сегодня?", "Что просрочено?", "Как идут привычки?",
                         "Запиши трату 450 на такси", "Добавь задачу купить подарок жене",
+                        "Что приготовить из того, что есть дома?", "Что докупить по рецепту?",
                     ).forEach { q ->
                         FilterChip(selected = false, onClick = { vm.aiAsk(q) }, label = { Text(q) })
                     }
@@ -241,6 +242,7 @@ private fun AiConfigDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 listOf(
                     "finance" to "Финансы (сводка за месяц)", "tasks" to "Задачи", "calendar" to "Календарь (сегодня)",
                     "habits" to "Привычки", "health" to "Здоровье", "notes" to "Заметки (количество)", "family" to "Семья",
+                    "food" to "Еда: запасы дома, рецепты, дневник питания и норма",
                 ).forEach { (k, label) ->
                     Row(
                         Modifier.fillMaxWidth().clickable { mods = if (k in mods) mods - k else mods + k },

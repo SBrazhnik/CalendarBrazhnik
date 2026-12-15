@@ -14,7 +14,7 @@ import java.net.URLEncoder
 /** Open Food Facts — открытая база продуктов с калорийностью и штрихкодами (много российских товаров). */
 object FoodSearch {
     private const val UA = "ZelenyiRitm/1.0 (Android; personal diary)"
-    private const val FIELDS = "code,product_name,product_name_ru,brands,nutriments,serving_quantity"
+    private const val FIELDS = "code,product_name,product_name_ru,brands,nutriments,serving_quantity,ingredients_text,ingredients_text_ru"
 
     /** Сначала новый быстрый поиск Open Food Facts (search-a-licious), при сбое — старый cgi/search.pl. */
     suspend fun search(query: String): List<FoodItem> = withContext(Dispatchers.IO) {
@@ -55,6 +55,7 @@ object FoodSearch {
             carbs = num("carbohydrates_100g") ?: 0.0,
             barcode = str("code"),
             portion = serving?.takeIf { it in 1..2000 } ?: 100,
+            composition = (str("ingredients_text_ru") ?: str("ingredients_text") ?: "").take(500),
         )
     }
 }

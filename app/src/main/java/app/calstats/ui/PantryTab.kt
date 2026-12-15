@@ -1,4 +1,4 @@
-package app.calstats.ui
+﻿package app.calstats.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.calstats.Fmt
+import kotlin.math.roundToInt
 import app.calstats.MainViewModel
 import app.calstats.R
 import app.calstats.work.ShopItem
@@ -63,6 +64,7 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val today = vm.today
     var add by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<StockItem?>(null) }
+    var logFood by remember { mutableStateOf<StockItem?>(null) }
     fun exp(item: StockItem): LocalDate? = item.expires?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     fun daysLeft(item: StockItem): Long? = exp(item)?.let { ChronoUnit.DAYS.between(today, it) }
 
@@ -123,11 +125,13 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                                 else -> "годен до " + Fmt.dateNoYear(LocalDate.parse(e))
                                             }
                                         },
+                                        s.kcal.takeIf { it > 0 }?.let { k -> "ккал ${k.roundToInt()} / 100 г" },
                                     ).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = when { d == null -> MaterialTheme.colorScheme.onSurfaceVariant; d < 0 -> MaterialTheme.colorScheme.error; d <= 3 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.onSurfaceVariant },
                                 )
                             }
+                            if (s.kcal > 0) TextButton(onClick = { logFood = s }) { Text("🍽") }
                             if (d != null && d <= 3) TextButton(onClick = {
                                 val n = addToShopping(s)
                                 vm.message = if (n > 0) "«${s.name}» добавлено в покупки" else "«${s.name}» уже есть в списке покупок"
@@ -143,6 +147,46 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     }
     if (add) StockDialog(vm, StockItem(newId(), "")) { add = false }
     edit?.let { s -> StockDialog(vm, s) { edit = null } }
+    logFood?.let { s -> LogStockDialog(vm, s) { logFood = null } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LogStockDialog(vm: MainViewModel, s: StockItem, onDismiss: () -> Unit) {
+    var grams by remember { mutableStateOf("100") }
+    var meal by remember { mutableStateOf(app.calstats.work.Meal.SNACK) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Съедено: ${s.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    grams, { v -> grams = v.filter { it.isDigit() } }, label = { Text("Граммы") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                )
+                Text("Приём пищи", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    app.calstats.work.Meal.entries.forEach { m ->
+                        FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(m.emoji + " " + m.title) })
+                    }
+                }
+                Text(
+                    "В дневник питания: ${(s.kcal * (grams.toIntOrNull() ?: 100) / 100).roundToInt()} ккал",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val g = grams.toIntOrNull()?.takeIf { it > 0 } ?: 100
+                val f = app.calstats.work.FoodItem(s.name, s.kcal, s.protein, s.fat, s.carbs)
+                vm.updateWork { ws -> app.calstats.work.HealthOps.addFood(ws, app.calstats.work.HealthMath.portion(f, g, vm.today, meal), f) }
+                vm.message = "🍽 ${s.name}: $g г записано в дневник питания"
+                onDismiss()
+            }) { Text("Записать") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -154,6 +198,12 @@ private fun StockDialog(vm: MainViewModel, s: StockItem, onDismiss: () -> Unit) 
     var qty by remember { mutableStateOf(s.qty) }
     var category by remember { mutableStateOf(s.category) }
     var expires by remember { mutableStateOf(s.expires?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
+    var composition by remember { mutableStateOf(s.composition) }
+    var link by remember { mutableStateOf(s.link) }
+    var kcal by remember { mutableStateOf(numText(s.kcal)) }
+    var protein by remember { mutableStateOf(numText(s.protein)) }
+    var fat by remember { mutableStateOf(numText(s.fat)) }
+    var carbs by remember { mutableStateOf(numText(s.carbs)) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Запас" else "Что есть дома") },
@@ -171,12 +221,43 @@ private fun StockDialog(vm: MainViewModel, s: StockItem, onDismiss: () -> Unit) 
                     }) { Text(expires?.let { "Годен до " + Fmt.dateNoYear(it) } ?: "Срок годности…") }
                     if (expires != null) TextButton(onClick = { expires = null }) { Text("✕") }
                 }
+                Text("КБЖУ на 100 г (для дневника питания)", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        kcal, { v -> kcal = v.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f),
+                        label = { Text("Ккал") }, singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    )
+                    OutlinedTextField(
+                        protein, { v -> protein = v.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f),
+                        label = { Text("Белки") }, singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        fat, { v -> fat = v.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f),
+                        label = { Text("Жиры") }, singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    )
+                    OutlinedTextField(
+                        carbs, { v -> carbs = v.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.weight(1f),
+                        label = { Text("Углеводы") }, singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    )
+                }
+                OutlinedTextField(composition, { composition = it }, label = { Text("Состав (по желанию)") })
+                OutlinedTextField(link, { link = it }, label = { Text("Ссылка на товар") }, singleLine = true)
             }
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork { w ->
-                    val item = s.copy(name = name.trim(), qty = qty.trim(), category = category, expires = expires?.toString())
+                    val item = s.copy(
+                        name = name.trim(), qty = qty.trim(), category = category, expires = expires?.toString(),
+                        composition = composition.trim(), link = link.trim(),
+                        kcal = parseNum(kcal), protein = parseNum(protein), fat = parseNum(fat), carbs = parseNum(carbs),
+                    )
                     if (w.stock.any { it.id == item.id }) w.copy(stock = w.stock.map { if (it.id == item.id) item else it })
                     else w.copy(stock = w.stock + item)
                 }
@@ -194,6 +275,14 @@ private fun StockDialog(vm: MainViewModel, s: StockItem, onDismiss: () -> Unit) 
         },
     )
 }
+
+private fun numText(v: Double): String = when {
+    v <= 0.0 -> ""
+    v == Math.floor(v) -> v.toInt().toString()
+    else -> v.toString().replace('.', ',')
+}
+
+private fun parseNum(s: String): Double = s.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
 
 private fun plural(n: Int): String {
     val a = Math.abs(n) % 100
