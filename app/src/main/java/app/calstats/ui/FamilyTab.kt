@@ -348,6 +348,7 @@ private fun FamilyAccessCard(vm: MainViewModel) {
                         "wish" to "Желания", "wardrobe" to "Гардероб", "property" to "Имущество", "stock" to "Запасы",
                         "note" to "Заметки", "folder" to "Папки заметок", "movie" to "Кино", "reading" to "Чтение",
                         "trip" to "Поездки", "goal" to "Цели", "recipe" to "Рецепты",
+                        "event" to "События", "habit" to "Привычки", "budget" to "Бюджеты", "expense" to "Расходы", "doc" to "Документы",
                     )[k] ?: k
                     Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
                     list.forEach { i ->
@@ -390,59 +391,90 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val kinds = listOf(
         "Покупки", "Дела по дому", "Желания", "Гардероб", "Имущество", "Запасы", "Задачи",
         "Заметки", "Папки заметок", "Кино", "Чтение", "Поездки", "Цели", "Рецепты",
+        "События", "Привычки", "Бюджеты", "Расходы", "Документы",
     )
     var kind by remember { mutableStateOf("Покупки") }
-    val options: List<Pair<String, String>> = remember(kind, w) {
+    val options: List<Triple<String, String, String>> = remember(kind, w, vm.instances) {
         when (kind) {
             "Задачи" -> w.issues.filter { it.status != app.calstats.work.Status.DONE }.map { i ->
-                i.title to (i.dueDate?.let { d -> "до ${app.calstats.Fmt.dateNoYear(d)}" } ?: "")
+                Triple(i.title, i.dueDate?.let { d -> "до ${app.calstats.Fmt.dateNoYear(d)}" } ?: "", "task:${i.id}")
             }
             "Покупки" -> w.shopLists.filter { !it.archived }.map { l ->
                 val open = w.shopItems.filter { it.listId == l.id && !it.done }.joinToString(", ") { it.name }
-                l.name to open.take(120)
+                Triple(l.name, open.take(120), "shopping:${l.id}")
             }
-            "Дела по дому" -> w.chores.map { c -> c.title to (if (c.everyDays > 0) "каждые ${c.everyDays} дн." else "") }
+            "Дела по дому" -> w.chores.map { c -> Triple(c.title, if (c.everyDays > 0) "каждые ${c.everyDays} дн." else "", "chore:${c.id}") }
             "Желания" -> w.wishLists.filter { !it.archived }.map { l ->
                 val ws = w.wishes.filter { it.listId == l.id }.joinToString(", ") { it.title }
-                (l.emoji + " " + l.title.ifBlank { l.occasion.ifBlank { "Список желаний" } }) to ws.take(120)
+                Triple(l.emoji + " " + l.title.ifBlank { l.occasion.ifBlank { "Список желаний" } }, ws.take(120), "wish:${l.id}")
             }
             "Гардероб" -> w.wardrobe.map { g ->
-                g.name to listOf(g.category, g.season, g.color).filter { it.isNotBlank() }.joinToString(" · ")
+                Triple(g.name, listOf(g.category, g.season, g.color).filter { it.isNotBlank() }.joinToString(" · "), "wardrobe:${g.id}")
             }
             "Имущество" -> w.property.map { p ->
-                p.name to listOfNotNull(p.category, p.price.takeIf { it > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · ")
+                Triple(p.name, listOfNotNull(p.category, p.price.takeIf { it > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · "), "property:${p.id}")
             }
             "Запасы" -> w.stock.map { s ->
-                s.name to listOfNotNull(s.qty.takeIf { it.isNotBlank() }, s.expires?.let { e -> "до $e" }).joinToString(" · ")
+                Triple(s.name, listOfNotNull(s.qty.takeIf { it.isNotBlank() }, s.expires?.let { e -> "до $e" }).joinToString(" · "), "stock:${s.id}")
             }
             "Заметки" -> w.notes.filter { !it.archived }.map { n ->
                 val folder = w.noteFolders.firstOrNull { it.id == n.folderId }?.name
-                n.title.ifBlank { n.body.lineSequence().firstOrNull().orEmpty().take(60) } to
-                    listOfNotNull(folder?.let { "папка: $it" }, if (n.isChecklist) "чек-лист" else null, n.body.take(80).takeIf { it.isNotBlank() && n.title.isNotBlank() }).joinToString(" · ")
+                Triple(
+                    n.title.ifBlank { n.body.lineSequence().firstOrNull().orEmpty().take(60) },
+                    listOfNotNull(folder?.let { "папка: $it" }, if (n.isChecklist) "чек-лист" else null, n.body.take(80).takeIf { it.isNotBlank() && n.title.isNotBlank() }).joinToString(" · "),
+                    "note:${n.id}",
+                )
             }
             "Папки заметок" -> w.noteFolders.map { f ->
                 val items = w.notes.filter { !it.archived && it.folderId == f.id }
-                f.name to (items.joinToString(", ") { it.title.ifBlank { "без названия" } }.take(120).ifBlank { "заметок: 0" })
+                Triple(f.name, items.joinToString(", ") { it.title.ifBlank { "без названия" } }.take(120).ifBlank { "заметок: 0" }, "folder:${f.id}")
             }
             "Кино" -> w.movies.map { m ->
-                (m.title + (m.year?.let { y -> " ($y)" } ?: "")) to
-                    listOfNotNull(m.status.title, m.genres.take(3).joinToString(", ").takeIf { it.isNotBlank() }).joinToString(" · ")
+                Triple(
+                    m.title + (m.year?.let { y -> " ($y)" } ?: ""),
+                    listOfNotNull(m.status.title, m.genres.take(3).joinToString(", ").takeIf { it.isNotBlank() }).joinToString(" · "),
+                    "movie:${m.id}",
+                )
             }
             "Чтение" -> w.readBooks.map { b ->
-                (b.title + if (b.author.isNotBlank()) " — ${b.author}" else "") to
-                    listOfNotNull(b.status.title, b.kind.title, if (b.total > 0) "${b.current}/${b.total}" else null).joinToString(" · ")
+                Triple(
+                    b.title + if (b.author.isNotBlank()) " — ${b.author}" else "",
+                    listOfNotNull(b.status.title, b.kind.title, if (b.total > 0) "${b.current}/${b.total}" else null).joinToString(" · "),
+                    "reading:${b.id}",
+                )
             }
             "Поездки" -> w.trips.map { t ->
-                (t.title + if (t.place.isNotBlank() && t.place != t.title) " — ${t.place}" else "") to
-                    listOfNotNull(t.start.takeIf { it.isNotBlank() }, t.end.takeIf { it.isNotBlank() && it != t.start }, t.budget.takeIf { b -> b > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · ")
+                Triple(
+                    t.title + if (t.place.isNotBlank() && t.place != t.title) " — ${t.place}" else "",
+                    listOfNotNull(t.start.takeIf { it.isNotBlank() }, t.end.takeIf { it.isNotBlank() && it != t.start }, t.budget.takeIf { b -> b > 0 }?.let { app.calstats.work.SplitMath.money(it) }).joinToString(" · "),
+                    "trip:${t.id}",
+                )
             }
             "Цели" -> w.lifeGoals.filter { !it.done }.map { g ->
-                g.title to
-                    listOfNotNull(g.area.takeIf { it.isNotBlank() }, if (g.steps.isNotEmpty()) "шагов: ${g.steps.count { it.done }}/${g.steps.size}" else null, "год ${g.year}").joinToString(" · ")
+                Triple(g.title, listOfNotNull(g.area.takeIf { it.isNotBlank() }, if (g.steps.isNotEmpty()) "шагов: ${g.steps.count { it.done }}/${g.steps.size}" else null, "год ${g.year}").joinToString(" · "), "goal:${g.id}")
             }
             "Рецепты" -> w.recipes.map { r ->
-                r.title to
-                    listOfNotNull(r.minutes?.takeIf { it > 0 }?.let { "$it мин" }, if (r.ingredients.isNotEmpty()) "ингредиентов: ${r.ingredients.size}" else null).joinToString(" · ")
+                Triple(r.title, listOfNotNull(r.minutes?.takeIf { it > 0 }?.let { "$it мин" }, if (r.ingredients.isNotEmpty()) "ингредиентов: ${r.ingredients.size}" else null).joinToString(" · "), "recipe:${r.id}")
+            }
+            "События" -> vm.instances.distinctBy { it.eventId }.sortedByDescending { it.begin }.take(200).map { e ->
+                val day = java.time.Instant.ofEpochMilli(e.begin).atZone(vm.zone).toLocalDate()
+                Triple(
+                    e.title,
+                    app.calstats.Fmt.dateNoYear(day) + if (e.allDay) " · весь день" else " · " + app.calstats.Fmt.time(java.time.Instant.ofEpochMilli(e.begin).atZone(vm.zone).toLocalTime()),
+                    "event:${e.eventId}",
+                )
+            }
+            "Привычки" -> w.habits.filter { !it.archived }.map { h ->
+                Triple(h.name, if (h.perWeek != null) "${h.perWeek} раз в неделю" else "цель ${h.target}", "habit:${h.id}")
+            }
+            "Бюджеты" -> w.budgets.map { b ->
+                Triple(w.category(b.categoryId)?.name ?: "Бюджет", "лимит " + app.calstats.work.SplitMath.money(b.monthlyLimit), "budget:${b.id}")
+            }
+            "Расходы" -> w.expenses.map { e ->
+                Triple(e.title + " — " + app.calstats.work.SplitMath.money(e.amount), (w.books.firstOrNull { it.id == e.bookId }?.name ?: "") + " · " + e.date, "expense:${e.id}")
+            }
+            "Документы" -> w.documents.filter { !it.archived }.map { d ->
+                Triple(d.kind.title + ": " + d.name, d.expires?.let { e -> "до $e" } ?: "", "doc:${d.id}")
             }
             else -> emptyList()
         }
@@ -461,7 +493,7 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     kinds.forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) }) }
                 }
                 if (options.isEmpty()) Text("В этом разделе пока нечего поделиться.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                options.forEachIndexed { i, (title, sub) ->
+                options.forEachIndexed { i, (title, sub, _) ->
                     Row(
                         Modifier.fillMaxWidth().clickable { checked = if (i in checked) checked - i else checked + i },
                         verticalAlignment = Alignment.CenterVertically,
@@ -482,7 +514,9 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         "Задачи" -> "task"; "Покупки" -> "shopping"; "Дела по дому" -> "chore"; "Желания" -> "wish"
                         "Гардероб" -> "wardrobe"; "Имущество" -> "property"; "Запасы" -> "stock"
                         "Заметки" -> "note"; "Папки заметок" -> "folder"; "Кино" -> "movie"; "Чтение" -> "reading"
-                        "Поездки" -> "trip"; "Цели" -> "goal"; "Рецепты" -> "recipe"; else -> "board"
+                        "Поездки" -> "trip"; "Цели" -> "goal"; "Рецепты" -> "recipe"
+                        "События" -> "event"; "Привычки" -> "habit"; "Бюджеты" -> "budget"; "Расходы" -> "expense"; "Документы" -> "doc"
+                        else -> "board"
                     },
                     checked.sorted().map { options[it] },
                 )

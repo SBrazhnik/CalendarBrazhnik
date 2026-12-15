@@ -1201,7 +1201,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Семья: общий доступ между аккаунтами (сервер zritm.ru) ----------
     data class FamilyMember(val id: Int, val name: String, val email: String)
-    data class FamilyBoardItem(val id: String, val text: String, val done: Boolean = false, val by: String = "", val kind: String = "board", val sub: String = "")
+    data class FamilyBoardItem(
+        val id: String, val text: String, val done: Boolean = false, val by: String = "", val kind: String = "board",
+        val sub: String = "", val ref: String = "", val owner: String = "",
+    )
     data class FamilyState(
         val id: Int, val name: String, val owner: Int, val members: List<FamilyMember>,
         val code: String?, val codeUntil: Long?, val boardVersion: Int, val boardItems: List<FamilyBoardItem>, val myId: Int = 0,
@@ -1219,13 +1222,149 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!Cloud.loggedIn(ctx)) { familyLoaded = true; return }
         familyBusy = true
         viewModelScope.launch {
+            var followed: List<FamilyBoardItem>? = null
             try {
                 val r = withContext(Dispatchers.IO) { Cloud.request(ctx, "family") }
-                family = parseFamily(r, Cloud.email(ctx))
+                val f = parseFamily(r, Cloud.email(ctx))
+                family = f
+                if (f != null) followed = followList(f.boardItems)
                 familyError = null
             } catch (e: Exception) { familyError = e.message ?: "Ошибка" }
             familyLoaded = true
             familyBusy = false
+            // «Поделиться и следить»: обновления моих записей уходят в общий список
+            followed?.let { list -> familyBoardChange { list } }
+        }
+    }
+
+    /** Обновить общие записи, которые я делюсь, по текущим данным модулей. */
+    private fun followList(list: List<FamilyBoardItem>): List<FamilyBoardItem>? {
+        val me = Cloud.email(getApplication())
+        var changed = false
+        val out = list.mapNotNull { it ->
+            if (it.owner != me || it.ref.isBlank()) return@mapNotNull it
+            val n = followItem(it)
+            if (n == null) { changed = true; null } else { if (n != it) changed = true; n }
+        }
+        return if (changed) out else null
+    }
+
+    private fun followItem(it: FamilyBoardItem): FamilyBoardItem? {
+        val w = work
+        val id = it.ref.substringAfter(':')
+        return when (it.ref.substringBefore(':')) {
+            "task" -> w.issues.firstOrNull { it.id == id }?.let { i ->
+                it.copy(
+                    text = i.title,
+                    sub = i.dueDate?.let { d -> "до " + app.calstats.Fmt.dateNoYear(d) } ?: "",
+                    done = it.done || i.status == app.calstats.work.Status.DONE,
+                )
+            }
+            "shopping" -> w.shopLists.firstOrNull { it.id == id }?.let { l ->
+                val open = w.shopItems.filter { x -> x.listId == id && !x.done }.joinToString(", ") { it.name }
+                it.copy(text = l.name, sub = open.take(120))
+            }
+            "chore" -> w.chores.firstOrNull { it.id == id }?.let { c ->
+                it.copy(text = c.title, sub = if (c.everyDays > 0) "каждые ${c.everyDays} дн." else "")
+            }
+            "wish" -> w.wishLists.firstOrNull { it.id == id }?.let { l ->
+                val ws = w.wishes.filter { x -> x.listId == l.id }.joinToString(", ") { it.title }
+                it.copy(text = l.emoji + " " + l.title.ifBlank { l.occasion.ifBlank { "Список желаний" } }, sub = ws.take(120))
+            }
+            "wardrobe" -> w.wardrobe.firstOrNull { it.id == id }?.let { g ->
+                it.copy(text = g.name, sub = listOf(g.category, g.season, g.color).filter { x -> x.isNotBlank() }.joinToString(" · "))
+            }
+            "property" -> w.property.firstOrNull { it.id == id }?.let { p ->
+                it.copy(
+                    text = p.name,
+                    sub = listOfNotNull(p.category, p.price.takeIf { x -> x > 0 }?.let { m -> app.calstats.work.SplitMath.money(m) }).joinToString(" · "),
+                )
+            }
+            "stock" -> w.stock.firstOrNull { it.id == id }?.let { s ->
+                it.copy(
+                    text = s.name,
+                    sub = listOfNotNull(s.qty.takeIf { x -> x.isNotBlank() }, s.expires?.let { e -> "до $e" }).joinToString(" · "),
+                )
+            }
+            "note" -> w.notes.firstOrNull { it.id == id }?.let { n ->
+                val folder = w.noteFolders.firstOrNull { it.id == n.folderId }?.name
+                it.copy(
+                    text = n.title.ifBlank { n.body.lineSequence().firstOrNull().orEmpty().take(60) },
+                    sub = listOfNotNull(
+                        folder?.let { f -> "папка: $f" },
+                        if (n.isChecklist) "чек-лист" else null,
+                        n.body.take(80).takeIf { b -> b.isNotBlank() && n.title.isNotBlank() },
+                    ).joinToString(" · "),
+                )
+            }
+            "folder" -> w.noteFolders.firstOrNull { it.id == id }?.let { f ->
+                val items = w.notes.filter { n -> !n.archived && n.folderId == f.id }
+                it.copy(text = f.name, sub = items.joinToString(", ") { n -> n.title.ifBlank { "без названия" } }.take(120).ifBlank { "заметок: 0" })
+            }
+            "movie" -> w.movies.firstOrNull { it.id == id }?.let { m ->
+                it.copy(
+                    text = m.title + (m.year?.let { y -> " ($y)" } ?: ""),
+                    sub = listOfNotNull(m.status.title, m.genres.take(3).joinToString(", ").takeIf { x -> x.isNotBlank() }).joinToString(" · "),
+                )
+            }
+            "reading" -> w.readBooks.firstOrNull { it.id == id }?.let { b ->
+                it.copy(
+                    text = b.title + if (b.author.isNotBlank()) " — ${b.author}" else "",
+                    sub = listOfNotNull(b.status.title, b.kind.title, if (b.total > 0) "${b.current}/${b.total}" else null).joinToString(" · "),
+                )
+            }
+            "trip" -> w.trips.firstOrNull { it.id == id }?.let { t ->
+                it.copy(
+                    text = t.title + if (t.place.isNotBlank() && t.place != t.title) " — ${t.place}" else "",
+                    sub = listOfNotNull(
+                        t.start.takeIf { x -> x.isNotBlank() },
+                        t.end.takeIf { x -> x.isNotBlank() && x != t.start },
+                        t.budget.takeIf { x -> x > 0 }?.let { x -> app.calstats.work.SplitMath.money(x) },
+                    ).joinToString(" · "),
+                )
+            }
+            "goal" -> w.lifeGoals.firstOrNull { it.id == id }?.let { g ->
+                it.copy(
+                    text = g.title,
+                    sub = listOfNotNull(
+                        g.area.takeIf { x -> x.isNotBlank() },
+                        if (g.steps.isNotEmpty()) "шагов: ${g.steps.count { s -> s.done }}/${g.steps.size}" else null,
+                        "год ${g.year}",
+                    ).joinToString(" · "),
+                )
+            }
+            "recipe" -> w.recipes.firstOrNull { it.id == id }?.let { r ->
+                it.copy(
+                    text = r.title,
+                    sub = listOfNotNull(
+                        r.minutes?.takeIf { x -> x > 0 }?.let { x -> "$x мин" },
+                        if (r.ingredients.isNotEmpty()) "ингредиентов: ${r.ingredients.size}" else null,
+                    ).joinToString(" · "),
+                )
+            }
+            "event" -> instances.firstOrNull { it.eventId == id.toLongOrNull() }?.let { e ->
+                val day = java.time.Instant.ofEpochMilli(e.begin).atZone(zone).toLocalDate()
+                it.copy(
+                    text = e.title,
+                    sub = app.calstats.Fmt.dateNoYear(day) + if (e.allDay) " · весь день" else " · " + app.calstats.Fmt.time(java.time.Instant.ofEpochMilli(e.begin).atZone(zone).toLocalTime()),
+                )
+            }
+            "habit" -> w.habits.firstOrNull { it.id == id }?.let { h ->
+                it.copy(text = h.name, sub = if (h.perWeek != null) "${h.perWeek} раз в неделю" else "цель ${h.target}")
+            }
+            "budget" -> w.budgets.firstOrNull { it.id == id }?.let { b ->
+                it.copy(text = w.category(b.categoryId)?.name ?: "Бюджет", sub = "лимит " + app.calstats.work.SplitMath.money(b.monthlyLimit))
+            }
+            "expense" -> w.expenses.firstOrNull { it.id == id }?.let { e ->
+                it.copy(
+                    text = e.title + " — " + app.calstats.work.SplitMath.money(e.amount),
+                    sub = (w.books.firstOrNull { it.id == e.bookId }?.name ?: "") + " · " + e.date,
+                )
+            }
+            "doc" -> w.documents.firstOrNull { it.id == id }?.let { d ->
+                it.copy(text = d.kind.title + ": " + d.name, sub = d.expires?.let { e -> "до $e" } ?: "")
+            }
+            else -> it
         }
     }
 
@@ -1250,6 +1389,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 (o["by"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                 (o["kind"] as? JsonPrimitive)?.contentOrNull ?: "board",
                 (o["sub"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["ref"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                (o["owner"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             )
         } ?: emptyList()
         return FamilyState(
@@ -1297,13 +1438,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         familyBoardChange { it + FamilyBoardItem(java.util.UUID.randomUUID().toString(), text.trim(), false, my) }
     }
 
-    /** Поделиться выбранными записями модуля (тип — раздел общего списка). */
-    fun familyBoardShare(kind: String, entries: List<Pair<String, String>>) {
+    /** Поделиться выбранными записями модуля (тип — раздел общего списка). Triple: текст, подробности, ссылка на исходную запись. */
+    fun familyBoardShare(kind: String, entries: List<Triple<String, String, String>>) {
         if (entries.isEmpty()) return
         val my = Cloud.name(getApplication()).ifBlank { Cloud.email(getApplication()) }
+        val me = Cloud.email(getApplication())
         familyBoardChange { cur ->
-            cur + entries.map { (t, sub) ->
-                FamilyBoardItem(java.util.UUID.randomUUID().toString(), t.trim(), false, my, kind, sub)
+            cur + entries.map { (t, sub, ref) ->
+                FamilyBoardItem(java.util.UUID.randomUUID().toString(), t.trim(), false, my, kind, sub, ref, me)
             }
         }
     }
@@ -1323,7 +1465,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val body = buildJsonObject {
                     put("base", cur.boardVersion)
                     put("items", buildJsonArray {
-                        items.forEach { i -> addJsonObject { put("id", i.id); put("text", i.text); put("done", i.done); put("by", i.by); put("kind", i.kind); put("sub", i.sub) } }
+                        items.forEach { i -> addJsonObject { put("id", i.id); put("text", i.text); put("done", i.done); put("by", i.by); put("kind", i.kind); put("sub", i.sub); put("ref", i.ref); put("owner", i.owner) } }
                     })
                 }
                 val r = withContext(Dispatchers.IO) { Cloud.request(ctx, "family_board", body.toString()) }
@@ -1343,6 +1485,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             (o["by"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                             (o["kind"] as? JsonPrimitive)?.contentOrNull ?: "board",
                             (o["sub"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            (o["ref"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            (o["owner"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                         )
                     } ?: emptyList()
                     family = cur.copy(
