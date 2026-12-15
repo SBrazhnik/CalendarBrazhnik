@@ -275,6 +275,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val enabledModules: List<Tab> get() = moduleOrder.filter { it !in disabledModules }
 
+    /** NFC-метка, которую сейчас пишем (URI zritm://nfc/…); null — в обычном режиме чтения. */
+    var nfcWritePayload by mutableStateOf<String?>(null)
+
+    /** Касание NFC-метки: выполнить действие, записанное на метке. */
+    fun handleNfc(uri: String) {
+        val path = uri.removePrefix("zritm://").removePrefix("nfc/").trim('/')
+        val parts = path.split('/')
+        when (parts.firstOrNull()) {
+            "habit" -> {
+                val h = work.habits.firstOrNull { it.id == parts.getOrNull(1) }
+                if (h == null) message = "Привычка с этой метки не найдена"
+                else {
+                    updateWork { app.calstats.work.HabitOps.tap(it, h, today) }
+                    message = "✓ ${h.name}"
+                }
+            }
+            "chore" -> {
+                val c = work.chores.firstOrNull { it.id == parts.getOrNull(1) }
+                if (c == null) message = "Дело с этой метки не найдено"
+                else {
+                    updateWork { x -> x.copy(chores = x.chores.map { if (it.id == c.id) app.calstats.work.Chores.done(it, today) else it }) }
+                    message = "✓ ${c.title}"
+                }
+            }
+            "water" -> message = "✓ " + applySmart(app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.WATER, "250 мл", ml = 250))
+            "quick" -> {
+                stack.clear(); stack.add(Screen.Main); tab = Tab.HOME; quickInput = true
+            }
+            else -> message = "NFC-метка не распознана"
+        }
+    }
+
     /** Мастер первоначальной настройки — показывается один раз. */
     var onboarding by mutableStateOf(!uiPrefs.getBoolean("onboarded", false))
 

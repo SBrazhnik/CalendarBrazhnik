@@ -63,6 +63,37 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
     }
 
+    /** Записать на поднесённую NFC-метку URI действия. */
+    private fun writeNfcTag(intent: Intent): Boolean {
+        val payload = vm.nfcWritePayload ?: return false
+        val tag: android.nfc.Tag? = intent.getParcelableExtra(android.nfc.NfcAdapter.EXTRA_TAG)
+        if (tag == null) return false
+        val msg = android.nfc.NdefMessage(android.nfc.NdefRecord.createUri(payload))
+        val ndef = android.nfc.tech.Ndef.get(tag)
+        if (ndef != null) {
+            runCatching { ndef.connect(); ndef.writeNdefMessage(msg) }
+                .onSuccess { vm.message = "Метка записана"; vm.nfcWritePayload = null }
+                .onFailure { vm.message = "Не удалось записать метку: ${it.message}" }
+            return true
+        }
+        val fmt = android.nfc.tech.NdefFormatable.get(tag)
+        if (fmt != null) {
+            runCatching { fmt.connect(); fmt.format(msg) }
+                .onSuccess { vm.message = "Метка записана"; vm.nfcWritePayload = null }
+                .onFailure { vm.message = "Не удалось записать метку: ${it.message}" }
+            return true
+        }
+        vm.message = "Эта метка не поддерживает запись NDEF"
+        return true
+    }
+
+    private fun ndefText(intent: Intent): String? {
+        val msgs = intent.getParcelableArrayExtra(android.nfc.NfcAdapter.EXTRA_NDEF_MESSAGES) ?: return null
+        val m = msgs.firstOrNull() as? android.nfc.NdefMessage ?: return null
+        val rec = m.records.firstOrNull() ?: return null
+        return runCatching { rec.toUri()?.toString() ?: String(rec.payload) }.getOrNull()
+    }
+
     override fun onStart() {
         super.onStart()
         if (AppLock.shouldLock(this)) {
@@ -86,6 +117,16 @@ class MainActivity : ComponentActivity() {
 
     /** Текст или ссылка из другого приложения (Samsung Notes, Keep, Яндекс, браузер, маркетплейс). */
     private fun handleShare(intent: Intent?) {
+        // NFC-метка: запись (если включён режим записи) или выполнение действия с метки
+        val nfcAction = intent?.action
+        if (nfcAction == android.nfc.NfcAdapter.ACTION_TAG_DISCOVERED ||
+            nfcAction == android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED ||
+            nfcAction == android.nfc.NfcAdapter.ACTION_TECH_DISCOVERED
+        ) {
+            if (writeNfcTag(intent)) return
+            val raw = intent.data?.toString() ?: ndefText(intent)
+            if (raw != null) { vm.handleNfc(raw); return }
+        }
         // Файл карты .pkpass: «Открыть с помощью» или «Поделиться»
         val stream = intent?.data ?: (if (intent?.action == Intent.ACTION_SEND) intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM) else null)
         // Электронная книга: «Открыть с помощью → Зелёный ритм»
@@ -169,6 +210,12 @@ fun App(vm: MainViewModel) {
             snackbar.showSnackbar(msg)
             vm.message = null
         }
+    }
+    // NFC: пока идёт запись — перехватываем метки в приложении
+    val nfcCtx = LocalContext.current
+    LaunchedEffect(vm.nfcWritePayload) {
+        val act = nfcCtx as? Activity ?: return@LaunchedEffect
+        setNfcWriteMode(act, vm.nfcWritePayload != null)
     }
     val undo = vm.undo
     LaunchedEffect(undo) {
@@ -260,4 +307,26 @@ fun App(vm: MainViewModel) {
         Screen.About -> app.calstats.ui.AboutScreen(vm, snackbar)
     }
     }
+}
+
+/** Включить/выключить приём NFC-меток в приложении, пока идёт запись. */
+fun setNfcWriteMode(activity: Activity, enabled: Boolean) {
+    val adapter = runCatching { android.nfc.NfcAdapter.getDefaultAdapter(activity) }.getOrNull() ?: return
+    if (!enabled) {
+        runCatching { adapter.disableForegroundDispatch(activity) }
+        return
+    }
+    val flags = if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0
+    val pi = android.app.PendingIntent.getActivity(
+        activity, 0,
+        Intent(activity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        flags or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val tech = arrayOf(arrayOf(android.nfc.tech.Ndef::class.java.name, android.nfc.tech.NdefFormatable::class.java.name))
+    val filters = arrayOf(
+        android.content.IntentFilter(android.nfc.NfcAdapter.ACTION_TAG_DISCOVERED),
+        android.content.IntentFilter(android.nfc.NfcAdapter.ACTION_TECH_DISCOVERED),
+        android.content.IntentFilter(android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED).apply { addDataType("*/*") },
+    )
+    runCatching { adapter.enableForegroundDispatch(activity, pi, filters, tech) }
 }

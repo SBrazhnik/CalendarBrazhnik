@@ -219,6 +219,45 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 editRule?.let { r -> AutoRuleDialog(vm, r) { editRule = null } }
             }
 
+            Section("NFC-метки") {
+                var nfcPick by remember { mutableStateOf(false) }
+                Text(
+                    "Запишите на NFC-метку действие и касайтесь ею телефона: отметка привычки, дела, стакан воды или быстрая запись.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { nfcPick = true }, modifier = Modifier.fillMaxWidth()) { Text("Записать NFC-метку") }
+                vm.nfcWritePayload?.let {
+                    Text("Ждём метку… Приложите её к задней панели телефона.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (nfcPick) AlertDialog(
+                    onDismissRequest = { nfcPick = false },
+                    title = { Text("Что записать на метку") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            listOf(
+                                "🧹 Быстрая запись" to "zritm://nfc/quick",
+                                "💧 Добавить 250 мл воды" to "zritm://nfc/water",
+                            ).forEach { (label, uri) ->
+                                TextButton(onClick = { vm.nfcWritePayload = uri; nfcPick = false; vm.message = "Приложите метку к задней панели телефона" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                            }
+                            vm.work.habits.filter { !it.archived }.forEach { h ->
+                                TextButton(
+                                    onClick = { vm.nfcWritePayload = "zritm://nfc/habit/${h.id}"; nfcPick = false; vm.message = "Приложите метку к задней панели телефона" },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("🔁 Отметить: ${h.name}") }
+                            }
+                            vm.work.chores.forEach { c ->
+                                TextButton(
+                                    onClick = { vm.nfcWritePayload = "zritm://nfc/chore/${c.id}"; nfcPick = false; vm.message = "Приложите метку к задней панели телефона" },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("🏠 Отметить дело: ${c.title}") }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { nfcPick = false }) { Text("Закрыть") } },
+                )
+            }
+
             Section("Режим отпуска или болезни") {
                 val vac = remember(vm.now / 60_000, vacTick) { app.calstats.VacationMode.info(ctx) }
                 var showVacDialog by remember { mutableStateOf(false) }
