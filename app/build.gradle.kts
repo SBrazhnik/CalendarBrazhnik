@@ -76,6 +76,8 @@ dependencies {
     implementation("net.lingala.zip4j:zip4j:2.11.5")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Связь с приложением для умных часов Wear OS
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // Сканер документов (через сервисы Google Play, почти не увеличивает размер)
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
