@@ -150,6 +150,7 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Tab.PANTRY -> PantryTab(vm, snackbar)
                         Tab.FAMILY -> FamilyTab(vm, snackbar)
                         Tab.AI -> AiTab(vm, snackbar)
+                        Tab.WARDROBE -> WardrobeTab(vm, snackbar)
                         Tab.MONEY -> MoneyTab(vm, snackbar)
                         Tab.ANALYSIS -> AnalysisTab(vm, snackbar)
                         Tab.WISHES -> WishesTab(vm, snackbar)

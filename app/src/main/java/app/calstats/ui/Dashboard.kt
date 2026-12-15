@@ -412,7 +412,7 @@ private fun LargeCard(vm: MainViewModel, t: Tab) {
         Tab.WISHES -> WishesSummary(vm)
         Tab.NOTES -> NotesSummary(vm)
         Tab.ACCOUNTS, Tab.GUIDE, Tab.SHOPPING, Tab.CARDS, Tab.GOALS, Tab.JOURNAL, Tab.CAR, Tab.HOME_UTIL, Tab.PETS,
-        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES, Tab.PROPERTY, Tab.PANTRY, Tab.FAMILY, Tab.AI -> MediumTile(vm, t, Modifier.fillMaxWidth())
+        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES, Tab.PROPERTY, Tab.PANTRY, Tab.FAMILY, Tab.AI, Tab.WARDROBE -> MediumTile(vm, t, Modifier.fillMaxWidth())
         Tab.HOME -> {}
     }
 }
@@ -579,6 +579,11 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
         Tab.AI -> {
             val c = remember(vm.aiMessages) { vm.aiMessages.size }
             TileInfo(if (vm.aiKey.isBlank()) "—" else "$c", if (vm.aiKey.isBlank()) "нужен ключ" else "сообщений", if (vm.aiKey.isBlank()) "настройте в «Помощнике»" else "спросить о своей жизни")
+        }
+        Tab.WARDROBE -> {
+            val items = w.wardrobe.size
+            val wears = w.wardrobe.sumOf { it.wears }
+            TileInfo("$items", "вещей", if (wears > 0) "носка в среднем " + app.calstats.work.SplitMath.money(w.wardrobe.sumOf { it.price } / maxOf(wears, 1)) else "добавьте одежду")
         }
         Tab.MEALS -> {
             val today0 = w.mealPlans.filter { it.date == today.toString() }

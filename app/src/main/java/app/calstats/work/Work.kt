@@ -362,6 +362,8 @@ data class Workspace(
     val stock: List<StockItem> = emptyList(),
     /** Правила «если — то»: условия на расходы и автоматические действия. */
     val autoRules: List<AutoRule> = emptyList(),
+    /** Гардероб: одежда, обувь и аксессуары — стоимость, сезон, частота носки. */
+    val wardrobe: List<Garment> = emptyList(),
     val medLogs: List<MedLog> = emptyList(),
     val moods: List<Mood> = emptyList(),
     val cycles: List<CycleLog> = emptyList(),
