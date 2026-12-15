@@ -194,6 +194,10 @@ fun App(vm: MainViewModel) {
         app.calstats.ui.RegisterGate(vm)
         return
     }
+    if (vm.onboarding) {
+        app.calstats.ui.OnboardingScreen(vm)
+        return
+    }
     if (vm.thanksOpen) app.calstats.ui.ThanksDialog(vm) { vm.thanksOpen = false }
     vm.newsShow?.let { n ->
         // «Благодарность» администратор отправляет вручную — окно с номером и кнопкой «Я отправил»
