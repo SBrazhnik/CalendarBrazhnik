@@ -1,4 +1,4 @@
-﻿package app.calstats
+package app.calstats
 
 import android.Manifest
 import kotlinx.serialization.json.*
@@ -320,6 +320,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     data class AiAction(
         val type: String, val text: String, val amount: Long = 0, val category: String? = null,
         val date: String? = null, val time: String? = null, val end: String? = null, val items: List<String> = emptyList(),
+        val slot: String? = null, val steps: String? = null,
     )
     private val aiPrefs get() = getApplication<android.app.Application>().getSharedPreferences("ai", android.content.Context.MODE_PRIVATE)
     var aiEndpoint by mutableStateOf(aiPrefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1")
@@ -419,7 +420,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (fam.isNotEmpty()) appendLine("Члены семьи: " + fam.joinToString { it.name })
         }
         appendLine("Ты можешь предлагать действия. Если пользователь просит что-то добавить, создать или записать (задачу, расход, доход, покупки, заметку, событие) либо в его сообщении перечислено несколько таких записей — ответь ТОЛЬКО валидным JSON без markdown и без пояснений:")
-        appendLine("{\"answer\":\"краткий ответ пользователю\",\"actions\":[{\"type\":\"task|expense|income|shopping|note|event\",\"text\":\"...\",\"amount\":0,\"category\":\"...\",\"date\":\"YYYY-MM-DD\",\"time\":\"HH:MM\",\"end\":\"HH:MM\",\"items\":[\"молоко\"]}]}")
+        appendLine("{\"answer\":\"краткий ответ пользователю\",\"actions\":[{\"type\":\"task|expense|income|shopping|note|event|menu|recipe\",\"text\":\"...\",\"amount\":0,\"category\":\"...\",\"date\":\"YYYY-MM-DD\",\"time\":\"HH:MM\",\"end\":\"HH:MM\",\"items\":[\"молоко\"],\"slot\":\"LUNCH\",\"steps\":\"...\"}]}")
+        appendLine("menu — добавить блюдо в меню: text — название блюда, date, slot: BREAKFAST|LUNCH|DINNER|SNACK. recipe — новый рецепт: text — название, items — ингредиенты (\"Курица — 300 г\"), steps — как готовить, amount — ккал на порцию.")
         appendLine("Если спрашивают, что приготовить или что купить, — выбирай из запасов и рецептов; отмечай продукты с истекающим сроком; чего не хватает, можешь предложить добавить в покупки. Если действия не нужны — верни {\"answer\":\"...\",\"actions\":[]}. Даты считай от сегодняшней; поля, которых нет, не добавляй. Текст действий — короткий, на русском.")
     }
 
@@ -445,6 +447,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     time = (a["time"] as? JsonPrimitive)?.contentOrNull,
                     end = (a["end"] as? JsonPrimitive)?.contentOrNull,
                     items = (a["items"] as? JsonArray)?.mapNotNull { i -> (i as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
+                    slot = (a["slot"] as? JsonPrimitive)?.contentOrNull,
+                    steps = (a["steps"] as? JsonPrimitive)?.contentOrNull,
                 )
             }
             answer to actions
@@ -454,6 +458,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Подтверждение действия помощника: создаёт запись через общий быстрый ввод. */
     fun aiApply(a: AiAction) {
         val date = a.date?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
+        if (a.type == "menu") {
+            val title = a.text.trim()
+            if (title.isBlank()) { message = "Не понял блюдо для меню"; return }
+            val slot = app.calstats.work.MealSlot.entries.firstOrNull {
+                it.name.equals(a.slot.orEmpty(), true) || it.title.equals(a.slot.orEmpty(), true)
+            } ?: app.calstats.work.MealSlot.LUNCH
+            val day = date ?: today
+            aiActions = aiActions.filter { it != a }
+            updateWork { ws ->
+                val rec = ws.recipes.firstOrNull { it.title.equals(title, true) }
+                    ?: ws.recipes.firstOrNull { it.title.contains(title, true) || title.contains(it.title, true) }
+                ws.copy(mealPlans = ws.mealPlans + app.calstats.work.MealPlan(app.calstats.work.newId(), day.toString(), slot, rec?.id, title))
+            }
+            message = "🍽 ${slot.title}: $title"
+            return
+        }
+        if (a.type == "recipe") {
+            val title = a.text.trim()
+            if (title.isBlank()) { message = "Не понял название рецепта"; return }
+            val ings = a.items.map { l ->
+                val p = l.trim().split(Regex("\\s+[—–-]\\s+|:\\s*"), limit = 2)
+                app.calstats.work.RecipeIng(p[0].trim(), p.getOrNull(1)?.trim().orEmpty())
+            }.filter { it.name.isNotBlank() }
+            aiActions = aiActions.filter { it != a }
+            updateWork { ws ->
+                ws.copy(recipes = ws.recipes + app.calstats.work.Recipe(
+                    app.calstats.work.newId(), title, ingredients = ings, steps = a.steps.orEmpty(),
+                    kcal = a.amount.toInt().takeIf { it > 0 }, source = "Помощник",
+                ))
+            }
+            message = "🍲 Рецепт добавлен: $title"
+            return
+        }
         fun tm(s: String?): java.time.LocalTime? = s?.let { runCatching { java.time.LocalTime.parse(it.trim().padStart(5, '0')) }.getOrNull() }
         val r = when (a.type) {
             "task" -> app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.TASK, a.text.trim(), date = date)

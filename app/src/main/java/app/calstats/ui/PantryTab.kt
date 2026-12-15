@@ -1,4 +1,4 @@
-﻿package app.calstats.ui
+package app.calstats.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -204,6 +204,7 @@ private fun StockDialog(vm: MainViewModel, s: StockItem, onDismiss: () -> Unit) 
     var protein by remember { mutableStateOf(numText(s.protein)) }
     var fat by remember { mutableStateOf(numText(s.fat)) }
     var carbs by remember { mutableStateOf(numText(s.carbs)) }
+    var lookup by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Запас" else "Что есть дома") },
@@ -248,6 +249,7 @@ private fun StockDialog(vm: MainViewModel, s: StockItem, onDismiss: () -> Unit) 
                 }
                 OutlinedTextField(composition, { composition = it }, label = { Text("Состав (по желанию)") })
                 OutlinedTextField(link, { link = it }, label = { Text("Ссылка на товар") }, singleLine = true)
+                TextButton(onClick = { lookup = true }, enabled = name.isNotBlank()) { Text("🔍 Найти состав и КБЖУ в базе продуктов") }
             }
         },
         confirmButton = {
@@ -273,6 +275,53 @@ private fun StockDialog(vm: MainViewModel, s: StockItem, onDismiss: () -> Unit) 
                 TextButton(onClick = onDismiss) { Text("Отмена") }
             }
         },
+    )
+    if (lookup) LookupFoodDialog(vm, name, onDismiss = { lookup = false }) { f ->
+        composition = f.composition
+        kcal = numText(f.kcal)
+        protein = numText(f.protein)
+        fat = numText(f.fat)
+        carbs = numText(f.carbs)
+        lookup = false
+    }
+}
+
+@Composable
+private fun LookupFoodDialog(vm: MainViewModel, query: String, onDismiss: () -> Unit, onPick: (app.calstats.work.FoodItem) -> Unit) {
+    var results by remember(query) { mutableStateOf<List<app.calstats.work.FoodItem>?>(null) }
+    var error by remember(query) { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(query) {
+        try {
+            val r = app.calstats.health.FoodSearch.search(query)
+            results = r
+            if (r.isEmpty()) error = "Ничего не нашлось — заполните состав вручную"
+        } catch (e: Exception) { error = e.message ?: "Нет связи с базой продуктов" }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Состав и КБЖУ: $query") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Данные из открытой базы Open Food Facts (на 100 г).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (results == null) Text("Ищу…", style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                results?.take(8)?.forEach { f ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(f.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${f.kcal.roundToInt()} ккал · Б${f.protein.roundToInt()} Ж${f.fat.roundToInt()} У${f.carbs.roundToInt()} на 100 г" +
+                                if (f.composition.isNotBlank()) " · ${f.composition.take(80)}" else "",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { onPick(f) }) { Text("Заполнить") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
     )
 }
 

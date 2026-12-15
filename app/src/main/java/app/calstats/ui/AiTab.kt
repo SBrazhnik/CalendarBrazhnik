@@ -115,6 +115,7 @@ fun AiTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         "Куда ушли деньги за месяц?", "Что у меня сегодня?", "Что просрочено?", "Как идут привычки?",
                         "Запиши трату 450 на такси", "Добавь задачу купить подарок жене",
                         "Что приготовить из того, что есть дома?", "Что докупить по рецепту?",
+                        "Составь меню на завтра", "Придумай рецепт из курицы и риса",
                     ).forEach { q ->
                         FilterChip(selected = false, onClick = { vm.aiAsk(q) }, label = { Text(q) })
                     }
@@ -140,16 +141,19 @@ fun AiTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         val labels = mapOf(
                             "task" to "Задача", "expense" to "Расход", "income" to "Доход",
                             "shopping" to "Покупки", "note" to "Заметка", "event" to "Событие",
+                            "menu" to "Блюдо в меню", "recipe" to "Рецепт",
                         )
                         vm.aiActions.forEach { a ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text((labels[a.type] ?: a.type) + ": " + a.text, style = MaterialTheme.typography.bodyMedium)
                                     val sub = listOfNotNull(
-                                        if (a.amount > 0) app.calstats.work.SplitMath.money(a.amount) else null,
+                                        if (a.amount > 0) (if (a.type == "recipe") "${a.amount} ккал" else app.calstats.work.SplitMath.money(a.amount)) else null,
                                         a.category?.takeIf { it.isNotBlank() },
+                                        a.slot?.takeIf { it.isNotBlank() },
                                         listOfNotNull(a.date, a.time).joinToString(" ").takeIf { it.isNotBlank() },
                                         if (a.items.isNotEmpty()) a.items.joinToString(", ") else null,
+                                        a.steps?.takeIf { it.isNotBlank() }?.let { "как готовить: " + it.take(60) },
                                     ).joinToString(" · ")
                                     if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                                 }

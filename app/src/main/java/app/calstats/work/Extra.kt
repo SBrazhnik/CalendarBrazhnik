@@ -22,6 +22,10 @@ data class Recipe(
     val created: Long = System.currentTimeMillis(),
     /** Калорий на порцию — «Съел порцию» запишет в «Здоровье». */
     val kcal: Int? = null,
+    /** Белки/жиры/углеводы на порцию, г — для дневника питания. */
+    val protein: Double = 0.0,
+    val fat: Double = 0.0,
+    val carbs: Double = 0.0,
     val source: String = "",
 )
 
