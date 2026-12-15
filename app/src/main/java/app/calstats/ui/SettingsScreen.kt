@@ -98,6 +98,9 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) vm.exportCsv(uri)
     }
+    val icsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importIcs(uri)
+    }
 
     var settingsTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(startTab) }
     val isAdmin = remember { app.calstats.Installs.isAdmin(ctx) }
@@ -374,6 +377,17 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                         Thread { app.calstats.CalendarExport.removeAll(ctx) }.start()
                         vm.message = "События из модулей убраны из календаря"
                     }) { Text("Убрать все") }
+                }
+            }
+
+            Section("Импорт из календаря") {
+                Text(
+                    "Файл .ics из другого календаря (Google, Apple, Samsung…) — события добавятся в локальный «Календарь Ритма» с напоминанием за 15 минут. Повторяющиеся события переносятся как первое; до 1000 событий.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { icsLauncher.launch(arrayOf("text/calendar", "text/*", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Выбрать файл .ics")
                 }
             }
 
@@ -674,6 +688,7 @@ private val SETTINGS_TABS = listOf("Профиль", "Общие", "Уведом
 private val SECTION_TAB = mapOf(
     "Модули" to 1, "Защита" to 1, "Корзина" to 1, "Синхронизация с Google" to 3, "Какие календари считать" to 3, "Подсчёт" to 3,
     "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4, "Направления и цвета" to 3, "Корзина событий" to 3,
+    "Импорт из календаря" to 3,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 
