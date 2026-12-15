@@ -5,6 +5,12 @@
 <title>Веб-кабинет — Зелёный ритм</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="../img/icon-192.png">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<meta name="theme-color" content="#2F5D45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Зелёный ритм">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="../img/icon-192.png">
 <link rel="stylesheet" href="../style.css">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
 <style>
@@ -925,5 +931,11 @@ function spark(vals) {
 token ? load() : authView();
 </script>
 <script src="edit.js?v=2"></script>
+<script>
+// PWA: веб-кабинет можно установить на телефон и компьютер; оболочка работает офлайн, данные — из сети
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/app/sw.js').catch(() => {}));
+}
+</script>
 </body>
 </html>
