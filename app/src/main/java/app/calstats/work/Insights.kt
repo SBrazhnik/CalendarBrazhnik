@@ -17,7 +17,7 @@ object Insights {
 
     class Series(val name: String, val unit: String, val values: Map<LocalDate, Double>, val higherIsBetter: Boolean = true, val digits: Int = 1)
 
-    fun series(w: Workspace, sleepMin: Map<LocalDate, Long>, steps: Map<LocalDate, Long>, from: LocalDate, to: LocalDate): List<Series> {
+    fun series(w: Workspace, sleepMin: Map<LocalDate, Long>, steps: Map<LocalDate, Long>, from: LocalDate, to: LocalDate, busyHours: Map<LocalDate, Double> = emptyMap()): List<Series> {
         fun inR(d: LocalDate) = !d.isBefore(from) && !d.isAfter(to)
         fun ld(s: String) = runCatching { LocalDate.parse(s.take(10)) }.getOrNull()
         val z = ZoneId.systemDefault()
@@ -35,6 +35,9 @@ object Insights {
         }
         val water = w.waterLog.mapNotNull { e -> ld(e.date)?.takeIf(::inR)?.let { it to e.ml } }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum().toDouble() }
         out += Series("Вода", "мл", water, digits = 0)
+        // Занятость по календарю: часы событий в день (события на весь день не считаются)
+        val cal = busyHours.filterKeys(::inR)
+        if (cal.isNotEmpty() && cal.values.any { it > 0 }) out += Series("События", "ч", cal)
         val done = w.issues.mapNotNull { i -> i.resolvedAt?.let { Instant.ofEpochMilli(it).atZone(z).toLocalDate() }?.takeIf(::inR) }.groupingBy { it }.eachCount()
         if (done.size >= 10) out += Series("Выполнено задач", "", done.mapValues { it.value.toDouble() }, digits = 1)
         val habits = w.habits.filter { !it.archived && it.kind == HabitKind.DO }
@@ -60,6 +63,8 @@ object Insights {
             "Сон" to "Настроение", "Сон" to "Энергия", "Сон" to "Траты", "Сон" to "Выполнено задач", "Сон" to "Привычки",
             "Шаги" to "Настроение", "Шаги" to "Сон", "Привычки" to "Настроение", "Вода" to "Энергия", "Шаги" to "Энергия",
             "Настроение" to "Траты",
+            "События" to "Сон", "События" to "Настроение", "События" to "Энергия", "События" to "Траты",
+            "События" to "Привычки", "События" to "Вода",
         )
         val out = mutableListOf<Insight>()
         for ((a, b) in pairs) {
@@ -79,8 +84,8 @@ object Insights {
             val cutTxt = fmt(cut, x.digits) + if (x.unit.isNotBlank() && x.unit != "из 5") " ${x.unit}" else ""
             val dir = if (mh > ml) "выше" else "ниже"
             val good = (mh > ml) == y.higherIsBetter
-            val emoji = when (a) { "Сон" -> "😴"; "Шаги" -> "👟"; "Привычки" -> "🔁"; "Вода" -> "💧"; else -> "🙂" }
-            val subj = when (a) { "Сон" -> "сна от $cutTxt"; "Шаги" -> "от $cutTxt шагов"; "Привычки" -> "привычек выполнено от $cutTxt"; "Вода" -> "воды от $cutTxt"; else -> "${a.lowercase()} от $cutTxt" }
+            val emoji = when (a) { "Сон" -> "😴"; "Шаги" -> "👟"; "Привычки" -> "🔁"; "Вода" -> "💧"; "События" -> "📅"; else -> "🙂" }
+            val subj = when (a) { "Сон" -> "сна от $cutTxt"; "Шаги" -> "от $cutTxt шагов"; "Привычки" -> "привычек выполнено от $cutTxt"; "Вода" -> "воды от $cutTxt"; "События" -> "занятость от $cutTxt"; else -> "${a.lowercase()} от $cutTxt" }
             val what = y.name.lowercase()
             out += Insight(emoji,
                 "В дни, когда $subj, $what $dir на ${(abs(rel) * 100).toInt()}% (${fmt(mh, y.digits)} против ${fmt(ml, y.digits)}${if (y.unit.isNotBlank()) " " + y.unit else ""})" +
