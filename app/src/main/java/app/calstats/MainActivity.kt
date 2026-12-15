@@ -25,6 +25,7 @@ import app.calstats.ui.DirectionScreen
 import app.calstats.ui.EditScreen
 import app.calstats.ui.HomeScreen
 import app.calstats.ui.IncomingDialog
+import app.calstats.ui.IncomingFileDialog
 import app.calstats.ui.PermissionScreen
 import app.calstats.ui.SettingsScreen
 
@@ -148,6 +149,9 @@ class MainActivity : ComponentActivity() {
                 return
             }
         }
+        if (stream != null && intent?.action == Intent.ACTION_SEND && (t.startsWith("image/") || t == "application/pdf")) {
+            if (vm.acceptSharedFile(this, stream, t)) return
+        }
         intent?.getStringExtra(EXTRA_QUICK)?.let { q ->
             intent.removeExtra(EXTRA_QUICK)
             vm.stack.clear(); vm.stack.add(Screen.Main)
@@ -269,6 +273,7 @@ fun App(vm: MainViewModel) {
     }
 
     vm.incoming?.let { IncomingDialog(vm, it) }
+    vm.incomingFile?.let { IncomingFileDialog(vm, it) }
     if (vm.quickEvent) app.calstats.ui.QuickEventDialog(vm)
     vm.quickInput?.let { app.calstats.ui.QuickInputSheet(vm, it) }
     app.calstats.ui.CloudConflictDialog(vm)
