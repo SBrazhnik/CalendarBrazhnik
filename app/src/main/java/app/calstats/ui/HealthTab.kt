@@ -246,6 +246,7 @@ private fun TodayView(vm: MainViewModel, today: LocalDate, onDay: (LocalDate) ->
         }
         item { WaterCard(vm, norms?.waterMl ?: 2000, today) }
         item { ActivityCard(vm, p, today, onWeight) }
+        item { SourcesCard(vm) }
         item { MoodCard(vm, today) }
         if (isToday) item { FastingCard(vm) }
         if (tips.isNotEmpty()) {
@@ -331,7 +332,11 @@ private fun ActivityCard(vm: MainViewModel, p: HealthProfile?, day: LocalDate, o
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Активность и сон", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("Samsung Health", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    vm.healthSources.joinToString(", ") { it.label }.ifBlank { "Health Connect" },
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Metric("🚶", "$steps", "шагов из $stepsGoal", Modifier.weight(1f))
@@ -367,6 +372,42 @@ private fun Metric(emoji: String, value: String, label: String, modifier: Modifi
         Column {
             Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Откуда данные: Samsung Health, Google Fit, Garmin Connect — через Health Connect. */
+@Composable
+private fun SourcesCard(vm: MainViewModel) {
+    if (vm.healthGranted == 0) return
+    val ctx = LocalContext.current
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Источники данных", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Health Connect — общий мост: в него пишут Samsung Health, Google Fit, Garmin Connect и другие приложения, а «Зелёный ритм» читает данные оттуда.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (vm.healthSources.isEmpty()) {
+                Text("Данных пока нет — разрешите обмен в приложениях-источниках.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            vm.healthSources.forEach { s ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("• ${s.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.kinds.joinToString(", "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            androidx.compose.material3.HorizontalDivider()
+            Text(
+                "Google Fit: Настройки → Health Connect → разрешить обмен. Garmin Connect: Настройки → Health Connect → включить синхронизацию.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.refreshHealth(true) }) { Text("Обновить") }
+                TextButton(onClick = {
+                    try { ctx.startActivity(HealthLink.settingsIntent()) } catch (_: Exception) { vm.message = "Health Connect не найден" }
+                }) { Text("Открыть Health Connect") }
+            }
         }
     }
 }
