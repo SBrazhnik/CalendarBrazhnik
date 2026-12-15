@@ -325,7 +325,20 @@ const TABS = {
   WORKOUTS: ['workouts', 'workouts', 'Тренировки', '#9A4A4A'], TRIPS: ['trips', 'trips', 'Поездки', '#3F6E9A'], READING: ['books', 'reading', 'Чтение', '#6A5A8C'],
   CHORES: ['chores', 'chores', 'Дела по дому', '#4F7C6A'], PLANTS: ['plants', 'plants', 'Растения', '#4F8A3F'], PEOPLE: ['people', 'people', 'Близкие', '#C0606E'],
   PARCELS: ['parcels', 'parcels', 'Посылки', '#8A6A3F'], MOVIES: ['movies', 'movies', 'Кино', '#9A4F6A'], DEV: ['chat', 'dev', 'Доработка', '#5A6B7A'],
+  PROPERTY: ['property', 'home', 'Имущество', '#7A6A55'], PANTRY: ['pantry', 'meals', 'Запасы', '#6E8A4E'],
+  WARDROBE: ['wardrobe', 'shopping', 'Гардероб', '#8A6A7A'], FAMILY: ['family', 'people', 'Семья', '#8A5A7A'],
 };
+// Группы меню — как в приложении: Дом, Досуг, Здоровье… (порядок и состав)
+const GROUPS = [
+  ['Дом', ['HOME_UTIL', 'SHOPPING', 'CHORES', 'PLANTS', 'PETS', 'PROPERTY', 'PANTRY', 'WARDROBE']],
+  ['Здоровье', ['HEALTH', 'MEALS', 'WORKOUTS', 'HABITS']],
+  ['Досуг', ['MOVIES', 'READING', 'TRIPS']],
+  ['Финансы', ['FINANCE', 'MONEY']],
+  ['Задачи', ['TASKS', 'GOALS']],
+  ['Заметки', ['NOTES', 'JOURNAL']],
+  ['Документы', ['DOCS', 'CARDS']],
+  ['Семья', ['FAMILY', 'PEOPLE']],
+];
 const DEFAULT_MENU = ['CALENDAR', 'TASKS', 'FINANCE', 'NOTES', 'SHOPPING', 'HEALTH', 'HABITS', 'PEOPLE', 'PARCELS', 'GOALS', 'WISHES', 'DOCS', 'READING'];
 const UI = () => (D && D.ui) || {};
 const menuTabs = () => (UI().menu || DEFAULT_MENU).filter(t => TABS[t]);
@@ -361,7 +374,20 @@ function render() {
       <div class="prof" data-v="settings"><div class="ava">${esc((name || USER.email || '?')[0].toUpperCase())}</div><div style="min-width:0"><b>${esc(name || 'Профиль')}</b><div class="muted">${esc(USER.email)}</div></div></div>
       ${nav('home', 'home', 'Главная')}
       <div class="lbl">МОДУЛИ</div>
-      ${menuTabs().map(t => nav(TABS[t][0], TABS[t][1], TABS[t][2])).join('')}
+      ${(() => {
+        const tabs = menuTabs();
+        const used = new Set();
+        const out = [];
+        for (const [title, keys] of GROUPS) {
+          const items = keys.filter(t => tabs.includes(t));
+          if (!items.length) continue;
+          items.forEach(t => used.add(t));
+          out.push(`<div class="lbl" style="margin-top:8px">${title.toUpperCase()}</div>` + items.map(t => nav(TABS[t][0], TABS[t][1], TABS[t][2])).join(''));
+        }
+        const rest = tabs.filter(t => !used.has(t));
+        if (rest.length) out.push('<div class="lbl" style="margin-top:8px">ЕЩЁ</div>' + rest.map(t => nav(TABS[t][0], TABS[t][1], TABS[t][2])).join(''));
+        return out.join('');
+      })()}
       <div class="sep"></div>
       ${nav('news', 'bell', 'Сообщения')}${nav('chat', 'message', 'Обратная связь')}
       ${USER.stats ? nav('stats', 'analysis', 'Установки') : ''}${USER.admin ? nav('access', 'lock', 'Доступы') + nav('thanks', 'heart', 'Благодарности') + nav('tg', 'send', 'Telegram-бот') : ''}
@@ -724,6 +750,58 @@ const R = {
   books(el) {
     const st = {ACTIVE: 'Читаю', PLAN: 'Хочу', DONE: 'Прочитано', DROPPED: 'Бросил'};
     el.innerHTML = `<div class="list">${L('readBooks').slice().sort((a, b) => ['ACTIVE', 'PLAN', 'DONE', 'DROPPED'].indexOf(a.status) - ['ACTIVE', 'PLAN', 'DONE', 'DROPPED'].indexOf(b.status)).map(b => row(esc(b.title), [b.author, st[b.status], b.total ? b.current + ' из ' + b.total : ''].filter(Boolean).map(esc).join(' · '))).join('') || empty('Книг нет')}</div>`;
+  },
+
+  property(el) {
+    const p = L('property');
+    el.innerHTML = `<div class="card"><h3>Имущество</h3><div class="muted">Вещей: ${p.length} · на ${money(p.reduce((a, x) => a + (x.price || 0), 0))}</div></div>
+      <div class="list">${p.slice().sort((a, b) => (b.created || 0) - (a.created || 0)).map(x => row(esc(x.name), [x.category, x.bought ? 'куплено ' + fmtDate(x.bought) : '', x.warrantyUntil ? 'гарантия до ' + fmtDate(x.warrantyUntil) : '', x.serial ? 'серийный ' + esc(x.serial) : ''].filter(Boolean).join(' · '), x.price ? `<span class="amt">${money(x.price)}</span>` : '')).join('') || empty('Имущества нет')}</div>`;
+  },
+
+  pantry(el) {
+    const s = L('stock');
+    el.innerHTML = `<div class="list">${s.slice().sort((a, b) => (a.expires || '9999').localeCompare(b.expires || '9999')).map(x => row(esc(x.name) + (x.qty ? ' · ' + esc(x.qty) : ''), [x.category, x.expires ? 'годен до ' + fmtDate(x.expires) : ''].filter(Boolean).join(' · '), x.expires && x.expires < today ? '<span class="amt" style="color:var(--red)">просрочено</span>' : '')).join('') || empty('Запасов нет')}</div>`;
+  },
+
+  wardrobe(el) {
+    const g = L('wardrobe');
+    el.innerHTML = `<div class="card"><h3>Гардероб</h3><div class="muted">Вещей: ${g.length} · на ${money(g.reduce((a, x) => a + (x.price || 0), 0))}</div></div>
+      <div class="list">${g.slice().sort((a, b) => (b.created || 0) - (a.created || 0)).map(x => row(esc(x.name) + (x.color ? ' · ' + esc(x.color) : ''), [x.category, x.season, x.wears ? 'носили: ' + x.wears : '', x.lastWorn ? 'последний раз ' + fmtDate(x.lastWorn) : ''].filter(Boolean).join(' · '), x.price ? `<span class="amt">${money(x.price)}</span>` : '')).join('') || empty('Гардероб пуст')}</div>`;
+  },
+
+  async family(el) {
+    el.innerHTML = empty('Загрузка…');
+    let j; try { j = await call('family'); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+    const f = j.family;
+    if (!f) {
+      el.innerHTML = `<div class="card"><h3>Семья</h3><p class="muted">Общий доступ настраивается в приложении: «Семья» → «Общий доступ между телефонами». Здесь появится общий список, когда семья создана.</p></div>`;
+      return;
+    }
+    const items = (f.board && f.board.items) || [];
+    const base = (f.board && f.board.version) || 0;
+    const kindNames = {board: 'Общее', task: 'Задачи', shopping: 'Покупки', chore: 'Дела по дому', wish: 'Желания', wardrobe: 'Гардероб', property: 'Имущество', stock: 'Запасы', note: 'Заметки', folder: 'Папки заметок', movie: 'Кино', reading: 'Чтение', trip: 'Поездки', goal: 'Цели', recipe: 'Рецепты', event: 'События', habit: 'Привычки', budget: 'Бюджеты', expense: 'Расходы', doc: 'Документы'};
+    let html = `<div class="card"><h3>${esc(f.name)}</h3><div class="muted">Участники: ${f.members.map(m => esc(m.name || m.email)).join(', ')}</div>${f.code ? `<div class="muted">Код приглашения: <b>${esc(f.code)}</b> (настраивается в приложении)</div>` : ''}</div>`;
+    const groups = {};
+    items.forEach((it, n) => { const k = it.kind || 'board'; (groups[k] = groups[k] || []).push([it, n]); });
+    const keys = Object.keys(groups).sort((a, b) => (a === 'board' ? -1 : b === 'board' ? 1 : a.localeCompare(b)));
+    if (!items.length) html += empty('Общий список пуст');
+    for (const k of keys) {
+      html += `<h3 style="margin:14px 0 6px">${esc(kindNames[k] || k)}</h3><div class="list">` + groups[k].map(([i, n]) => `<div class="row"><div class="grow"><div class="t" style="${i.done ? 'opacity:.6;text-decoration:line-through' : ''}">${esc(i.text)}</div><div class="s">${[i.sub, i.by ? 'добавил(а): ' + i.by : ''].filter(Boolean).map(esc).join(' · ')}</div></div><button class="chip" data-tog="${n}">${i.done ? 'Вернуть' : 'Готово'}</button><button class="chip" data-del="${n}">✕</button></div>`).join('') + '</div>';
+    }
+    html += `<div style="display:flex;gap:8px;margin-top:12px"><input id="fnew" placeholder="Добавить в общий список" style="flex:1"><button class="btn" id="fadd">Добавить</button></div>`;
+    el.innerHTML = html;
+    const save = async list => {
+      try {
+        const r = await call('family_board', {base, items: list});
+        if (!r.ok) toast2('Список обновили с другого устройства — показан свежий');
+        load();
+      } catch (e) { toast2(e.message); }
+    };
+    el.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const n = +b.dataset.tog; const list = items.slice(); list[n] = Object.assign({}, list[n], {done: !list[n].done}); save(list); });
+    el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const n = +b.dataset.del; save(items.filter((_, k2) => k2 !== n)); });
+    const add = () => { const t = $('#fnew').value.trim(); if (!t) return; save(items.concat([{id: String(Date.now()), text: t, done: false, by: USER.name || USER.email, kind: 'board', sub: ''}])); };
+    $('#fadd').onclick = add;
+    $('#fnew').onkeydown = e2 => { if (e2.key === 'Enter') add(); };
   },
 
   settings(el) {
