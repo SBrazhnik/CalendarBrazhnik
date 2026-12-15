@@ -748,6 +748,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             .addOnFailureListener { message = "Сканер недоступен: нужны сервисы Google Play" }
     }
+    /** Импорт событий из файла .ics в локальный «Календарь Ритма». */
+    fun importIcs(uri: android.net.Uri) {
+        val ctx = getApplication<android.app.Application>()
+        if (!hasPermission) { message = "Разрешите доступ к календарю, чтобы импортировать события"; return }
+        viewModelScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                }
+                val events = app.calstats.work.IcsImport.parse(text)
+                if (events.isEmpty()) { message = "В файле не найдено событий"; return@launch }
+                var added = 0
+                withContext(Dispatchers.IO) {
+                    val calId = repo.ensureRitmCalendar()
+                    if (calId != null) {
+                        events.take(1000).forEach { e ->
+                            val begin = if (e.allDay) e.begin.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+                            else e.begin.atZone(zone).toInstant().toEpochMilli()
+                            val end = if (e.allDay) e.end.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+                            else e.end.atZone(zone).toInstant().toEpochMilli()
+                            val desc = listOf(e.location, e.description).filter { it.isNotBlank() }.joinToString("\n")
+                            if (repo.insert(calId, e.title, desc, begin, end, e.allDay, null, null, listOf(15)) != null) added++
+                        }
+                    }
+                }
+                reload()
+                message = "Импортировано событий: $added" + (if (events.size > added) " из ${events.size}" else "")
+            } catch (e: Exception) { message = "Импорт не удался: ${e.message}" }
+        }
+    }
+
     // ---------- Входящие: фото и PDF из других приложений ----------
     data class SharedFile(
         val path: String, val name: String, val mime: String,
