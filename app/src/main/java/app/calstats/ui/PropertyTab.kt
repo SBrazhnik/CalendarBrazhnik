@@ -61,6 +61,7 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
     var add by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<PropertyItem?>(null) }
+    var renamePlace by remember { mutableStateOf<String?>(null) }
     ModuleScaffold("Имущество", snackbar, fab = "Вещь" to { add = true }) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -84,28 +85,77 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(w.property.sortedByDescending { it.created }, key = { it.id }) { p ->
-                Card(onClick = { edit = p }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                            Text(SplitMath.money(p.price), style = MaterialTheme.typography.titleSmall)
-                        }
+            val groups = w.property.groupBy { it.place.trim() }.toList()
+                .sortedWith(compareBy({ it.first.isBlank() }, { it.first.lowercase() }))
+            groups.forEach { (place, list) ->
+                item(key = "g:$place") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(place.ifBlank { "Без места" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            listOfNotNull(
-                                p.category,
-                                p.bought?.let { "куплено " + Fmt.dateNoYear(LocalDate.parse(it)) },
-                                p.warrantyUntil?.let { "гарантия до " + Fmt.dateNoYear(LocalDate.parse(it)) },
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            SplitMath.money(list.sumOf { it.price }),
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (p.serial.isNotBlank()) Text("Серийный: ${p.serial}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (place.isNotBlank()) TextButton(onClick = { renamePlace = place }) { Text("⋯") }
+                    }
+                }
+                items(list.sortedByDescending { it.created }, key = { it.id }) { p ->
+                    Card(onClick = { edit = p }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Text(SplitMath.money(p.price), style = MaterialTheme.typography.titleSmall)
+                            }
+                            Text(
+                                listOfNotNull(
+                                    p.category,
+                                    p.bought?.let { "куплено " + Fmt.dateNoYear(LocalDate.parse(it)) },
+                                    p.warrantyUntil?.let { "гарантия до " + Fmt.dateNoYear(LocalDate.parse(it)) },
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (p.serial.isNotBlank()) Text("Серийный: ${p.serial}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
         }
     if (add) PropertyDialog(vm, PropertyItem(newId(), "")) { add = false }
     edit?.let { p -> PropertyDialog(vm, p) { edit = null } }
+    renamePlace?.let { place -> RenamePlaceDialog(vm, place) { renamePlace = null } }
+}
+
+@Composable
+private fun RenamePlaceDialog(vm: MainViewModel, place: String, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(place) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Папка «$place»") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Новое название") }, singleLine = true)
+                Text(
+                    "В папке вещей: ${vm.work.property.count { it.place.trim() == place }}. Переименование применится ко всем вещам этой папки.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank() && name.trim() != place, onClick = {
+                val nn = name.trim()
+                vm.updateWork { ws -> ws.copy(property = ws.property.map { if (it.place.trim() == place) it.copy(place = nn) else it }) }
+                onDismiss()
+            }) { Text("Переименовать") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    vm.updateWork { ws -> ws.copy(property = ws.property.map { if (it.place.trim() == place) it.copy(place = "") else it }) }
+                    onDismiss()
+                }) { Text("Убрать папку", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -119,6 +169,7 @@ private fun PropertyDialog(vm: MainViewModel, p: PropertyItem, onDismiss: () -> 
     var bought by remember { mutableStateOf(p.bought?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
     var warranty by remember { mutableStateOf(p.warrantyUntil?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
     var serial by remember { mutableStateOf(p.serial) }
+    var place by remember { mutableStateOf(p.place) }
     var note by remember { mutableStateOf(p.note) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -128,6 +179,18 @@ private fun PropertyDialog(vm: MainViewModel, p: PropertyItem, onDismiss: () -> 
                 OutlinedTextField(name, { name = it }, label = { Text("Название: холодильник, ноутбук…") }, singleLine = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PROPERTY_CATEGORIES.forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) }) }
+                }
+                OutlinedTextField(place, { place = it }, label = { Text("Папка: квартира, дача…") }, singleLine = true)
+                val places = remember(vm.work.property) {
+                    vm.work.property.map { it.place.trim() }.filter { it.isNotBlank() }.distinct()
+                }
+                if (places.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = place.trim().isEmpty(), onClick = { place = "" }, label = { Text("Без папки") })
+                        places.forEach { pl ->
+                            FilterChip(selected = place.trim() == pl, onClick = { place = pl }, label = { Text(pl) })
+                        }
+                    }
                 }
                 OutlinedTextField(
                     price, { v -> price = v.filter { it.isDigit() || it == ',' || it == '.' } },
@@ -158,7 +221,7 @@ private fun PropertyDialog(vm: MainViewModel, p: PropertyItem, onDismiss: () -> 
                     val item = p.copy(
                         name = name.trim(), category = category, price = SplitMath.parse(price) ?: 0,
                         bought = bought?.toString(), warrantyUntil = warranty?.toString(),
-                        serial = serial.trim(), note = note.trim(),
+                        serial = serial.trim(), place = place.trim(), note = note.trim(),
                     )
                     if (w.property.any { it.id == item.id }) w.copy(property = w.property.map { if (it.id == item.id) item else it })
                     else w.copy(property = w.property + item)

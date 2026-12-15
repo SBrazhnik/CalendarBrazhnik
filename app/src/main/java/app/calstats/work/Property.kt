@@ -12,6 +12,8 @@ data class PropertyItem(
     val bought: String? = null,
     val warrantyUntil: String? = null,
     val serial: String = "",
+    /** Папка-место: «Квартира», «Дача» и т. п.; пусто — без папки. */
+    val place: String = "",
     val note: String = "",
     val created: Long = System.currentTimeMillis(),
 )
