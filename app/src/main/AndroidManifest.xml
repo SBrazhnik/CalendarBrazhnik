@@ -88,6 +88,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/vnd.apple.pkpass" />
             </intent-filter>
+            <!-- Фото чека и PDF из «Поделиться»: входящие, распознавание чека на устройстве -->
+            <intent-filter android:label="Чек или фото в Зелёный ритм">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
             <!-- Электронные книги: «Открыть с помощью» из браузера и файлов -->
             <intent-filter android:label="Читать в Зелёный ритм">
                 <action android:name="android.intent.action.VIEW" />

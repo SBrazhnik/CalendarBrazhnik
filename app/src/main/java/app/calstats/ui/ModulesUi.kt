@@ -293,6 +293,37 @@ fun IncomingDialog(vm: MainViewModel, sh: SharedText) {
     )
 }
 
+/** Входящие: фото или PDF, которыми поделились из другого приложения. */
+@Composable
+fun IncomingFileDialog(vm: MainViewModel, f: app.calstats.MainViewModel.SharedFile) {
+    AlertDialog(
+        onDismissRequest = { vm.incomingFile = null },
+        title = { Text(if (f.mime == "application/pdf") "PDF-файл" else "Фото") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(f.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                f.receipt?.let { r ->
+                    Text(
+                        "Найден чек: ${app.calstats.work.SplitMath.money(r.amount)} · ${app.calstats.Fmt.date(r.date)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (f.mime.startsWith("image/") && f.receipt != null) {
+                    ChoiceRow(Tab.FINANCE, "Записать как расход") { vm.saveIncomingFileAsReceipt() }
+                }
+                if (vm.isEnabled(Tab.NOTES)) {
+                    ChoiceRow(Tab.NOTES, if (f.mime == "application/pdf") "Сохранить PDF в заметку" else "Сохранить фото в заметку") { vm.saveIncomingFileAsNote() }
+                }
+                Text(
+                    "Распознавание чека идёт на устройстве, фото остаётся у вас. Сумму и дату можно поправить перед сохранением.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.incomingFile = null }) { Text("Отмена") } },
+    )
+}
+
 @Composable
 private fun ChoiceRow(t: Tab, label: String, onClick: () -> Unit) {
     Row(

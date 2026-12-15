@@ -17,4 +17,29 @@ object Receipt {
         val key = "qr:" + listOf(m["fn"], m["i"], m["fp"]).joinToString(":") { it.orEmpty() }
         return Info(date, amount, m["n"] == "2" || m["n"] == "4", key)
     }
+
+    /** Разбор текста чека, распознанного на устройстве (фото): дата и сумма итога. */
+    fun fromText(text: String, today: LocalDate): Info? {
+        if (text.isBlank()) return null
+        val t = text.replace('\u00A0', ' ').replace('\u202F', ' ')
+        val dateRx = Regex("""(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2,4})""")
+        val date = dateRx.find(t)?.let {
+            val y = it.groupValues[3].toInt().let { v -> if (v < 100) 2000 + v else v }
+            runCatching { LocalDate.of(y, it.groupValues[2].toInt(), it.groupValues[1].toInt()) }.getOrNull()
+        } ?: today
+        val noDates = dateRx.replace(t, " ")
+        val numRx = Regex("""(?<!\d)(\d{1,3}(?: \d{3})+|\d{1,7})(?:[.,](\d{1,2}))?(?!\d)""")
+        fun nums(line: String): List<Long> = numRx.findAll(line).mapNotNull { m ->
+            val whole = m.groupValues[1].replace(" ", "").toLongOrNull() ?: return@mapNotNull null
+            if (whole !in 1..1_000_000) return@mapNotNull null
+            val frac = m.groupValues[2].padEnd(2, '0').toLongOrNull() ?: 0
+            whole * 100 + frac
+        }.toList()
+        val keyRx = Regex("(?i)(итог|итого|всего|сумма|к оплате|total)")
+        val keyLines = noDates.lines().filter { keyRx.containsMatchIn(it) }
+        val amount = (keyLines.flatMap(::nums).maxOrNull() ?: noDates.lines().flatMap(::nums).maxOrNull()) ?: return null
+        if (amount <= 0) return null
+        val refund = Regex("(?i)(возврат|refund)").containsMatchIn(t)
+        return Info(date, amount, refund, "ocr:" + t.hashCode() + ":" + amount + ":" + date)
+    }
 }

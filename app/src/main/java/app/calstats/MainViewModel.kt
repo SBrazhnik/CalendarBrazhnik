@@ -690,9 +690,97 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             .addOnFailureListener { message = "Сканер недоступен: нужны сервисы Google Play" }
     }
+    // ---------- Входящие: фото и PDF из других приложений ----------
+    data class SharedFile(
+        val path: String, val name: String, val mime: String,
+        val ocr: String? = null, val receipt: app.calstats.work.Receipt.Info? = null,
+    )
+    var incomingFile by mutableStateOf<SharedFile?>(null)
+
+    /** Принять фото или PDF из «Поделиться»: сохранить копию и (для фото) распознать текст на устройстве. */
+    fun acceptSharedFile(ctx: android.content.Context, uri: android.net.Uri, mime: String): Boolean {
+        return try {
+            val ext = when {
+                mime == "application/pdf" -> "pdf"
+                mime.contains("png") -> "png"
+                mime.contains("webp") -> "webp"
+                mime.contains("gif") -> "gif"
+                else -> "jpg"
+            }
+            val dir = java.io.File(ctx.filesDir, "inbox").apply { mkdirs() }
+            val file = java.io.File(dir, "inbox-${System.currentTimeMillis()}.$ext")
+            ctx.contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { out -> input.copyTo(out) }
+            } ?: return false
+            incomingFile = SharedFile(file.absolutePath, if (mime == "application/pdf") "PDF" else "Фото", mime)
+            if (mime.startsWith("image/") && mime != "image/gif") {
+                runCatching {
+                    val img = com.google.mlkit.vision.common.InputImage.fromFilePath(ctx, uri)
+                    com.google.mlkit.vision.text.TextRecognition
+                        .getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
+                        .process(img)
+                        .addOnSuccessListener { res ->
+                            val txt = res.text
+                            incomingFile = incomingFile?.copy(ocr = txt, receipt = app.calstats.work.Receipt.fromText(txt, today))
+                        }
+                }
+            }
+            true
+        } catch (e: Exception) {
+            message = "Не удалось принять файл: ${e.message}"
+            false
+        }
+    }
+
+    /** Сохранить принятый файл вложением к новой заметке. */
+    fun saveIncomingFileAsNote() {
+        val f = incomingFile ?: return
+        val ctx = getApplication<android.app.Application>()
+        val src = java.io.File(f.path)
+        val dir = java.io.File(ctx.filesDir, "notes").apply { mkdirs() }
+        val copy = java.io.File(dir, "note-${System.currentTimeMillis()}.${src.name.substringAfterLast('.', "jpg")}")
+        if (!runCatching { src.copyTo(copy, overwrite = true) }.isSuccess) { message = "Не удалось сохранить файл"; return }
+        val display = (if (f.mime == "application/pdf") "PDF" else "Фото") + "." + copy.extension
+        val nf = app.calstats.work.NoteFile(
+            id = app.calstats.work.newId(), name = display, mime = f.mime,
+            path = copy.relativeTo(ctx.filesDir).path, size = copy.length(),
+        )
+        val note = app.calstats.work.Note(
+            id = app.calstats.work.newId(), title = if (f.mime == "application/pdf") "PDF" else "Фото",
+            files = listOf(nf), source = "Поделились",
+        )
+        updateWork { app.calstats.work.WorkOps.upsertNote(it, note) }
+        if (!isEnabled(Tab.NOTES)) setModuleEnabled(Tab.NOTES, true)
+        incomingFile = null
+        tab = Tab.NOTES
+        push(Screen.NoteEdit(note.id))
+    }
+
+    /** Записать принятый чек как расход на подтверждение (фото прикрепляется к расходу). */
+    fun saveIncomingFileAsReceipt() {
+        val f = incomingFile ?: return
+        val r = f.receipt ?: return
+        if (work.transactions.any { it.importKey == r.key }) { message = "Этот чек уже записан"; incomingFile = null; return }
+        if (!isEnabled(Tab.FINANCE)) setModuleEnabled(Tab.FINANCE, true)
+        var w = app.calstats.work.FinanceOps.ensureDefaults(work)
+        if (w.accounts.none { !it.archived }) w = app.calstats.work.FinanceOps.upsertAccount(w, app.calstats.work.Account(app.calstats.work.newId(), "Карта"))
+        if (w !== work) updateWork { w }
+        val id = app.calstats.work.newId()
+        val tx = app.calstats.work.Transaction(
+            id, if (r.refund) app.calstats.work.TxType.INCOME else app.calstats.work.TxType.EXPENSE, r.amount,
+            w.accounts.first { !it.archived }.id, date = r.date.toString(),
+            note = if (r.refund) "Возврат по чеку" else "Чек с фото", source = "Чек (фото)", importKey = r.key,
+        )
+        runCatching {
+            val dir = java.io.File(getApplication<android.app.Application>().filesDir, "receipts").apply { mkdirs() }
+            java.io.File(f.path).copyTo(java.io.File(dir, "$id.jpg"), overwrite = true)
+        }
+        pendingTx = tx
+        incomingFile = null
+    }
+
     /** Вечерний «Итог дня». */
-    var checkIn by mutableStateOf(false)
-    /** Утренний «План дня». */
+    var checkIn by mutableStateOf(false)    /** Утренний «План дня». */
     var morning by mutableStateOf(false)
     var loanCalc by mutableStateOf(false)
     /** Карта, пришедшая из файла .pkpass или «Поделиться», — откроется в модуле «Карты». */
@@ -1382,6 +1470,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 family = f
                 ctx.getSharedPreferences("family", android.content.Context.MODE_PRIVATE).edit().putBoolean("in_family", f != null).apply()
                 if (f != null) followed = followList(f.boardItems)
+                // Двусторонний статус: задачу, закрытую другим участником в общем списке, закрываем и у себя
+                if (f != null) {
+                    val meEmail = Cloud.email(ctx)
+                    val doneIds = f.boardItems.filter {
+                        it.kind == "task" && it.done && it.owner != meEmail && it.ref.startsWith("task:")
+                    }.map { it.ref.removePrefix("task:") }.toSet()
+                    if (doneIds.isNotEmpty() && work.issues.any { it.id in doneIds && it.status != app.calstats.work.Status.DONE }) {
+                        updateWork { ws ->
+                            ws.copy(issues = ws.issues.map {
+                                if (it.id in doneIds && it.status != app.calstats.work.Status.DONE) {
+                                    it.copy(status = app.calstats.work.Status.DONE, resolvedAt = System.currentTimeMillis())
+                                } else it
+                            })
+                        }
+                    }
+                }
                 familyError = null
             } catch (e: Exception) { familyError = e.message ?: "Ошибка" }
             familyLoaded = true
