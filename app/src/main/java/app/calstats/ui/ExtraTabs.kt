@@ -1,4 +1,4 @@
-﻿@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.calstats.ui
 
@@ -1138,6 +1138,15 @@ fun FriendsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         val from = today.minusDays(30).atStartOfDay(vm.zone).toInstant().toEpochMilli()
         vm.instances.filter { it.begin >= from && it.begin <= System.currentTimeMillis() }.map { it.title }
     }
+    // История встреч: события календаря за последние полгода, в названии которых есть имя человека
+    val history = remember(vm.instances, today) {
+        val from = today.minusDays(180).atStartOfDay(vm.zone).toInstant().toEpochMilli()
+        vm.instances.filter { it.begin >= from && it.begin <= System.currentTimeMillis() }.sortedByDescending { it.begin }
+    }
+    fun friendStem(name: String): String {
+        val first = name.trim().split(' ').firstOrNull()?.takeIf { it.length >= 3 } ?: return ""
+        return first.lowercase().dropLast(if (first.length > 4) 1 else 0)
+    }
     fun touched(f: app.calstats.work.Friend) =
         vm.updateWork { x -> x.copy(friends = x.friends.map { if (it.id == f.id) it.copy(lastContact = today.toString()) else it }) }
     ModuleScaffold("Близкие", snackbar, fab = "Человек" to { edit = app.calstats.work.Friend(newId(), "") }) {
@@ -1152,6 +1161,10 @@ fun FriendsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             val bd = f.nextBirthday(today)
             val bdIn = bd?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
             val met = app.calstats.work.Friends.meetings(f, titles)
+            val stem = friendStem(f.name)
+            val meetDates = if (stem.isEmpty()) emptyList() else history
+                .filter { it.title.lowercase().contains(stem) }
+                .map { Fmt.dayOfMillis(it.begin) }.distinct().take(4)
             Flat(onClick = { edit = f }) {
                 Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1180,6 +1193,11 @@ fun FriendsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         TextButton(onClick = { touched(f); vm.message = "Отмечено: на связи с ${f.name}" }) { IconText(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_check), "") }
                     }
                     if (f.gifts.isNotBlank() && bdIn != null && bdIn <= 30) Text("🎁 Идеи: ${f.gifts}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
+                    if (meetDates.isNotEmpty()) Text(
+                        "Встречи: " + meetDates.joinToString(", ") { Fmt.dateNoYear(it) },
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
                 }
             }
         }
