@@ -420,6 +420,8 @@ data class Workspace(
     val growthLog: List<GrowthRecord> = emptyList(),
     val vaccinations: List<Vaccination> = emptyList(),
     val childChores: List<ChildChore> = emptyList(),
+    /** Личные визитки с QR-кодом контакта (vCard). */
+    val bizCards: List<BizCard> = emptyList(),
 ) {
     fun category(id: String?) = finCategories.firstOrNull { it.id == id }
     fun account(id: String?) = accounts.firstOrNull { it.id == id }

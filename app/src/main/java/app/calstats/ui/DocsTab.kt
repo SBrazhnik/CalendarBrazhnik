@@ -110,7 +110,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private enum class DView(val title: String) { DOCS("Документы"), BANK("Банковские карты"), SUBS("Подписки") }
+private enum class DView(val title: String) { DOCS("Документы"), BANK("Банковские карты"), BIZ("Личная визитка"), SUBS("Подписки") }
 
 private val OK_C = Color(0xFF4F7A5A)
 private val SOON_C = Color(0xFFC27B44)
@@ -127,6 +127,7 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     var view by navView(vm, "docs", DView.DOCS)
     var addSub by remember { mutableStateOf(false) }
     var addCard by remember { mutableStateOf(false) }
+    var addBiz by remember { mutableStateOf(false) }
     var cardTick by remember { mutableStateOf(0) }
     val locked = vm.docsLock && !vm.docsUnlocked
     // Паспорта и полисы под защитой: нельзя сделать снимок экрана, и не видно в списке недавних приложений.
@@ -152,11 +153,12 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                         when (view) {
                             DView.DOCS -> vm.push(Screen.DocEdit(null))
                             DView.BANK -> addCard = true
+                            DView.BIZ -> addBiz = true
                             else -> addSub = true
                         }
                     },
                     icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
-                    text = { Text(when (view) { DView.DOCS -> "Документ"; DView.BANK -> "Карта"; else -> "Подписка" }) },
+                    text = { Text(when (view) { DView.DOCS -> "Документ"; DView.BANK -> "Карта"; DView.BIZ -> "Визитка"; else -> "Подписка" }) },
                 )
             }
         },
@@ -169,6 +171,7 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                 view == DView.SUBS -> SubsView(vm)
                 locked -> LockedView(vm)
                 view == DView.BANK -> BankCardsView(vm, cardTick)
+                view == DView.BIZ -> BizCardsView(vm)
                 else -> DocsList(vm)
             }
         }
@@ -182,6 +185,7 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
         onDismiss = { addCard = false },
         onSave = { cardTick++ },
     )
+    if (addBiz) BizCardDialog(vm, app.calstats.work.BizCard(app.calstats.work.newId())) { addBiz = false }
 }
 
 // ======================= ЗАЩИТА =======================
