@@ -24,6 +24,12 @@ object BankCards {
 
     fun pretty(number: String): String = digitsOf(number).chunked(4).joinToString(" ")
 
+    /** Срок прямо при вводе: «1135» → «11/35», «1» → «1», «112» → «11/2». */
+    fun formatExpiryWhileTyping(input: String): String {
+        val d = digitsOf(input).take(4)
+        return if (d.length <= 2) d else d.take(2) + "/" + d.drop(2)
+    }
+
     /** Срок «MM/YY» из «MMYY» / «MM/YYYY» / «MM.YY». */
     fun expiryParts(expiry: String): Pair<String, String> {
         val d = digitsOf(expiry)
