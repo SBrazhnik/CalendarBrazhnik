@@ -32,6 +32,7 @@ object CalendarExport {
         FIN_GOALS("Финансовые цели", "срок накопления", false),
         WISHES("Поводы для подарков", "дата повода в списке желаний", true),
         METERS("Счётчики", "окончание поверки", true),
+        VACCIN("Прививки и осмотры детей", "срок прививки или осмотра", false),
     }
 
     data class Item(
@@ -107,6 +108,12 @@ object CalendarExport {
         if (s.on(Source.PETS)) app.calstats.work.Pets.upcoming(w.petEvents, today, 3650).forEach { e ->
             val p = w.pets.firstOrNull { it.id == e.petId }?.name.orEmpty()
             out += Item(Source.PETS, "pet:" + e.id, LocalDate.parse(e.next), "${e.type.emoji} $p: ${e.type.title.lowercase()}", e.note, listOf(1))
+        }
+        if (s.on(Source.VACCIN)) w.vaccinations.filter { !it.done }.forEach { v ->
+            runCatching { LocalDate.parse(v.due) }.getOrNull()?.let { d ->
+                val child = w.children.firstOrNull { it.id == v.childId }?.name.orEmpty()
+                out += Item(Source.VACCIN, "vac:" + v.id, d, "💉 " + v.name + (if (child.isNotBlank()) " — $child" else ""), v.note, listOf(1, 7))
+            }
         }
         if (s.on(Source.CAR)) w.cars.forEach { c ->
             app.calstats.work.CarMath.nextService(c, w.carEvents, today)?.date?.let { d ->
