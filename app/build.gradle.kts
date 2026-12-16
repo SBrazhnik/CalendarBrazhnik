@@ -8,6 +8,8 @@ plugins {
 // Номер сборки GitHub Actions становится номером версии, чтобы новые APK
 // устанавливались поверх старых без удаления приложения.
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+// Публичный токен Mapbox (пробки в дороге): в репозитории не хранится, приходит из секрета MAPBOX_TOKEN
+val mapboxToken = (System.getenv("MAPBOX_TOKEN") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "app.calstats"
@@ -19,6 +21,7 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        buildConfigField("String", "MAPBOX_TOKEN", "\"$mapboxToken\"")
     }
 
     signingConfigs {
@@ -51,6 +54,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     lint {
         abortOnError = false

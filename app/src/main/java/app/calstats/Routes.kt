@@ -19,11 +19,20 @@ object Routes {
     }
 
     data class Place(val name: String, val lat: Double, val lon: Double)
-    data class Trip(val minutes: Int, val km: Double, val mode: Mode)
+    data class Trip(val minutes: Int, val km: Double, val mode: Mode, val live: Boolean = false, val source: String = "osrm")
 
     private const val UA = "ZelenyiRitm/1.0 (zritm.ru)"
+    /** Публичный токен Mapbox (пробки) приходит из секрета сборки; пустой — работает только OSRM. */
+    private val defaultMapbox: String get() = BuildConfig.MAPBOX_TOKEN
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("routes", Context.MODE_PRIVATE)
+
+    /** Свой ключ Mapbox (пусто — используется общий). */
+    fun mapboxCustom(ctx: Context): String = sp(ctx).getString("mapbox", "") ?: ""
+    fun mapboxToken(ctx: Context): String = mapboxCustom(ctx).trim().ifBlank { defaultMapbox }
+    fun saveMapbox(ctx: Context, token: String) {
+        if (token.trim().isBlank()) sp(ctx).edit().remove("mapbox").apply() else sp(ctx).edit().putString("mapbox", token.trim()).apply()
+    }
 
     fun home(ctx: Context): String = sp(ctx).getString("home", "") ?: ""
     fun mode(ctx: Context): Mode =
@@ -98,13 +107,20 @@ object Routes {
         return g
     }
 
-    /** Время и расстояние от дома до адреса события. */
+    /** Время и расстояние от дома до адреса события: Mapbox (пробки для машины), иначе OSRM. */
     fun travel(ctx: Context, destination: String): Trip? {
         val dest = destination.trim()
         if (dest.isEmpty()) return null
         val from = homePoint(ctx) ?: return null
         val to = geocode(ctx, dest) ?: return null
         val m = mode(ctx)
+        // Mapbox: для машины — с учётом пробок (driving-traffic), пешком/велосипед — walking/cycling
+        val mbToken = mapboxToken(ctx)
+        if (mbToken.isNotBlank()) {
+            val viaMb = runCatching { mapbox(mbToken, m, from, to) }.getOrNull()
+            if (viaMb != null) return viaMb
+        }
+        // Запасной вариант — бесплатный OSRM (FOSSGIS): без пробок, с настраиваемым запасом
         val url = "https://routing.openstreetmap.de/${m.profilePath}/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false"
         val root = JSONObject(Net.get(url, ua = UA))
         if (root.optString("code") != "Ok") return null
@@ -114,6 +130,23 @@ object Routes {
         val extra = if (m == Mode.CAR) buffer(ctx) else 0
         val minutes = (rawMinutes * (1 + extra / 100.0)).roundToInt().coerceAtLeast(1)
         val km = route.optDouble("distance", 0.0) / 1000.0
-        return Trip(minutes, km, m)
+        return Trip(minutes, km, m, live = false, source = "osrm")
+    }
+
+    private fun mapbox(token: String, mode: Mode, from: Place, to: Place): Trip? {
+        val profile = when (mode) {
+            Mode.CAR -> "driving-traffic"
+            Mode.BIKE -> "cycling"
+            Mode.FOOT -> "walking"
+        }
+        val url = "https://api.mapbox.com/directions/v5/mapbox/$profile/${from.lon},${from.lat};${to.lon},${to.lat}" +
+            "?access_token=" + URLEncoder.encode(token, "UTF-8") + "&overview=false"
+        val root = JSONObject(Net.get(url, ua = UA))
+        if (root.optString("code") != "Ok") return null
+        val route = root.optJSONArray("routes")?.optJSONObject(0) ?: return null
+        val rawMinutes = route.optDouble("duration", 0.0) / 60.0
+        if (rawMinutes <= 0.0) return null
+        val km = route.optDouble("distance", 0.0) / 1000.0
+        return Trip(rawMinutes.roundToInt().coerceAtLeast(1), km, mode, live = mode == Mode.CAR, source = "mapbox")
     }
 }
