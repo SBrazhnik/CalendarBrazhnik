@@ -939,9 +939,10 @@ private fun RouteSettings() {
     var home by remember { mutableStateOf(app.calstats.Routes.home(ctx)) }
     var mode by remember { mutableStateOf(app.calstats.Routes.mode(ctx)) }
     var buffer by remember { mutableStateOf(app.calstats.Routes.buffer(ctx)) }
+    var mb by remember { mutableStateOf(app.calstats.Routes.mapboxCustom(ctx)) }
     var saved by remember { mutableStateOf(false) }
     Text(
-        "Укажите, откуда вы обычно выезжаете. В карточке события с местом появится время в пути, расстояние и во сколько выехать. Маршрут считается через OpenStreetMap (Nominatim + OSRM) — бесплатно и без ключей. Реальных пробок там нет: для машины добавьте запас, для пешехода и велосипеда он не нужен.",
+        "Укажите, откуда вы обычно выезжаете. В карточке события с местом появится время в пути, расстояние и во сколько выехать. Для машины время считается через Mapbox с учётом пробок; если Mapbox недоступен — запасной бесплатный OpenStreetMap (OSRM) с настраиваемым запасом. Адреса находит Nominatim.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedTextField(home, { home = it }, label = { Text("Домашний адрес: город, улица, дом") }, singleLine = true)
@@ -963,9 +964,17 @@ private fun RouteSettings() {
         Button(onClick = {
             val b = if (mode == app.calstats.Routes.Mode.CAR) buffer else 0
             app.calstats.Routes.saveHome(ctx, home, mode, b)
+            app.calstats.Routes.saveMapbox(ctx, mb)
             saved = true
         }) { Text("Сохранить") }
         if (saved) Text("Сохранено — маршруты появятся в карточке события", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
     }
-    Text("Данные карт: © OpenStreetMap contributors. Адреса хранятся только на телефоне.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedTextField(
+        mb, { mb = it }, label = { Text("Ключ Mapbox для пробок (pk.…, необязательно)") }, singleLine = true,
+    )
+    Text(
+        "Пусто — общий ключ приложения. Свой публичный ключ Mapbox можно вставить, чтобы лимит считался на ваш аккаунт. Ключ хранится только на телефоне.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text("Данные карт: © OpenStreetMap contributors, © Mapbox.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

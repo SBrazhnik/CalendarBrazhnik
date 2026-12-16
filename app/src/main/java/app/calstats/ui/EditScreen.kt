@@ -805,8 +805,12 @@ private fun RouteHint(location: String, start: LocalDateTime, allDay: Boolean) {
         t != null -> {
             val mode = t.mode
             val modeText = if (mode == app.calstats.Routes.Mode.CAR) {
-                val buf = app.calstats.Routes.buffer(ctx)
-                if (buf > 0) " (с запасом $buf%)" else " (без пробок)"
+                if (t.live) {
+                    " (с учётом пробок)"
+                } else {
+                    val buf = app.calstats.Routes.buffer(ctx)
+                    if (buf > 0) " (с запасом $buf%)" else " (без пробок)"
+                }
             } else ""
             val leave = if (allDay) "" else {
                 val lv = start.minusMinutes(t.minutes.toLong())
