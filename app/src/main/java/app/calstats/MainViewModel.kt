@@ -588,6 +588,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     res.first + ": " + w0.temp + "°, днём " + w0.tMax + "° · " + Weather.codeText(w0.code) +
                         (if (w0.rain >= 40) " · дождь " + w0.rain + "%" else "") + " · " + Weather.clothes(w0.tMin, w0.code),
                 ).putString("tomorrow", tomorrow).apply()
+                app.calstats.widget.WeatherWidget.refresh(getApplication())
             } catch (e: Exception) { weatherError = e.message }
         }
     }
@@ -2276,6 +2277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { TasksWidget.refresh(getApplication()) }
             runCatching { app.calstats.widget.TodayWidget.refresh(getApplication()) }
             runCatching { app.calstats.widget.CardsWidget.refresh(getApplication()) }
+            runCatching { app.calstats.widget.ShoppingWidget.refresh(getApplication()) }
             runCatching { Notify.scheduleHabits(getApplication(), cur) }
             runCatching { Notify.scheduleMeds(getApplication(), cur) }
             runCatching { Notify.scheduleNotes(getApplication(), cur) }

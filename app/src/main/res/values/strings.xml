@@ -14,4 +14,6 @@
     <string name="sc_cards_l">Бонусные карты</string>
     <string name="tile_quick">Быстрая запись</string>
     <string name="cards_widget_description">Бонусные карты: открыть штрихкод в одно нажатие</string>
+    <string name="shopping_widget_description">Список покупок: отметить купленное с рабочего стола</string>
+    <string name="weather_widget_description">Погода на сегодня и завтра</string>
 </resources>
