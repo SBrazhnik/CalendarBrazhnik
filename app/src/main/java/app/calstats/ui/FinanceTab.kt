@@ -745,6 +745,13 @@ private fun LazyListScope.payments(vm: MainViewModel) {
     }
     if (list.isEmpty()) {
         item { Text("Добавьте подписки (музыка, кино, облако), ЖКХ, кредит, аренду — приложение напомнит о них на Главной.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    } else {
+        item(key = "p_tip") {
+            Text(
+                "Как отметить оплату: нажмите «✓ Оплачено» у платежа — расход сразу запишется в операции, а срок сдвинется на следующий месяц (или другой период). Кнопка есть у каждого активного платежа. Если платёж уже прошёл в банке, при импорте выписки он отметится сам.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
     items(list, key = { "p" + it.id }) { r ->
         var edit by remember { mutableStateOf(false) }
@@ -778,11 +785,11 @@ internal fun PaymentLine(vm: MainViewModel, r: Recurring) {
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(money(r.amount), fontWeight = FontWeight.Bold)
-            if (r.active && days <= 3) {
+            if (r.active) {
                 TextButton(onClick = {
                     vm.updateWork { FinanceOps.payRecurring(it, r.id, vm.today) }
                     vm.message = "«${r.name}» оплачен, следующий — ${Fmt.dateNoYear(r.advanced().next)}"
-                }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Оплачено") }
+                }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("✓ Оплачено") }
             }
         }
     }
@@ -973,6 +980,11 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                     Checkbox(active, { active = it })
                     Text("Активен")
                 }
+                if (exists && r.active) OutlinedButton(onClick = {
+                    vm.updateWork { FinanceOps.payRecurring(it, r.id, vm.today) }
+                    vm.message = "«${r.name}» оплачен, следующий — ${Fmt.dateNoYear(r.advanced().next)}"
+                    onDismiss()
+                }, modifier = Modifier.fillMaxWidth()) { Text("✓ Отметить оплату сейчас") }
             }
         },
         confirmButton = {

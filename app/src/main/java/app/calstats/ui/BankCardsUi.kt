@@ -125,7 +125,7 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                 )
                 OutlinedTextField(holder, { holder = it }, label = { Text("Имя держателя (как на карте)") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
                 OutlinedTextField(
-                    expiry, { v -> expiry = v.filter { ch -> ch.isDigit() || ch == '/' || ch == '.' }.take(7) },
+                    expiry, { v -> expiry = app.calstats.BankCards.formatExpiryWhileTyping(v) },
                     label = { Text("Срок ММ/ГГ") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 OutlinedTextField(
@@ -147,7 +147,10 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                 } else {
                     app.calstats.BankCards.upsert(
                         ctx,
-                        c.copy(bank = bank.trim(), label = label.trim(), number = d, holder = holder.trim(), expiry = expiry.trim(), cvv = cvv.trim()),
+                        c.copy(
+                            bank = bank.trim(), label = label.trim(), number = d, holder = holder.trim(),
+                            expiry = app.calstats.BankCards.formatExpiryWhileTyping(expiry), cvv = cvv.trim(),
+                        ),
                     )
                     onSave()
                     onDismiss()
