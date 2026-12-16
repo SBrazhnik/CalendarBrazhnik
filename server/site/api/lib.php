@@ -105,6 +105,12 @@ function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_chat (
         id $id, user_id INT NOT NULL, admin $int NOT NULL DEFAULT 0, text TEXT NOT NULL, created BIGINT NOT NULL,
         seen $int NOT NULL DEFAULT 0)$eng");
+    // Личные сообщения между пользователями: на сервере только шифртекст, публичные ключи и метаданные
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_msg_users (
+        user_id INT PRIMARY KEY, pub TEXT NOT NULL, updated BIGINT NOT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_msg (
+        id $id, from_id INT NOT NULL, to_id INT NOT NULL, body " . ($my ? 'MEDIUMTEXT' : 'TEXT') . " NOT NULL,
+        from_pub TEXT NOT NULL, to_pub TEXT NOT NULL, sent BIGINT NOT NULL, read_at BIGINT NULL)$eng");
     // Семейный доступ: общий список между аккаунтами (семья, участники, приглашения, общие данные)
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_families (
         id $id, name VARCHAR(190) NOT NULL DEFAULT 'Семья', owner_id INT NOT NULL, created BIGINT NOT NULL)$eng");

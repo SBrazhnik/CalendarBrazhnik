@@ -166,6 +166,7 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Tab.DEV -> DevTab(vm, snackbar)
                         Tab.MOVIES -> MoviesTab(vm, snackbar)
                         Tab.CHILDREN -> ChildrenTab(vm, snackbar)
+                        Tab.MESSAGES -> ChatTab(vm, snackbar)
                     }
                     }
                     }

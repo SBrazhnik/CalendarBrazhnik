@@ -1021,6 +1021,95 @@ switch ($route) {
         }, $rows)]);
     }
 
+    // ---------- личные сообщения: сквозное шифрование, на сервере только шифртекст ----------
+    case 'msg_key': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $b = body();
+        $pub = trim((string) ($b['pub'] ?? ''));
+        if ($pub === '' || strlen($pub) > 2000) fail(400, 'Некорректный ключ');
+        $pdo = db();
+        $pdo->prepare('DELETE FROM zr_msg_users WHERE user_id = ?')->execute([(int) $u['id']]);
+        $pdo->prepare('INSERT INTO zr_msg_users (user_id, pub, updated) VALUES (?, ?, ?)')->execute([(int) $u['id'], $pub, now()]);
+        out(['ok' => true]);
+    }
+    case 'msg_find': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        limit('msgfind:' . $u['id'], 60, 60);
+        $email = mb_strtolower(trim((string) (body()['email'] ?? '')));
+        if ($email === '' || strlen($email) > 190) fail(400, 'Укажите почту');
+        $pdo = db();
+        $st = $pdo->prepare('SELECT id, name, email FROM zr_users WHERE LOWER(email) = ?');
+        $st->execute([$email]);
+        $p = $st->fetch();
+        if (!$p) fail(404, 'Пользователь с такой почтой не найден');
+        $st = $pdo->prepare('SELECT pub FROM zr_msg_users WHERE user_id = ?');
+        $st->execute([(int) $p['id']]);
+        $pub = (string) ($st->fetchColumn() ?: '');
+        out(['ok' => true, 'user' => ['id' => (int) $p['id'], 'name' => (string) $p['name'], 'email' => (string) $p['email'], 'pub' => $pub]]);
+    }
+    case 'msg_list': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $pdo = db();
+        $st = $pdo->prepare('SELECT m.id, m.from_id, m.to_id, m.body, m.sent, m.read_at, m.from_pub, m.to_pub,
+            p.id AS peer_id, p.name AS peer_name, p.email AS peer_email, k.pub AS peer_pub
+            FROM zr_msg m
+            JOIN zr_users p ON p.id = CASE WHEN m.from_id = ? THEN m.to_id ELSE m.from_id END
+            LEFT JOIN zr_msg_users k ON k.user_id = p.id
+            WHERE m.from_id = ? OR m.to_id = ? ORDER BY m.id DESC LIMIT 300');
+        $st->execute([$uid, $uid, $uid]);
+        $items = [];
+        foreach ($st->fetchAll() as $r) {
+            $items[] = [
+                'id' => (int) $r['id'], 'from' => (int) $r['from_id'], 'to' => (int) $r['to_id'],
+                'body' => (string) $r['body'], 'sent' => (int) $r['sent'],
+                'read' => $r['read_at'] === null ? null : (int) $r['read_at'],
+                'from_pub' => (string) $r['from_pub'], 'to_pub' => (string) $r['to_pub'],
+                'peer' => ['id' => (int) $r['peer_id'], 'name' => (string) $r['peer_name'], 'email' => (string) $r['peer_email'], 'pub' => (string) ($r['peer_pub'] ?? '')],
+            ];
+        }
+        $st = $pdo->prepare('SELECT name, email FROM zr_users WHERE id = ?');
+        $st->execute([$uid]);
+        $me = $st->fetch() ?: ['name' => '', 'email' => ''];
+        $st = $pdo->prepare('SELECT pub FROM zr_msg_users WHERE user_id = ?');
+        $st->execute([$uid]);
+        $myPub = (string) ($st->fetchColumn() ?: '');
+        out(['ok' => true, 'me' => ['id' => $uid, 'name' => (string) $me['name'], 'email' => (string) $me['email']], 'my_pub' => $myPub, 'items' => $items]);
+    }
+    case 'msg_send': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        limit('msg:' . $uid, 120, 60);
+        $b = body();
+        $to = (int) ($b['to'] ?? 0);
+        $body = (string) ($b['body'] ?? '');
+        $fromPub = trim((string) ($b['from_pub'] ?? ''));
+        $toPub = trim((string) ($b['to_pub'] ?? ''));
+        if ($to <= 0 || $to === $uid) fail(400, 'Получатель не выбран');
+        if ($body === '' || strlen($body) > 12000) fail(400, 'Сообщение пустое или слишком длинное');
+        if ($fromPub === '' || $toPub === '' || strlen($fromPub) > 2000 || strlen($toPub) > 2000) fail(400, 'Нет ключей шифрования');
+        $pdo = db();
+        $st = $pdo->prepare('SELECT id FROM zr_users WHERE id = ?');
+        $st->execute([$to]);
+        if (!$st->fetchColumn()) fail(404, 'Пользователь не найден');
+        $now = now();
+        $pdo->prepare('INSERT INTO zr_msg (from_id, to_id, body, from_pub, to_pub, sent, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)')
+            ->execute([$uid, $to, $body, $fromPub, $toPub, $now]);
+        out(['ok' => true, 'id' => (int) $pdo->lastInsertId(), 'sent' => $now]);
+    }
+    case 'msg_read': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $peer = (int) (body()['peer'] ?? 0);
+        if ($peer <= 0) fail(400, 'Не указан собеседник');
+        $st = db()->prepare('UPDATE zr_msg SET read_at = ? WHERE from_id = ? AND to_id = ? AND read_at IS NULL');
+        $st->execute([now(), $peer, (int) $u['id']]);
+        out(['ok' => true, 'marked' => $st->rowCount()]);
+    }
+
     // ---------- резервная копия базы: делает дамп на хостинге и отдаёт его по ключу ----------
     case 'backup':
     case 'backup_get':
