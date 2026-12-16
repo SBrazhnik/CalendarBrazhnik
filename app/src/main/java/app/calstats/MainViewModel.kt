@@ -2077,6 +2077,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         begin: Long, end: Long, allDay: Boolean, colorKey: String?,
         rrule: String?, reminders: List<Int>,
         extraCalendars: List<CalendarInfo> = emptyList(),
+        location: String = "",
     ) {
         viewModelScope.launch {
             try {
@@ -2084,11 +2085,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 var movedFrom: Long? = null
                 val ok = withContext(Dispatchers.IO) {
                     if (existingId == null) {
-                        val main = repo.insert(calendar.id, title, description, begin, end, allDay, colorKey, rrule, reminders) != null
+                        val main = repo.insert(calendar.id, title, description, begin, end, allDay, colorKey, rrule, reminders, location) != null
                         if (main) {
                             // событие сразу в нескольких календарях (копии)
                             extraCalendars.filter { it.id != calendar.id }.forEach { c ->
-                                if (repo.insert(c.id, title, description, begin, end, allDay, null, rrule, reminders) != null) copies++
+                                if (repo.insert(c.id, title, description, begin, end, allDay, null, rrule, reminders, location) != null) copies++
                             }
                         }
                         main
@@ -2100,14 +2101,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             val keyOk = colorKey != null && runCatching {
                                 repo.eventColors(calendar.accountName, calendar.accountType).any { it.key == colorKey }
                             }.getOrDefault(false)
-                            val newId = repo.insert(calendar.id, title, description, begin, end, allDay, if (keyOk) colorKey else null, rrule, reminders)
+                            val newId = repo.insert(calendar.id, title, description, begin, end, allDay, if (keyOk) colorKey else null, rrule, reminders, location)
                             if (newId != null) {
                                 movedFrom = old.calendarId
                                 repo.delete(existingId)
                                 true
                             } else false
                         } else {
-                            repo.update(existingId, title, description, begin, end, allDay, colorKey, rrule, reminders)
+                            repo.update(existingId, title, description, begin, end, allDay, colorKey, rrule, reminders, location = location)
                         }
                     }
                 }

@@ -49,6 +49,7 @@ data class EventDetails(
     val rrule: String? = null,
     val durationMs: Long? = null,
     val reminders: List<Int> = emptyList(),
+    val location: String = "",
 )
 
 /** Название направления, назначенное цвету. */

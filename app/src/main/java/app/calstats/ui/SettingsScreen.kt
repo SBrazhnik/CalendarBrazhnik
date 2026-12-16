@@ -391,6 +391,8 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 }
             }
 
+            Section("Дорога к событиям") { RouteSettings() }
+
             Section("Уведомления") {
                 val ns = remember { app.calstats.Notify.Settings(ctx) }
                 var morning by remember { mutableStateOf(ns.morning) }
@@ -689,6 +691,7 @@ private val SECTION_TAB = mapOf(
     "Модули" to 1, "Защита" to 1, "Корзина" to 1, "Синхронизация с Google" to 3, "Какие календари считать" to 3, "Подсчёт" to 3,
     "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4, "Направления и цвета" to 3, "Корзина событий" to 3,
     "Импорт из календаря" to 3,
+    "Дорога к событиям" to 3,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 
@@ -928,4 +931,41 @@ private fun AutoRuleDialog(vm: MainViewModel, r: app.calstats.work.AutoRule, onD
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+}
+
+@Composable
+private fun RouteSettings() {
+    val ctx = LocalContext.current
+    var home by remember { mutableStateOf(app.calstats.Routes.home(ctx)) }
+    var mode by remember { mutableStateOf(app.calstats.Routes.mode(ctx)) }
+    var buffer by remember { mutableStateOf(app.calstats.Routes.buffer(ctx)) }
+    var saved by remember { mutableStateOf(false) }
+    Text(
+        "Укажите, откуда вы обычно выезжаете. В карточке события с местом появится время в пути, расстояние и во сколько выехать. Маршрут считается через OpenStreetMap (Nominatim + OSRM) — бесплатно и без ключей. Реальных пробок там нет: для машины добавьте запас, для пешехода и велосипеда он не нужен.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedTextField(home, { home = it }, label = { Text("Домашний адрес: город, улица, дом") }, singleLine = true)
+    Text("Как поедете", style = MaterialTheme.typography.labelLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        app.calstats.Routes.Mode.entries.forEach { m ->
+            FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.title) })
+        }
+    }
+    if (mode == app.calstats.Routes.Mode.CAR) {
+        Text("Запас на пробки и остановки", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0 to "Без запаса", 20 to "+20%", 40 to "+40%").forEach { (v, label) ->
+                FilterChip(selected = buffer == v, onClick = { buffer = v }, label = { Text(label) })
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = {
+            val b = if (mode == app.calstats.Routes.Mode.CAR) buffer else 0
+            app.calstats.Routes.saveHome(ctx, home, mode, b)
+            saved = true
+        }) { Text("Сохранить") }
+        if (saved) Text("Сохранено — маршруты появятся в карточке события", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+    Text("Данные карт: © OpenStreetMap contributors. Адреса хранятся только на телефоне.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
