@@ -622,6 +622,59 @@ switch ($route) {
         exit;
     }
 
+    // ---------- общий ключ ИИ для «Помощника»: один ключ на сервере, свой ключ в приложении важнее ----------
+    case 'ai': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $key = ai_key();
+        if ($key === '') fail(503, 'Общий ключ ИИ не задан — вставьте свой ключ в настройках помощника');
+        $b = body();
+        $raw = $b['messages'] ?? null;
+        if (!is_array($raw) || !$raw) fail(400, 'Нет сообщений');
+        $msgs = []; $total = 0;
+        foreach ($raw as $m) {
+            if (!is_array($m)) continue;
+            $role = (string) ($m['role'] ?? '');
+            if (!in_array($role, ['system', 'user', 'assistant'], true)) continue;
+            $content = (string) ($m['content'] ?? '');
+            if ($content === '') continue;
+            $total += strlen($content);
+            if ($total > 120000) break;
+            $msgs[] = ['role' => $role, 'content' => $content];
+        }
+        if (!$msgs) fail(400, 'Нет сообщений');
+        limit('ai:' . $u['id'], 60, 60);
+        $model = meta_get('ai_model');
+        if ($model === '') $model = 'deepseek-chat';
+        $payload = json_encode(['model' => $model, 'temperature' => 0.3, 'messages' => $msgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $url = 'https://api.deepseek.com/v1/chat/completions';
+        $code = 0; $resp = false;
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload,
+                CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $key],
+            ]);
+            $resp = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        } else {
+            $resp = @file_get_contents($url, false, stream_context_create(['http' => [
+                'method' => 'POST',
+                'header' => "Content-Type: application/json\r\nAccept: application/json\r\nAuthorization: Bearer $key\r\n",
+                'content' => $payload, 'timeout' => 90, 'ignore_errors' => true,
+            ]]));
+            $code = isset($http_response_header[0]) && preg_match('~ (\d{3})~', $http_response_header[0], $mm) ? (int) $mm[1] : 0;
+        }
+        if ($resp === false || $code === 0) fail(502, 'ИИ не отвечает');
+        if ($code === 401 || $code === 403) fail(502, 'Общий ключ ИИ не подошёл — вставьте свой ключ в настройках помощника');
+        if ($code === 402) fail(429, 'У общего ключа ИИ закончился баланс — вставьте свой ключ в настройках помощника');
+        if ($code === 429) fail(429, 'ИИ сейчас перегружен, попробуйте чуть позже');
+        if ($code < 200 || $code >= 300) fail(502, 'ИИ ответил ' . $code);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo $resp; exit;
+    }
+
     // ---------- общий Telegram-бот: один бот администратора для всех пользователей ----------
     case 'tg_setup': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
@@ -852,7 +905,7 @@ switch ($route) {
     // ---------- благодарность ----------
     case 'info': {
         auth();
-        out(['ok' => true, 'phone' => meta_get('thanks_phone'), 'text' => meta_get('thanks_text', THANKS_TEXT), 'kp' => meta_get('kp_key') !== '', 'tg_bot' => meta_get('tg_bot')]);
+        out(['ok' => true, 'phone' => meta_get('thanks_phone'), 'text' => meta_get('thanks_text', THANKS_TEXT), 'kp' => meta_get('kp_key') !== '', 'tg_bot' => meta_get('tg_bot'), 'ai' => ai_key() !== '']);
     }
 
     case 'settings': {
@@ -863,6 +916,8 @@ switch ($route) {
         if (isset($b['thanks_phone'])) meta_set('thanks_phone', clean_text($b['thanks_phone'], 40));
         if (isset($b['thanks_text'])) meta_set('thanks_text', clean_text($b['thanks_text'], 250));
         if (isset($b['kp_key'])) meta_set('kp_key', preg_replace('~[^a-zA-Z0-9-]~', '', (string) $b['kp_key']));
+        if (array_key_exists('ai_key', $b)) meta_set('ai_key', trim((string) $b['ai_key']));
+        if (isset($b['ai_model'])) meta_set('ai_model', preg_replace('~[^a-zA-Z0-9._/-]~', '', (string) $b['ai_model']));
         out(['ok' => true]);
     }
 

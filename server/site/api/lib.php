@@ -245,6 +245,11 @@ function meta_set(string $k, string $v): void {
     db()->prepare('DELETE FROM zr_meta WHERE k = ?')->execute([$k]);
     db()->prepare('INSERT INTO zr_meta (k, v) VALUES (?, ?)')->execute([$k, mb_substr($v, 0, 255)]);
 }
+/** Общий ключ ИИ: сначала заданный в кабинете (zr_meta), иначе из config.php (секрет AI_KEY). */
+function ai_key(): string {
+    $k = meta_get('ai_key');
+    return $k !== '' ? $k : (string) (cfg()['ai_key'] ?? '');
+}
 function storage_of(int $uid): string {
     $st = db()->prepare('SELECT storage FROM zr_users WHERE id = ?');
     $st->execute([$uid]);

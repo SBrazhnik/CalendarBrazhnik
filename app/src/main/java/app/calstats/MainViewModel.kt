@@ -521,7 +521,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val ctxText = aiContext(aiModules)
                 val reply = withContext(Dispatchers.IO) {
-                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, ctxText, aiMessages)
+                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, ctxText, aiMessages, getApplication())
                 }
                 val parsed = parseAiReply(reply)
                 aiMessages = aiMessages + AiMsg(false, parsed.first)

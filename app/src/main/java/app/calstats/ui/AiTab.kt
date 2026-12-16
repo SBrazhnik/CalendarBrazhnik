@@ -55,6 +55,8 @@ import app.calstats.R
 /** ИИ-помощник: спрашивает у выбранной модели о своих данных (сводка уходит только по согласию). */
 @Composable
 fun AiTab(vm: MainViewModel, snackbar: SnackbarHostState) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cloudIn = remember { app.calstats.Cloud.loggedIn(ctx) }
     var config by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -96,17 +98,23 @@ fun AiTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (vm.aiKey.isBlank()) item {
+            if (vm.aiKey.isBlank() && !cloudIn) item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Нужен ключ API", style = MaterialTheme.typography.titleMedium)
+                        Text("Нужен ключ API или вход в аккаунт", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Помощник работает на вашем ключе OpenAI-совместимого сервиса. Ключ и настройки хранятся только на телефоне.",
+                            "Войдите в аккаунт zritm.ru — помощник заработает на общем ключе без настроек. Или вставьте свой ключ OpenAI-совместимого сервиса в настройках.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Button(onClick = { config = true }, modifier = Modifier.fillMaxWidth()) { Text("Настроить") }
                     }
                 }
+            }
+            if (vm.aiKey.isBlank() && cloudIn) item {
+                Text(
+                    "Работает общий ключ zritm.ru — свой ключ вводить не нужно. При желании его можно вставить в настройках помощника.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (vm.aiMessages.isEmpty()) item {
                 Text("О чём спросить", style = MaterialTheme.typography.titleSmall)
@@ -187,8 +195,9 @@ private fun AiConfigDialog(vm: MainViewModel, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Адрес API (…/v1)") }, singleLine = true)
                 OutlinedTextField(
-                    key, { key = it }, label = { Text("Ключ API") }, singleLine = true,
+                    key, { key = it }, label = { Text("Ключ API (необязательно)") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
+                    supportingText = { Text("Пусто — общий ключ zritm.ru для вошедших в аккаунт. Свой ключ важнее общего.") },
                 )
                 OutlinedTextField(model, { model = it }, label = { Text("Модель") }, singleLine = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -207,7 +216,7 @@ private fun AiConfigDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 TextButton(onClick = { showGuide = !showGuide }) { Text(if (showGuide) "Скрыть инструкцию" else "Как получить ключ API?") }
                 if (showGuide) {
                     Text(
-                        "Помощник работает на вашем ключе: приложение не хранит общий ключ и не платит за запросы. Регистрация и создание ключа занимают несколько минут.",
+                        "Если поле «Ключ API» пустое и вы вошли в аккаунт zritm.ru — работает общий ключ на сервере. Свой ключ (DeepSeek, OpenAI, OpenRouter) имеет приоритет и хранится только на телефоне. Регистрация и создание ключа занимают несколько минут.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     val providers = listOf(
@@ -257,7 +266,7 @@ private fun AiConfigDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     }
                 }
                 Text(
-                    "В модель уходит только сводка выбранных модулей и ваш вопрос — не все записи. Ключ и настройки хранятся на телефоне и не попадают в облако и резервные копии.",
+                    "В модель уходит только сводка выбранных модулей и ваш вопрос — не все записи. Свой ключ и настройки хранятся на телефоне и не попадают в облако и резервные копии; с общим ключом запрос идёт через zritm.ru.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
