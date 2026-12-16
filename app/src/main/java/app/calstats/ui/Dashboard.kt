@@ -413,7 +413,7 @@ private fun LargeCard(vm: MainViewModel, t: Tab) {
         Tab.WISHES -> WishesSummary(vm)
         Tab.NOTES -> NotesSummary(vm)
         Tab.ACCOUNTS, Tab.GUIDE, Tab.SHOPPING, Tab.CARDS, Tab.GOALS, Tab.JOURNAL, Tab.CAR, Tab.HOME_UTIL, Tab.PETS,
-        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES, Tab.PROPERTY, Tab.PANTRY, Tab.FAMILY, Tab.AI, Tab.WARDROBE -> MediumTile(vm, t, Modifier.fillMaxWidth())
+        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES, Tab.PROPERTY, Tab.PANTRY, Tab.FAMILY, Tab.AI, Tab.WARDROBE, Tab.CHILDREN -> MediumTile(vm, t, Modifier.fillMaxWidth())
         Tab.HOME -> {}
     }
 }
@@ -647,6 +647,23 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
             val c = remember(vm.work) { app.calstats.DevRequests.cached(ctx) }
             val fresh = remember(c) { app.calstats.DevRequests.unread(ctx) }
             TileInfo("${c.count { it.open }}", "открыто", if (fresh > 0) "💬 новых ответов: $fresh" else "🔒 запросы разработчику", alert = fresh > 0)
+        }
+        Tab.CHILDREN -> {
+            val kids = w.children.filter { !it.archived }
+            val vac = w.vaccinations.filter { !it.done }.mapNotNull { v ->
+                runCatching { java.time.LocalDate.parse(v.due) }.getOrNull()?.let { v to it }
+            }.sortedBy { it.second }
+            val next = vac.firstOrNull()
+            val overdue = vac.count { it.second.isBefore(today) }
+            TileInfo(
+                "${kids.size}", if (kids.size == 1) "ребёнок" else "детей",
+                when {
+                    kids.isEmpty() -> "добавьте профиль ребёнка"
+                    next != null -> "💉 ${next.first.name}: " + (if (next.second.isBefore(today)) "просрочено" else Fmt.dateNoYear(next.second))
+                    else -> "прививки не запланированы"
+                },
+                alert = overdue > 0,
+            )
         }
         Tab.HOME -> TileInfo("", "", "")
     }

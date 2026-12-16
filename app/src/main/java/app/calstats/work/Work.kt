@@ -415,6 +415,11 @@ data class Workspace(
     val shopPrices: List<ShopPrice> = emptyList(),
     val friends: List<Friend> = emptyList(),
     val movies: List<Movie> = emptyList(),
+    /** Дети: профили, рост и вес, прививки и поручения со звёздочками. */
+    val children: List<Child> = emptyList(),
+    val growthLog: List<GrowthRecord> = emptyList(),
+    val vaccinations: List<Vaccination> = emptyList(),
+    val childChores: List<ChildChore> = emptyList(),
 ) {
     fun category(id: String?) = finCategories.firstOrNull { it.id == id }
     fun account(id: String?) = accounts.firstOrNull { it.id == id }
