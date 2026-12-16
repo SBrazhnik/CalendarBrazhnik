@@ -117,7 +117,7 @@ import java.time.temporal.ChronoUnit
 
 private val INCOME_C = Color(0xFF2E8B6B)
 private val EXPENSE_C = Color(0xFFD9667A)
-private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "EXP" to "Расходы", "INC" to "Доходы", "ACCOUNTS" to "Счета", "BUDGETS" to "Бюджеты", "PAYMENTS" to "Платежи", "DEBTS" to "Долги", "GOALS" to "Цели", "SPLIT" to "Общие расходы")
+private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "EXP" to "Расходы", "INC" to "Доходы", "ACCOUNTS" to "Счета", "BUDGETS" to "Бюджеты", "PAYMENTS" to "Платежи", "DEBTS" to "Долги", "GOALS" to "Цели", "CATS" to "Категории", "SPLIT" to "Общие расходы")
 
 private fun money(k: Long) = SplitMath.money(k)
 
@@ -249,6 +249,7 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     "BUDGETS" -> budgets(vm, month)
                     "PAYMENTS" -> payments(vm)
                     "GOALS" -> goals(vm)
+                    "CATS" -> categories(vm)
                     "ACCOUNTS" -> accounts(vm, openBank, { openBank = it }) { accountDialog = it }
                     "SPLIT" -> item { LaunchedEffect(Unit) { view = "OVERVIEW"; ModuleGroups.open(vm, Tab.MONEY) } }
                 }
@@ -1383,6 +1384,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
     var account by remember { mutableStateOf(t.accountId) }
     var toAccount by remember { mutableStateOf(t.toAccountId ?: w.accounts.firstOrNull { it.id != t.accountId && !it.archived }?.id) }
     var category by remember { mutableStateOf(t.categoryId) }
+    var addCategory by remember { mutableStateOf(false) }
     var date by remember { mutableStateOf(t.localDate) }
     var note by remember { mutableStateOf(t.note) }
     var photo by remember { mutableStateOf(t.photo) }
@@ -1539,6 +1541,11 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                     w.finCategories.filter { it.income == (type == TxType.INCOME) && !it.archived }.forEach { c ->
                         FilterChip(selected = category == c.id, onClick = { category = c.id }, label = { Text("${c.emoji} ${c.name}") })
                     }
+                    FilterChip(selected = false, onClick = { addCategory = true }, label = { Text("+ Своя категория") })
+                }
+                if (addCategory) CategoryDialog(vm, income = type == TxType.INCOME, onDismiss = { addCategory = false }) { id ->
+                    category = id
+                    addCategory = false
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1746,4 +1753,137 @@ private fun LazyListScope.forecastCard(vm: MainViewModel) {
             )
         }
     }
+}
+
+// ======================= КАТЕГОРИИ =======================
+
+private val CAT_EMOJIS = listOf("🏷", "💼", "🏠", "🚗", "🍽", "🛒", "💊", "🎁", "📚", "✈", "🎉", "🐾", "👕", "💳", "📱", "🔧", "🎓", "☕", "🏋", "🧾", "🎬", "🧸", "🚿", "🪴")
+
+private fun LazyListScope.categories(vm: MainViewModel) {
+    val w = vm.work
+    item(key = "cats_head") {
+        var addExpense by remember { mutableStateOf(false) }
+        var addIncome by remember { mutableStateOf(false) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Свои категории для расходов и доходов. Нажмите на категорию, чтобы переименовать, сменить значок, скрыть из выбора или удалить (если по ней ещё нет операций).",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { addExpense = true }) { Text("+ Расход") }
+                OutlinedButton(onClick = { addIncome = true }) { Text("+ Доход") }
+            }
+        }
+        if (addExpense) CategoryDialog(vm, income = false, onDismiss = { addExpense = false }) { }
+        if (addIncome) CategoryDialog(vm, income = true, onDismiss = { addIncome = false }) { }
+    }
+    listOf(false to "Расходы", true to "Доходы").forEach { (income, title) ->
+        item(key = "cat_h_$income") { Text(title, style = MaterialTheme.typography.titleMedium) }
+        val list = w.finCategories.filter { it.income == income }.sortedBy { it.archived }
+        if (list.isEmpty()) item(key = "cat_e_$income") {
+            Text("Категорий пока нет.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(list, key = { "cat_" + it.id }) { c ->
+            var edit by remember { mutableStateOf(false) }
+            Card(onClick = { edit = true }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.emoji, fontSize = 20.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        c.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                        color = if (c.archived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (c.archived) Text("скрыта", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (edit) CategoryEditDialog(vm, c) { edit = false }
+        }
+    }
+}
+
+@Composable
+private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> Unit, onCreated: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var emoji by remember { mutableStateOf("🏷") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (income) "Новая категория дохода" else "Новая категория расхода") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    name, { name = it }, label = { Text("Название") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                )
+                Text("Значок", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    CAT_EMOJIS.forEach { e -> FilterChip(selected = emoji == e, onClick = { emoji = e }, label = { Text(e) }) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                val id = "cat_" + app.calstats.work.newId()
+                val pal = app.calstats.work.PALETTE
+                val color = pal[vm.work.finCategories.size % pal.size]
+                vm.updateWork { ws ->
+                    app.calstats.work.FinanceOps.upsertCategory(ws, app.calstats.work.FinCategory(id, name.trim(), emoji, income, color))
+                }
+                onCreated(id)
+            }) { Text("Добавить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCategory, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(c.name) }
+    var emoji by remember { mutableStateOf(c.emoji) }
+    val w = vm.work
+    val used = w.transactions.any { it.categoryId == c.id } || w.budgets.any { it.categoryId == c.id } ||
+        w.recurrings.any { it.categoryId == c.id }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(c.emoji + " " + c.name) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    name, { name = it }, label = { Text("Название") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                )
+                Text("Значок", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    CAT_EMOJIS.forEach { e -> FilterChip(selected = emoji == e, onClick = { emoji = e }, label = { Text(e) }) }
+                }
+                Text(
+                    if (used) "Категория используется в операциях, бюджетах или платежах — её можно скрыть, но не удалить."
+                    else "Категория не используется — её можно удалить.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                vm.updateWork { ws ->
+                    app.calstats.work.FinanceOps.upsertCategory(ws, c.copy(name = name.trim(), emoji = emoji))
+                }
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    vm.updateWork { ws ->
+                        app.calstats.work.FinanceOps.upsertCategory(ws, c.copy(archived = !c.archived))
+                    }
+                    onDismiss()
+                }) { Text(if (c.archived) "Показать" else "Скрыть") }
+                if (!used) TextButton(onClick = {
+                    vm.updateWork { ws -> ws.copy(finCategories = ws.finCategories.filter { it.id != c.id }) }
+                    onDismiss()
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
+    )
 }
