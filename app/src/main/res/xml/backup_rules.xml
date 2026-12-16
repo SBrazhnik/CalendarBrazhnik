@@ -8,6 +8,8 @@
     <!-- Токен Telegram-бота и копии файла данных в облако не уходят -->
     <exclude domain="sharedpref" path="telegram.xml" />
         <exclude domain="sharedpref" path="devreq.xml" />
+    <!-- Банковские карты (номера, CVV) — только на телефоне -->
+    <exclude domain="sharedpref" path="bank_cards.xml" />
         <exclude domain="sharedpref" path="cal_export_map.xml" />
         <exclude domain="sharedpref" path="cloud.xml" />
         <exclude domain="sharedpref" path="install.xml" />

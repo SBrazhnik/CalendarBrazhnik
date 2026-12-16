@@ -121,9 +121,14 @@ private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "EXP" to "Расхо�
 
 private fun money(k: Long) = SplitMath.money(k)
 
-/** Модуль «Финансы». */
+/** Модуль «Финансы» — с замком раздела (пароль/отпечаток). */
 @Composable
 fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
+    ModuleLockGate(app.calstats.ModuleLock.Mod.FINANCE) { FinanceContent(vm, snackbar) }
+}
+
+@Composable
+private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { if (vm.work.finCategories.isEmpty()) vm.updateWork { FinanceOps.ensureDefaults(it) } }

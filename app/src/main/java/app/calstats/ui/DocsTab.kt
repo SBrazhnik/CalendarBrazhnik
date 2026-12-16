@@ -110,17 +110,24 @@ import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private enum class DView(val title: String) { DOCS("Документы"), SUBS("Подписки") }
+private enum class DView(val title: String) { DOCS("Документы"), BANK("Банковские карты"), SUBS("Подписки") }
 
 private val OK_C = Color(0xFF4F7A5A)
 private val SOON_C = Color(0xFFC27B44)
 private val EXP_C = Color(0xFFB04A3F)
 
-/** Модуль «Документы и подписки». */
+/** Модуль «Документы и подписки» — с замком раздела (пароль/отпечаток). */
 @Composable
 fun DocsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
+    ModuleLockGate(app.calstats.ModuleLock.Mod.DOCS) { DocsContent(vm, snackbar) }
+}
+
+@Composable
+private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     var view by navView(vm, "docs", DView.DOCS)
     var addSub by remember { mutableStateOf(false) }
+    var addCard by remember { mutableStateOf(false) }
+    var cardTick by remember { mutableStateOf(0) }
     val locked = vm.docsLock && !vm.docsUnlocked
     // Паспорта и полисы под защитой: нельзя сделать снимок экрана, и не видно в списке недавних приложений.
     val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
@@ -141,9 +148,15 @@ fun DocsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         floatingActionButton = {
             if (!locked) {
                 ExtendedFloatingActionButton(
-                    onClick = { if (view == DView.DOCS) vm.push(Screen.DocEdit(null)) else addSub = true },
+                    onClick = {
+                        when (view) {
+                            DView.DOCS -> vm.push(Screen.DocEdit(null))
+                            DView.BANK -> addCard = true
+                            else -> addSub = true
+                        }
+                    },
                     icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
-                    text = { Text(if (view == DView.DOCS) "Документ" else "Подписка") },
+                    text = { Text(when (view) { DView.DOCS -> "Документ"; DView.BANK -> "Карта"; else -> "Подписка" }) },
                 )
             }
         },
@@ -155,6 +168,7 @@ fun DocsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             when {
                 view == DView.SUBS -> SubsView(vm)
                 locked -> LockedView(vm)
+                view == DView.BANK -> BankCardsView(vm, cardTick)
                 else -> DocsList(vm)
             }
         }
@@ -163,6 +177,11 @@ fun DocsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         val cat = vm.work.finCategories.firstOrNull { it.name == "Подписки" }?.id
         RecurringDialog(vm, Recurring(newId(), "", 0, nextDate = vm.today.toString(), categoryId = cat, subscription = true)) { addSub = false }
     }
+    if (addCard) BankCardDialog(
+        vm, app.calstats.BankCards.Card(app.calstats.work.newId()),
+        onDismiss = { addCard = false },
+        onSave = { cardTick++ },
+    )
 }
 
 // ======================= ЗАЩИТА =======================

@@ -775,6 +775,54 @@ private fun LockSettings(vm: MainViewModel) {
         },
         dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Отмена") } },
     )
+    Text("Замки разделов", style = MaterialTheme.typography.labelLarge)
+    app.calstats.ModuleLock.Mod.entries.forEach { mod -> ModuleLockRow(vm, mod) }
+}
+
+@Composable
+private fun ModuleLockRow(vm: MainViewModel, mod: app.calstats.ModuleLock.Mod) {
+    val ctx = LocalContext.current
+    var has by remember(mod) { mutableStateOf(app.calstats.ModuleLock.has(ctx, mod)) }
+    var setPin by remember(mod) { mutableStateOf(false) }
+    var tick by remember(mod) { mutableStateOf(0) }
+    val bioAvail = remember { app.calstats.AppLock.bioAvailable(ctx) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(mod.title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (has) "Закрыт: пароль раздела" + (if (app.calstats.ModuleLock.bio(ctx, mod) && bioAvail) " и отпечаток" else "") else "Открыт",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = has, onCheckedChange = { v ->
+            if (v) setPin = true
+            else {
+                val off = { app.calstats.ModuleLock.reset(ctx, mod); has = false }
+                if (app.calstats.AppLock.deviceSecure(ctx) && android.os.Build.VERSION.SDK_INT >= 29) bioPrompt(ctx, "Выключить замок «${mod.title}»", true) { off() } else off()
+            }
+        })
+    }
+    if (has && bioAvail) {
+        key(tick) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Открывать по отпечатку или лицу", style = MaterialTheme.typography.bodyLarge)
+                    Text("Пароль раздела останется запасным", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = app.calstats.ModuleLock.bio(ctx, mod), onCheckedChange = { b ->
+                    if (b) bioPrompt(ctx, "Включить отпечаток", false) { app.calstats.ModuleLock.setBio(ctx, mod, true); tick++ }
+                    else { app.calstats.ModuleLock.setBio(ctx, mod, false); tick++ }
+                })
+            }
+        }
+    }
+    if (has) TextButton(onClick = { setPin = true }) { Text("Сменить пароль раздела") }
+    if (setPin) SetPinDialog(onDismiss = { setPin = false }) { pin ->
+        app.calstats.ModuleLock.set(ctx, mod, pin)
+        setPin = false
+        has = true
+        vm.message = "Замок раздела «${mod.title}» включён"
+    }
 }
 
 @Composable
