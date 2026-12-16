@@ -78,6 +78,9 @@ import app.calstats.Recurrence
 import app.calstats.ReminderOptions
 import app.calstats.Screen
 import app.calstats.Stats
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -96,6 +99,7 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
     var details by remember { mutableStateOf<EventDetails?>(null) }
     var title by remember { mutableStateOf(screen.presetTitle ?: "") }
     var description by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
     var calendar by remember { mutableStateOf<CalendarInfo?>(if (isNew) vm.defaultCalendar() else null) }
     var colorKey by remember { mutableStateOf<String?>(null) }
     var allDay by remember { mutableStateOf(screen.presetAllDay) }
@@ -132,6 +136,7 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
         details = d
         title = d.title
         description = d.description
+        location = d.location
         calendar = vm.calendarById(d.calendarId)
         colorKey = d.colorKey
         allDay = d.allDay
@@ -212,6 +217,7 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
             rrule = recurrence?.toRRule(),
             reminders = reminders,
             extraCalendars = vm.calendars.filter { it.id in extraCals && it.id != cal.id },
+            location = location.trim(),
         )
     }
 
@@ -438,6 +444,17 @@ fun EditScreen(vm: MainViewModel, screen: Screen.Edit, snackbar: SnackbarHostSta
                 }
             }
             HorizontalDivider()
+
+            // Место и дорога
+            OutlinedTextField(
+                location, { location = it },
+                label = { Text("Место (адрес)") },
+                placeholder = { Text("Например: Москва, Тверская 7") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+            RouteHint(location, start, allDay)
 
             // Напоминания
             reminders.sorted().forEachIndexed { i, m ->
@@ -749,5 +766,62 @@ private fun CustomRepeatDialog(initial: Recurrence, startDate: LocalDate, onDism
             }) { Text("Готово") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+/** Подсказка о дороге до места события: время, расстояние и когда выехать (OpenStreetMap, без ключей). */
+@Composable
+private fun RouteHint(location: String, start: LocalDateTime, allDay: Boolean) {
+    val ctx = LocalContext.current
+    val home = remember { app.calstats.Routes.home(ctx) }
+    var trip by remember { mutableStateOf<app.calstats.Routes.Trip?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf(false) }
+    LaunchedEffect(location, home) {
+        trip = null
+        error = null
+        done = false
+        if (location.trim().isEmpty() || home.isBlank()) return@LaunchedEffect
+        delay(900)
+        try {
+            trip = withContext(Dispatchers.IO) { app.calstats.Routes.travel(ctx, location.trim()) }
+        } catch (e: Exception) {
+            error = app.calstats.Net.why(e)
+        }
+        done = true
+    }
+    if (home.isBlank()) {
+        if (location.trim().isNotEmpty()) Text(
+            "Дорога: укажите домашний адрес в «Профиль и настройки» → «Календарь» → «Дорога к событиям».",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        return
+    }
+    if (location.trim().isEmpty()) return
+    val t = trip
+    val txt = when {
+        !done -> "Считаю дорогу…"
+        t != null -> {
+            val mode = t.mode
+            val modeText = if (mode == app.calstats.Routes.Mode.CAR) {
+                val buf = app.calstats.Routes.buffer(ctx)
+                if (buf > 0) " (с запасом $buf%)" else " (без пробок)"
+            } else ""
+            val leave = if (allDay) "" else {
+                val lv = start.minusMinutes(t.minutes.toLong())
+                " · выехать в " + Fmt.time(lv.toLocalTime()) +
+                    if (lv.toLocalDate() != start.toLocalDate()) " (" + Fmt.dateNoYear(lv.toLocalDate()) + ")" else ""
+            }
+            "Дорога: ~" + app.calstats.Routes.durationText(t.minutes) + " " + mode.about + " · " +
+                app.calstats.Routes.kmText(t.km) + modeText + leave
+        }
+        error != null -> "Дорога не рассчитана: $error"
+        else -> "Адрес не найден — проверьте место"
+    }
+    Text(
+        txt, style = MaterialTheme.typography.labelSmall,
+        color = if (t != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
 }

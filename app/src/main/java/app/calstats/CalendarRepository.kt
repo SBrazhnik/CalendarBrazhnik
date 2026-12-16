@@ -113,6 +113,7 @@ class CalendarRepository(context: Context) {
             CalendarContract.Events.RRULE,
             CalendarContract.Events.RDATE,
             CalendarContract.Events.DURATION,
+            CalendarContract.Events.EVENT_LOCATION,
         )
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id)
         cr.query(uri, projection, null, null, null)?.use { c ->
@@ -130,6 +131,7 @@ class CalendarRepository(context: Context) {
                     rrule = c.getString(8)?.takeIf { it.isNotEmpty() },
                     durationMs = parseDuration(c.getString(10)),
                     reminders = reminders(id),
+                    location = c.getString(11) ?: "",
                 )
             }
         }
@@ -139,12 +141,13 @@ class CalendarRepository(context: Context) {
     fun insert(
         calendarId: Long, title: String, description: String,
         begin: Long, end: Long, allDay: Boolean, colorKey: String?,
-        rrule: String?, reminders: List<Int>,
+        rrule: String?, reminders: List<Int>, location: String = "",
     ): Long? {
         val values = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calendarId)
             put(CalendarContract.Events.TITLE, title)
             put(CalendarContract.Events.DESCRIPTION, description)
+            if (location.isNotBlank()) put(CalendarContract.Events.EVENT_LOCATION, location)
             putTime(this, begin, end, allDay, rrule)
             if (colorKey != null) put(CalendarContract.Events.EVENT_COLOR_KEY, colorKey)
         }
@@ -208,10 +211,13 @@ class CalendarRepository(context: Context) {
         rrule: String?, reminders: List<Int>,
         /** Перенести событие в другой календарь. */
         calendarId: Long? = null,
+        /** Место события; null — не менять (для служебных обновлений). */
+        location: String? = null,
     ): Boolean {
         val values = ContentValues().apply {
             put(CalendarContract.Events.TITLE, title)
             put(CalendarContract.Events.DESCRIPTION, description)
+            if (location != null) put(CalendarContract.Events.EVENT_LOCATION, location)
             putTime(this, begin, end, allDay, rrule)
             if (calendarId != null) put(CalendarContract.Events.CALENDAR_ID, calendarId)
             if (colorKey != null) {
