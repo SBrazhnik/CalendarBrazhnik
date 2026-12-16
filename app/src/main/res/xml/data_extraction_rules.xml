@@ -11,6 +11,8 @@
         <exclude domain="sharedpref" path="devreq.xml" />
         <!-- Банковские карты (номера, CVV) — только на телефоне -->
         <exclude domain="sharedpref" path="bank_cards.xml" />
+        <!-- Личный ключ шифрования чата — только на телефоне -->
+        <exclude domain="sharedpref" path="messenger.xml" />
         <exclude domain="sharedpref" path="cal_export_map.xml" />
         <exclude domain="sharedpref" path="cloud.xml" />
         <exclude domain="sharedpref" path="install.xml" />
@@ -25,5 +27,7 @@
     <device-transfer>
         <include domain="sharedpref" path="." />
         <include domain="file" path="." />
+        <!-- Личный ключ чата не переносим автоматически -->
+        <exclude domain="sharedpref" path="messenger.xml" />
     </device-transfer>
 </data-extraction-rules>

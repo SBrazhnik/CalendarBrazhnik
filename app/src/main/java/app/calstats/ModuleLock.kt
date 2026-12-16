@@ -13,6 +13,7 @@ object ModuleLock {
     enum class Mod(val key: String, val title: String) {
         FINANCE("finance", "Финансы"),
         DOCS("docs", "Документы"),
+        MESSAGES("messages", "Чат"),
     }
 
     private fun sp(ctx: Context, m: Mod) = ctx.getSharedPreferences("module_lock_" + m.key, Context.MODE_PRIVATE)

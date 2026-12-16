@@ -413,7 +413,7 @@ private fun LargeCard(vm: MainViewModel, t: Tab) {
         Tab.WISHES -> WishesSummary(vm)
         Tab.NOTES -> NotesSummary(vm)
         Tab.ACCOUNTS, Tab.GUIDE, Tab.SHOPPING, Tab.CARDS, Tab.GOALS, Tab.JOURNAL, Tab.CAR, Tab.HOME_UTIL, Tab.PETS,
-        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES, Tab.PROPERTY, Tab.PANTRY, Tab.FAMILY, Tab.AI, Tab.WARDROBE, Tab.CHILDREN -> MediumTile(vm, t, Modifier.fillMaxWidth())
+        Tab.MEALS, Tab.WORKOUTS, Tab.TRIPS, Tab.READING, Tab.CHORES, Tab.PLANTS, Tab.PEOPLE, Tab.PARCELS, Tab.DEV, Tab.MOVIES, Tab.PROPERTY, Tab.PANTRY, Tab.FAMILY, Tab.AI, Tab.WARDROBE, Tab.CHILDREN, Tab.MESSAGES -> MediumTile(vm, t, Modifier.fillMaxWidth())
         Tab.HOME -> {}
     }
 }
@@ -665,6 +665,7 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
                 alert = overdue > 0,
             )
         }
+        Tab.MESSAGES -> TileInfo("💬", "", "сквозное шифрование")
         Tab.HOME -> TileInfo("", "", "")
     }
 }
