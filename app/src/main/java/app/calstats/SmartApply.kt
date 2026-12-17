@@ -61,7 +61,7 @@ object SmartOps {
             val income = r.kind == Kind.INCOME
             var w = FinanceOps.ensureDefaults(w0)
             val acc = w.accounts.firstOrNull { !it.archived } ?: Account(newId(), "Карта").also { w = FinanceOps.upsertAccount(w, it) }
-            val cats = w.finCategories.filter { !it.archived && it.income == income }
+            val cats = FinanceOps.sortedCategories(w.finCategories.filter { !it.archived && it.income == income })
             val txType = if (income) TxType.INCOME else TxType.EXPENSE
             val guessId = FinanceOps.guessCategory(w, txType, r.text)
             val cat = cats.firstOrNull { it.name == r.category }

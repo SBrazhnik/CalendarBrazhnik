@@ -442,6 +442,15 @@ object FinanceOps {
             ?: cats.firstOrNull { it.name.length >= 4 && (normText(it.name).contains(normText(hit).take(5)) || normText(hit).contains(normText(it.name).take(5))) }?.id
     }
 
+    private val fallbackCategoryNames = setOf("другое", "другие доходы", "прочие расходы", "прочие доходы")
+
+    /** «Другое» / «Другие доходы» — всегда в конце списка категорий. */
+    fun isFallbackCategory(c: FinCategory): Boolean = normText(c.name) in fallbackCategoryNames
+
+    /** Стабильная сортировка: скрытые — в конце, «Другое» — последним среди остальных. */
+    fun sortedCategories(list: List<FinCategory>): List<FinCategory> =
+        list.sortedWith(compareBy<FinCategory> { it.archived }.thenBy { isFallbackCategory(it) })
+
     fun upsertCategory(w: Workspace, c: FinCategory) =
         if (w.finCategories.any { it.id == c.id }) w.copy(finCategories = w.finCategories.map { if (it.id == c.id) c else it })
         else w.copy(finCategories = w.finCategories + c)
