@@ -956,8 +956,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 BankImport.toTransactions(rows, accId, w.finCategories, "Уведомление банка")
                     .mapIndexed { idx, tx -> tx.copy(origin = items.getOrNull(idx)?.bank.orEmpty()) }
             }.map { tx ->
-                // Категория из выученных правил (пользователь уже поправлял такие операции)
-                app.calstats.work.FinanceOps.categoryFor(w, tx.note)?.let { tx.copy(categoryId = it) } ?: tx
+                // Автоопределение категории: выученные правила, прошлые операции, словарь и названия категорий
+                val guess = app.calstats.work.FinanceOps.guessCategory(w, tx.type, tx.note)
+                if (guess != null) tx.copy(categoryId = guess) else tx
             }
             var w2 = w
             // Сверка и защита от дублей: одно списание часто приходит и пушем, и SMS

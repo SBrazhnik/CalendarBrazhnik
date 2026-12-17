@@ -1491,6 +1491,8 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
     var toAccount by remember { mutableStateOf(t.toAccountId ?: w.accounts.firstOrNull { it.id != t.accountId && !it.archived }?.id) }
     var category by remember { mutableStateOf(t.categoryId) }
     var addCategory by remember { mutableStateOf(false) }
+    var categoryTouched by remember { mutableStateOf(t.categoryId != null) }
+    var autoCategory by remember { mutableStateOf<String?>(null) }
     var date by remember { mutableStateOf(t.localDate) }
     var note by remember { mutableStateOf(t.note) }
     var photo by remember { mutableStateOf(t.photo) }
@@ -1503,6 +1505,18 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
     var links by remember { mutableStateOf<List<Pair<String, (app.calstats.work.Workspace) -> app.calstats.work.Workspace>>?>(null) }
     var linkChosen by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val accounts = w.accounts.filter { !it.archived || it.id == t.accountId }
+
+    LaunchedEffect(note, type) {
+        if (type == TxType.TRANSFER || categoryTouched) return@LaunchedEffect
+        val guess = app.calstats.work.FinanceOps.guessCategory(w, type, note)
+        if (guess != null) {
+            category = guess
+            autoCategory = guess
+        } else if (autoCategory != null && category == autoCategory) {
+            category = null
+            autoCategory = null
+        }
+    }
 
     fun save(): Boolean {
         if (done) return false
@@ -1611,6 +1625,8 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                         onClick = {
                             type = tt
                             if (w.category(category)?.income != (tt == TxType.INCOME)) category = null
+                            categoryTouched = false
+                            autoCategory = null
                         },
                         shape = SegmentedButtonDefaults.itemShape(i, TxType.entries.size),
                         label = { Text(tt.title) },
@@ -1645,12 +1661,22 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                 Text("Категория", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     w.finCategories.filter { it.income == (type == TxType.INCOME) && !it.archived }.forEach { c ->
-                        FilterChip(selected = category == c.id, onClick = { category = c.id }, label = { Text("${c.emoji} ${c.name}") })
+                        FilterChip(selected = category == c.id, onClick = {
+                            category = c.id
+                            categoryTouched = true
+                            autoCategory = null
+                        }, label = { Text("${c.emoji} ${c.name}") })
                     }
                     FilterChip(selected = false, onClick = { addCategory = true }, label = { Text("+ Своя категория") })
                 }
+                if (!categoryTouched && category != null) Text(
+                    "Категория подобрана автоматически — нажмите другую, чтобы поправить.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (addCategory) CategoryDialog(vm, income = type == TxType.INCOME, onDismiss = { addCategory = false }) { id ->
                     category = id
+                    categoryTouched = true
+                    autoCategory = null
                     addCategory = false
                 }
             }
@@ -1777,7 +1803,8 @@ private fun ImportDialog(vm: MainViewModel, rows: List<BankImport.Row>, onDismis
                 vm.updateWork { ws: Workspace ->
                     val base = FinanceOps.ensureDefaults(ws)
                     val txs = BankImport.toTransactions(rows, acc, base.finCategories, "Выписка").map { tx ->
-                        FinanceOps.categoryFor(base, tx.note)?.let { tx.copy(categoryId = it) } ?: tx
+                        val guess = FinanceOps.guessCategory(base, tx.type, tx.note)
+                        if (guess != null) tx.copy(categoryId = guess) else tx
                     }
                     // Защита от дублей: та же операция могла уже прийти уведомлением или быть в прошлой выписке
                     var probe = base
