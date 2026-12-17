@@ -205,6 +205,39 @@ private fun ChatContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     var attachBusy by remember { mutableStateOf(false) }
     val attachLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) attachUri = uri }
 
+    fun findPeer(raw: String) {
+        val q = raw.trim()
+        if (q.isEmpty() || findBusy) return
+        findBusy = true
+        error = null
+        scope.launch {
+            try {
+                val p = withContext(Dispatchers.IO) { Messenger.find(ctx, q) }
+                when {
+                    p.id == (inbox?.meId ?: 0) -> error = "Это ваш аккаунт — введите почту или телефон собеседника"
+                    p.pub.isBlank() -> error = "${p.name.ifBlank { p.email }} ещё не открывал(а) «Чат». Попросите открыть модуль — тогда появится ключ."
+                    else -> {
+                        email = ""
+                        sendError = null
+                        openPeer = p
+                    }
+                }
+            } catch (e: Exception) {
+                error = e.message ?: "Не удалось найти"
+            } finally {
+                findBusy = false
+            }
+        }
+    }
+    val pickContact = rememberContactPicker { c ->
+        if (c.phone.isBlank()) {
+            error = "У этого контакта не указан телефон"
+        } else {
+            email = c.phone
+            findPeer(c.phone)
+        }
+    }
+
     suspend fun refresh() {
         if (!Cloud.loggedIn(ctx)) { loggedIn = false; return }
         try {
@@ -458,39 +491,23 @@ private fun ChatContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                         }
                     }
                     item(key = "find") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(email, { email = it }, Modifier.weight(1f), label = { Text("Почта собеседника") }, singleLine = true)
-                            Button(
-                                enabled = email.isNotBlank() && !findBusy,
-                                onClick = {
-                                    findBusy = true
-                                    error = null
-                                    scope.launch {
-                                        try {
-                                            val p = withContext(Dispatchers.IO) { Messenger.find(ctx, email) }
-                                            when {
-                                                p.id == i.meId -> error = "Это ваша почта — введите почту собеседника"
-                                                p.pub.isBlank() -> error = "${p.name.ifBlank { p.email }} ещё не открывал(а) «Чат». Попросите открыть модуль — тогда появится ключ."
-                                                else -> {
-                                                    email = ""
-                                                    sendError = null
-                                                    openPeer = p
-                                                }
-                                            }
-                                        } catch (e: Exception) {
-                                            error = e.message ?: "Не удалось найти"
-                                        } finally {
-                                            findBusy = false
-                                        }
-                                    }
-                                },
-                            ) { Text("Найти") }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(email, { email = it }, Modifier.weight(1f), label = { Text("Почта или телефон") }, singleLine = true)
+                                Button(
+                                    enabled = email.isNotBlank() && !findBusy,
+                                    onClick = { findPeer(email) },
+                                ) { Text("Найти") }
+                            }
+                            TextButton(enabled = !findBusy, onClick = pickContact) {
+                                Text("📇 Из контактов")
+                            }
                         }
                     }
                     error?.let { item(key = "err") { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
                     if (convs.isEmpty()) item(key = "empty") {
                         Text(
-                            "Пока нет переписок. Введите почту человека, с которым хотите общаться.",
+                            "Пока нет переписок. Введите почту или номер телефона либо выберите контакт из телефонной книги.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

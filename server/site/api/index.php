@@ -1190,17 +1190,28 @@ switch ($route) {
         if ($method !== 'POST') fail(405, 'Нужен POST');
         $u = auth();
         limit('msgfind:' . $u['id'], 60, 60);
-        $email = mb_strtolower(trim((string) (body()['email'] ?? '')));
-        if ($email === '' || strlen($email) > 190) fail(400, 'Укажите почту');
+        $q = trim((string) (body()['q'] ?? body()['email'] ?? ''));
+        if ($q === '' || strlen($q) > 190) fail(400, 'Укажите почту или телефон');
         $pdo = db();
-        $st = $pdo->prepare('SELECT id, name, email FROM zr_users WHERE LOWER(email) = ?');
-        $st->execute([$email]);
+        $byEmail = strpos($q, '@') !== false;
+        if ($byEmail) {
+            $st = $pdo->prepare('SELECT id, name, email FROM zr_users WHERE LOWER(email) = ?');
+            $st->execute([mb_strtolower($q)]);
+            $notFound = 'Пользователь с такой почтой не найден';
+        } else {
+            $phone = norm_phone($q);
+            if (strlen($phone) < 10 || strlen($phone) > 15) fail(400, 'Укажите почту или телефон (например +7 999 123-45-67)');
+            $st = $pdo->prepare('SELECT id, name, email FROM zr_users WHERE phone = ?');
+            $st->execute([$phone]);
+            $notFound = 'Пользователь с таким телефоном не найден: возможно, он не указал номер в аккаунте';
+        }
         $p = $st->fetch();
-        if (!$p) fail(404, 'Пользователь с такой почтой не найден');
+        if (!$p) fail(404, $notFound);
         $st = $pdo->prepare('SELECT pub FROM zr_msg_users WHERE user_id = ?');
         $st->execute([(int) $p['id']]);
         $pub = (string) ($st->fetchColumn() ?: '');
-        out(['ok' => true, 'user' => ['id' => (int) $p['id'], 'name' => (string) $p['name'], 'email' => (string) $p['email'], 'pub' => $pub]]);
+        out(['ok' => true, 'user' => ['id' => (int) $p['id'], 'name' => (string) $p['name'],
+            'email' => $byEmail ? (string) $p['email'] : mask_email((string) $p['email']), 'pub' => $pub]]);
     }
     case 'msg_list': {
         $u = auth();

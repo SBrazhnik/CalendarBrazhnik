@@ -111,8 +111,9 @@ object Messenger {
         )
     }
 
-    fun find(ctx: Context, email: String): Peer {
-        val o = Cloud.request(ctx, "msg_find", buildJsonObject { put("email", email.trim()) }.toString())
+    /** Найти пользователя по почте или телефону (по телефону — если номер указан в его аккаунте). */
+    fun find(ctx: Context, query: String): Peer {
+        val o = Cloud.request(ctx, "msg_find", buildJsonObject { put("q", query.trim()) }.toString())
         val u = o["user"]?.jsonObject ?: throw IllegalStateException("Пользователь не найден")
         return Peer(
             u["id"]?.jsonPrimitive?.intOrNull ?: 0,
