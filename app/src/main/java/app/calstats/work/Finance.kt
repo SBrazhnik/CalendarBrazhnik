@@ -224,10 +224,10 @@ object FinanceDefaults {
         "Продукты" to "🛒", "Кафе и рестораны" to "🍽", "Транспорт" to "🚕", "Авто" to "⛽",
         "Дом и ЖКХ" to "🏠", "Связь и интернет" to "📱", "Здоровье" to "💊", "Одежда" to "👕",
         "Развлечения" to "🎉", "Подписки" to "🔁", "Подарки" to "🎁", "Образование" to "📚",
-        "Путешествия" to "✈", "Красота" to "💅", "Дети" to "🧸", "Животные" to "🐾", "Спорт" to "🏃", "Другое" to "•",
+        "Путешествия" to "✈", "Красота" to "💅", "Дети" to "🧸", "Животные" to "🐾", "Спорт" to "🏃", "Другое" to "🏷",
     )
     private val income = listOf(
-        "Зарплата" to "💼", "Подработка" to "🧰", "Подарки" to "🎁", "Проценты и кэшбэк" to "🏦", "Возвраты" to "↩", "Другие доходы" to "•",
+        "Зарплата" to "💼", "Подработка" to "🧰", "Подарки" to "🎁", "Проценты и кэшбэк" to "🏦", "Возвраты" to "🔄", "Другие доходы" to "🏷",
     )
     private val colors = listOf(
         0xFF34553F, 0xFFC9963A, 0xFF4F6BD8, 0xFF7C6BD6, 0xFF2E8B6B, 0xFF3FA3B5, 0xFFD9667A, 0xFF8FBF9F, 0xFFE07B39,
@@ -312,8 +312,18 @@ object FinanceMath {
 }
 
 object FinanceOps {
-    fun ensureDefaults(w: Workspace): Workspace =
-        if (w.finCategories.isNotEmpty()) w else w.copy(finCategories = FinanceDefaults.categories())
+    fun ensureDefaults(w: Workspace): Workspace {
+        var out = if (w.finCategories.isNotEmpty()) w else w.copy(finCategories = FinanceDefaults.categories())
+        val fixed = out.finCategories.map { c ->
+            when (c.emoji) {
+                "•" -> c.copy(emoji = "🏷")
+                "↩" -> c.copy(emoji = "🔄")
+                else -> c
+            }
+        }
+        if (fixed != out.finCategories) out = out.copy(finCategories = fixed)
+        return out
+    }
 
     fun upsertAccount(w: Workspace, a: Account) =
         if (w.accounts.any { it.id == a.id }) w.copy(accounts = w.accounts.map { if (it.id == a.id) a else it }) else w.copy(accounts = w.accounts + a)
