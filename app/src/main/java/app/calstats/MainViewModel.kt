@@ -954,6 +954,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val txs = list.groupBy { accountFor(it, w)!!.id }.flatMap { (accId, items) ->
                 val rows = items.map { BankImport.Row(java.time.LocalDate.parse(it.date), if (it.income) it.amount else -it.amount, it.merchant.ifBlank { it.bank }, "") }
                 BankImport.toTransactions(rows, accId, w.finCategories, "Уведомление банка")
+                    .mapIndexed { idx, tx -> tx.copy(origin = items.getOrNull(idx)?.bank.orEmpty()) }
             }.map { tx ->
                 // Категория из выученных правил (пользователь уже поправлял такие операции)
                 app.calstats.work.FinanceOps.categoryFor(w, tx.note)?.let { tx.copy(categoryId = it) } ?: tx

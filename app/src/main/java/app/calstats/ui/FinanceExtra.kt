@@ -332,6 +332,46 @@ fun BanksScreen(vm: MainViewModel, onImport: () -> Unit, onDismiss: () -> Unit) 
                         }
                     }
                     item {
+                        var srcTick by remember { mutableStateOf(0) }
+                        val ignoredPkgs = remember(srcTick) { BankQueue.ignoredSources(ctx) }
+                        val sources = remember(srcTick, seenBanks) {
+                            val pm = ctx.packageManager
+                            app.calstats.work.BankNotify.BANKS.map { (pkg, bank) ->
+                                val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+                                Triple(pkg, bank, label)
+                            }.filter { (pkg, bank, label) -> label != null || bank in seenBanks || pkg in ignoredPkgs }
+                                .sortedBy { (pkg, bank, _) -> if (pkg == "ru.nspk.mirpay") 0 else if (bank in seenBanks) 1 else 2 }
+                                .distinctBy { it.first }
+                        }
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("4. Источники уведомлений", style = MaterialTheme.typography.titleSmall)
+                                Text("Если одно списание приходит из двух приложений (например, банк и Mir Pay), выключите лишнее — его уведомления больше не читаются. Уже добавленные операции останутся; дубли можно убрать в «Финансах» → «Возможные дубли».",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (sources.isEmpty()) Text("Подходящие банковские приложения не найдены.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                sources.forEach { (pkg, bank, label) ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(if (label.isNullOrBlank() || label == bank) bank else "$label · $bank", style = MaterialTheme.typography.bodyMedium)
+                                            Text(if (pkg in ignoredPkgs) "не читается" else "уведомления учитываются", style = MaterialTheme.typography.labelSmall, color = if (pkg in ignoredPkgs) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        androidx.compose.material3.Switch(
+                                            checked = pkg !in ignoredPkgs,
+                                            onCheckedChange = { on ->
+                                                if (on) BankQueue.unignoreSource(ctx, pkg) else {
+                                                    BankQueue.ignoreSource(ctx, pkg)
+                                                    val ids = vm.bankPending.filter { it.pkg == pkg }.map { it.id }.toSet()
+                                                    if (ids.isNotEmpty()) vm.dropBank(ids)
+                                                }
+                                                srcTick++
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
                         val log = remember(vm.bankPending) { BankQueue.logList(ctx) }
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

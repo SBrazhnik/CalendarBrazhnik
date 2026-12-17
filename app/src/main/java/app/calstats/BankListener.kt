@@ -27,6 +27,8 @@ class BankListener : NotificationListenerService() {
             val t = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString()
             Parcels.onNotification(this, pkg, title, t)
         }
+        // Источник выключен пользователем (например, Mir Pay, если банк присылает то же списание)
+        if (pkg in BankQueue.ignoredSources(this)) return
         // Источник: банковское приложение, SMS от банка или приложение со словом «банк» в названии
         val bank = BankNotify.BANKS[pkg]
             ?: (if (pkg in BankNotify.MESSAGING) BankNotify.smsBank(title) else null)
@@ -67,10 +69,21 @@ object BankQueue {
         val now = t.at.takeIf { it > 0 } ?: System.currentTimeMillis()
         fun twin(a: Long, amount: Long, income: Boolean, bank: String) =
             amount == t.amount && income == t.income && bank == t.bank && kotlin.math.abs(a - now) < TWIN_MS
+        fun isMir(s: String) = app.calstats.work.FinanceOps.isPaymentSource(s)
+        fun sameCore(a: PendingTx) = a.amount == t.amount && a.income == t.income && a.date == t.date
         if (cur.any { it.id == t.id || (it.amount == t.amount && it.merchant == t.merchant && it.date == t.date && it.income == t.income) ||
                 (it.at > 0 && twin(it.at, it.amount, it.income, it.bank)) }) return
+        // Банк и Mir Pay об одном платеже: оставляем одну запись, приоритет — банковской
+        val mirTwin = cur.firstOrNull { sameCore(it) && isMir(it.bank) != isMir(t.bank) && kotlin.math.abs((it.at.takeIf { a -> a > 0 } ?: now) - now) < TWIN_MS }
+        if (mirTwin != null) {
+            if (isMir(mirTwin.bank) && !isMir(t.bank)) {
+                p(ctx).edit().putString("q", json.encodeToString((cur.filter { it.id != mirTwin.id } + t.copy(at = now)).takeLast(100))).apply()
+            }
+            return
+        }
         // уже принятые в «Финансы» за последние минуты
-        if (recent(ctx).any { twin(it.at, it.amount, it.income, it.bank) }) return
+        if (recent(ctx).any { r -> twin(r.at, t.amount, t.income, t.bank) ||
+                (r.amount == t.amount && r.income == t.income && kotlin.math.abs(r.at - now) < TWIN_MS && isMir(r.bank) != isMir(t.bank)) }) return
         p(ctx).edit().putString("q", json.encodeToString((cur + t.copy(at = now)).takeLast(100))).apply()
     }
 
@@ -85,6 +98,18 @@ object BankQueue {
         val cut = System.currentTimeMillis() - 24 * 3600_000L
         val add = txs.map { Seen(it.amount, it.income, it.bank, it.at.takeIf { a -> a > 0 } ?: System.currentTimeMillis()) }
         p(ctx).edit().putString("recent", json.encodeToString((recent(ctx).filter { it.at > cut } + add).takeLast(200))).apply()
+    }
+
+    // ---------- какие приложения-источники не читать ----------
+    fun ignoredSources(ctx: Context): Set<String> =
+        ctx.getSharedPreferences("bank_map", Context.MODE_PRIVATE).getStringSet("ignore_pkg", emptySet()) ?: emptySet()
+    fun ignoreSource(ctx: Context, pkg: String) {
+        ctx.getSharedPreferences("bank_map", Context.MODE_PRIVATE).edit()
+            .putStringSet("ignore_pkg", ignoredSources(ctx) + pkg).apply()
+    }
+    fun unignoreSource(ctx: Context, pkg: String) {
+        ctx.getSharedPreferences("bank_map", Context.MODE_PRIVATE).edit()
+            .putStringSet("ignore_pkg", ignoredSources(ctx) - pkg).apply()
     }
 
     // ---------- «Это реклама»: похожие уведомления больше не попадают ----------
