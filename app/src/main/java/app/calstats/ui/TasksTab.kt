@@ -194,6 +194,12 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     label = { Text("Только мои") },
                     leadingIcon = { Avatar(w.person(ME), 18.dp) },
                 )
+                FilterChip(
+                    selected = false,
+                    onClick = { vm.push(Screen.SharedProjects) },
+                    label = { Text("Общие проекты") },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_x_cloud), null) },
+                )
             }
             when (vm.taskView) {
                 "ALL" -> AllIssuesView(vm)
@@ -265,6 +271,8 @@ private fun EmptyProjects(vm: MainViewModel) {
         )
         Spacer(Modifier.height(16.dp))
         Button(onClick = { vm.push(Screen.ProjectEdit(null)) }) { Text("Создать проект") }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = { vm.push(Screen.SharedProjects) }) { Text("Совместные проекты (облако)") }
     }
 }
 

@@ -126,6 +126,7 @@ sealed interface Screen {
     data class DocEdit(val id: String?) : Screen
     data class IssueDetail(val id: String) : Screen
     data object People : Screen
+    data object SharedProjects : Screen
     data class ProjectEdit(val id: String?) : Screen
     data class Book(val id: String) : Screen
     data class ExpenseEdit(val bookId: String, val expenseId: String?) : Screen

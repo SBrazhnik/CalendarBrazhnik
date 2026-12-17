@@ -105,10 +105,52 @@ fun CloudAccount(vm: MainViewModel) {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Cloud.SITE + "/app/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }) { Text("Веб-кабинет") }
         }
+        PhoneCard(vm)
         AccountExtras(vm)
         DevicesCard(vm)
         TextButton(onClick = { vm.cloudLogout() }) { Text("Выйти из аккаунта") }
     }
+}
+
+private fun formatPhoneUi(p: String): String {
+    val d = p.filter { it.isDigit() }
+    return if (d.length == 11 && (d[0] == '7' || d[0] == '8'))
+        "+7 ${d.substring(1, 4)} ${d.substring(4, 7)}-${d.substring(7, 9)}-${d.substring(9, 11)}"
+    else p
+}
+
+/** Телефон в аккаунте: по нему ищут и приглашают в совместные проекты. */
+@Composable
+private fun PhoneCard(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var phone by remember(vm.cloudVer) { mutableStateOf(formatPhoneUi(Cloud.phone(ctx))) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    Text("Телефон для общих проектов", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+    Text(
+        "По этому номеру вас смогут найти и пригласить в совместный проект. Номер хранится в аккаунте zritm.ru и показывается только при поиске по нему.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            phone, { phone = it }, Modifier.weight(1f), label = { Text("+7 999 123-45-67") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        )
+        Button(enabled = phone.isNotBlank() && !busy, onClick = {
+            busy = true; err = null
+            scope.launch {
+                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Cloud.setPhone(ctx, phone) } }
+                r.onSuccess {
+                    phone = formatPhoneUi(it)
+                    vm.message = "Телефон сохранён"
+                    vm.cloudChanged()
+                }.onFailure { err = it.message ?: "Не удалось сохранить номер" }
+                busy = false
+            }
+        }) { Text("Сохранить") }
+    }
+    err?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 }
 
 /** Где выполнен вход: список устройств и отзыв сессии. */

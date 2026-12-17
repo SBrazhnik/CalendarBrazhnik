@@ -37,6 +37,7 @@ object Cloud {
     fun token(ctx: Context): String? = sp(ctx).getString("token", null)
     fun email(ctx: Context): String = sp(ctx).getString("email", "").orEmpty()
     fun name(ctx: Context): String = sp(ctx).getString("name", "").orEmpty()
+    fun phone(ctx: Context): String = sp(ctx).getString("phone", "").orEmpty()
     fun loggedIn(ctx: Context) = token(ctx) != null
     fun version(ctx: Context) = sp(ctx).getInt("version", 0)
     fun lastSync(ctx: Context) = sp(ctx).getLong("last", 0)
@@ -126,11 +127,23 @@ object Cloud {
         val u = o["user"]?.jsonObject
         CloudFiles.reset(ctx); baseFile(ctx).delete()
         sp(ctx).edit().putString("token", o.str("token")).putString("email", u?.str("email") ?: email)
-            .putString("name", u?.str("name") ?: name.orEmpty()).putInt("version", 0).putBoolean("dirty", true).apply()
+            .putString("name", u?.str("name") ?: name.orEmpty()).putString("phone", u?.str("phone") ?: "").putInt("version", 0).putBoolean("dirty", true).apply()
         setError(ctx, null)
         // Где хранить — как выбрано при регистрации (или ранее на сервере)
-        runCatching { request(ctx, "me")["user"]?.jsonObject?.str("storage")?.let { saveStorage(ctx, it) } }
+        runCatching {
+            val me = request(ctx, "me")["user"]?.jsonObject
+            me?.str("storage")?.let { saveStorage(ctx, it) }
+            me?.str("phone")?.let { sp(ctx).edit().putString("phone", it).apply() }
+        }
         return (o["data"] as? JsonObject)?.int("version") ?: 0
+    }
+
+    /** Сохранить телефон в аккаунте (для поиска и приглашений в совместные проекты). */
+    fun setPhone(ctx: Context, phone: String): String {
+        val o = request(ctx, "phone_set", buildJsonObject { put("phone", phone) }.toString())
+        val p = o.str("phone") ?: ""
+        sp(ctx).edit().putString("phone", p).apply()
+        return p
     }
 
     /** Сменить место хранения. «Только на телефоне» удаляет копию на сервере. */

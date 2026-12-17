@@ -94,6 +94,9 @@ function migrate(PDO $pdo): void {
     // Почта подтверждена (код из письма); коды для входа, регистрации и сброса пароля
     try { $pdo->query('SELECT email_ok FROM zr_users LIMIT 1'); }
     catch (Throwable $e) { $pdo->exec("ALTER TABLE zr_users ADD COLUMN email_ok $int NOT NULL DEFAULT 0"); }
+    // Телефон для поиска и приглашений в совместные проекты (храним только цифры)
+    try { $pdo->query('SELECT phone FROM zr_users LIMIT 1'); }
+    catch (Throwable $e) { $pdo->exec("ALTER TABLE zr_users ADD COLUMN phone VARCHAR(32) NOT NULL DEFAULT ''"); }
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_mail_codes (ticket CHAR(32) PRIMARY KEY, user_id INT NOT NULL, purpose VARCHAR(10) NOT NULL,
         code_hash CHAR(64) NOT NULL, until BIGINT NOT NULL, tries INT NOT NULL DEFAULT 0, sent BIGINT NOT NULL DEFAULT 0, device VARCHAR(190) NOT NULL DEFAULT '')$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_thanks (
@@ -126,6 +129,12 @@ function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_family_data (
         family_id INT NOT NULL, kind VARCHAR(40) NOT NULL, version INT NOT NULL, updated BIGINT NOT NULL,
         by_user INT NOT NULL, body $blob NOT NULL, PRIMARY KEY (family_id, kind))$eng");
+    // Совместные проекты: данные проекта в облаке, участники — по аккаунтам (поиск/приглашение по телефону)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_shared_projects (
+        id $id, name VARCHAR(190) NOT NULL DEFAULT '', color INT NOT NULL DEFAULT 0, owner_id INT NOT NULL,
+        version INT NOT NULL DEFAULT 1, updated BIGINT NOT NULL, created BIGINT NOT NULL, body $blob NOT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_shared_project_members (
+        project_id INT NOT NULL, user_id INT NOT NULL, joined BIGINT NOT NULL, PRIMARY KEY (project_id, user_id))$eng");
     // Статистика использования модулей: только счётчики открытий, без содержимого записей
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_usage (
         user_id INT NOT NULL, module VARCHAR(32) NOT NULL, opens INT NOT NULL DEFAULT 0, updated BIGINT NOT NULL,
@@ -200,7 +209,7 @@ function auth(): array {
     $t = bearer();
     if (strlen($t) < 32) fail(401, 'Нужно войти');
     $hash = hash('sha256', $t);
-    $st = db()->prepare('SELECT u.id, u.email, u.name, t.used FROM zr_tokens t JOIN zr_users u ON u.id = t.user_id WHERE t.hash = ?');
+    $st = db()->prepare('SELECT u.id, u.email, u.name, u.phone, t.used FROM zr_tokens t JOIN zr_users u ON u.id = t.user_id WHERE t.hash = ?');
     $st->execute([$hash]);
     $u = $st->fetch();
     if (!$u) fail(401, 'Сессия истекла — войдите заново');
@@ -224,6 +233,14 @@ function new_token(int $userId, string $device): string {
 }
 
 function valid_email(string $e): bool { return (bool) filter_var($e, FILTER_VALIDATE_EMAIL) && strlen($e) <= 190; }
+
+/** Телефон в виде цифр: 8XXXXXXXXXX и XXXXXXXXXX приводятся к 7XXXXXXXXXX. */
+function norm_phone($s): string {
+    $d = preg_replace('~\D~', '', (string) $s);
+    if (strlen($d) === 11 && $d[0] === '8') $d = '7' . substr($d, 1);
+    if (strlen($d) === 10) $d = '7' . $d;
+    return $d;
+}
 
 function role_of(array $u): string {
     $st = db()->prepare('SELECT role FROM zr_users WHERE id = ?');
