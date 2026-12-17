@@ -327,6 +327,7 @@ const TABS = {
   PARCELS: ['parcels', 'parcels', 'Посылки', '#8A6A3F'], MOVIES: ['movies', 'movies', 'Кино', '#9A4F6A'], DEV: ['chat', 'dev', 'Доработка', '#5A6B7A'],
   PROPERTY: ['property', 'home', 'Имущество', '#7A6A55'], PANTRY: ['pantry', 'meals', 'Запасы', '#6E8A4E'],
   WARDROBE: ['wardrobe', 'shopping', 'Гардероб', '#8A6A7A'], FAMILY: ['family', 'people', 'Семья', '#8A5A7A'],
+  CHILDREN: ['children', 'people', 'Дети', '#C98A5A'], MESSAGES: ['messages', 'message', 'Чат', '#3F7C9A'],
 };
 // Группы меню — как в приложении: Дом, Досуг, Здоровье… (порядок и состав)
 const GROUPS = [
@@ -337,9 +338,10 @@ const GROUPS = [
   ['Задачи', ['TASKS', 'GOALS']],
   ['Заметки', ['NOTES', 'JOURNAL']],
   ['Документы', ['DOCS', 'CARDS']],
-  ['Семья', ['FAMILY', 'PEOPLE']],
+  ['Семья', ['FAMILY', 'PEOPLE', 'CHILDREN']],
+  ['Общение', ['MESSAGES']],
 ];
-const DEFAULT_MENU = ['CALENDAR', 'TASKS', 'FINANCE', 'NOTES', 'SHOPPING', 'HEALTH', 'HABITS', 'PEOPLE', 'PARCELS', 'GOALS', 'WISHES', 'DOCS', 'READING'];
+const DEFAULT_MENU = ['CALENDAR', 'TASKS', 'FINANCE', 'NOTES', 'SHOPPING', 'HEALTH', 'HABITS', 'PEOPLE', 'PARCELS', 'GOALS', 'WISHES', 'DOCS', 'READING', 'CHILDREN', 'MESSAGES'];
 const UI = () => (D && D.ui) || {};
 const menuTabs = () => (UI().menu || DEFAULT_MENU).filter(t => TABS[t]);
 const tabOfView = v => Object.keys(TABS).find(t => TABS[t][0] === v);
@@ -753,7 +755,8 @@ const R = {
     // номера документов не показываем целиком — только последние цифры
     const mask = n => n ? '•••• ' + String(n).slice(-4) : '';
     el.innerHTML = `<div class="list">${L('documents').filter(d => !d.archived).sort((a, b) => (a.expires || '9999').localeCompare(b.expires || '9999')).map(d => row(esc(d.title || d.kind), [d.owner, mask(d.number), d.expires ? 'действует до ' + fmtDate(d.expires) + (d.expires < today ? ' — истёк' : '') : ''].filter(Boolean).map(esc).join(' · '))).join('') || empty('Документов нет')}</div>
-      <p class="muted">Фото документов в веб-кабинет не передаются — они остаются только на телефоне.</p>`;
+      <p class="muted">Фото документов, банковские карты и ключи шифрования чата в веб-кабинет не передаются — они остаются только на телефоне.</p>
+      ${L('bizCards').length ? `<h3 style="margin-top:20px">Личные визитки</h3><div class="list">${L('bizCards').map(b => row(esc([b.firstName, b.lastName].filter(Boolean).join(' ') || b.label || 'Визитка'), [b.label, b.org, b.position, b.phone, b.phone2, b.email, b.site, b.telegram ? 'Telegram: @' + String(b.telegram).replace(/^@/, '') : '', b.address, b.note].filter(Boolean).map(esc).join(' · '))).join('')}</div><p class="muted">QR-код контакта строится в приложении и работает без интернета.</p>` : ''}`;
   },
 
   books(el) {
@@ -835,6 +838,7 @@ const R = {
       <h3 style="margin-top:12px">Где хранятся данные</h3>
       <label class="opt"><input type="radio" name="st" value="local" ${USER.storage !== 'cloud' ? 'checked' : ''}><span><b>Только на телефоне</b><br><span class="muted">Копия на сервере удаляется</span></span></label>
       <label class="opt"><input type="radio" name="st" value="cloud" ${USER.storage === 'cloud' ? 'checked' : ''}><span><b>На телефоне и на сервере</b><br><span class="muted">Синхронизация и просмотр в веб-кабинете</span></span></label>
+      <div class="muted">Банковские карты, ключи чата и фото документов на сервер не передаются — они остаются только на телефоне.</div>
       <div class="err" id="se"></div>
       <h3 style="margin-top:12px">Устройства</h3>
       <div class="muted">Где выполнен вход в аккаунт. Сессия закрывается сама, если устройство не заходило 180 дней.</div>
@@ -937,6 +941,9 @@ function tileInfo(t) {
     case 'MOVIES': { const mv = L('movies'); const w = mv.filter(x => x.status === 'WATCHING'); const want = mv.filter(x => x.status === 'WANT');
       return w.length ? {v: w.length, u: 'смотрю', c: w.map(x => x.title).slice(0, 2).join(', ')} : {v: want.length, u: 'хочу посмотреть', c: want.slice(0, 3).map(x => x.title).join(', ') || 'список пуст'}; }
     case 'PARCELS': { const p = D.parcels || []; const rd = p.filter(x => x.status === 'READY'); return {v: rd.length, u: 'можно забрать', c: rd.map(x => x.title + (x.code ? ' · код ' + x.code : '')).join(', ') || 'в пути: ' + p.filter(x => x.status !== 'DONE' && x.status !== 'READY').length}; }
+    case 'CHILDREN': { const kids = L('children').filter(c => !c.archived); const vac = L('vaccinations').filter(v => !v.done && v.due).slice().sort((a, b) => a.due.localeCompare(b.due)); const nx = vac[0];
+      return {v: kids.length, u: plural(kids.length, 'ребёнок', 'ребёнка', 'детей'), c: kids.length ? (nx ? (nx.due < today ? 'прививка просрочена: ' + nx.name : 'дальше: ' + nx.name + ' · ' + fmtDate(nx.due)) : kids.map(k => k.name).join(', ')) : 'профилей пока нет'}; }
+    case 'MESSAGES': return {v: '🔐', u: '', c: 'шифрованный чат — только в приложении'};
   }
   return {v: '', u: '', c: ''};
 }
@@ -1013,6 +1020,34 @@ Object.assign(R, {
   plants(el) {
     el.innerHTML = `<div class="list">${L('plants').map(p => ({...p, left: p.lastWater ? (p.waterDays || 7) - days(p.lastWater, today) : 0})).sort((a, b) => a.left - b.left).map(p => row(esc((p.emoji || '') + ' ' + p.name), [p.place, 'полив каждые ' + (p.waterDays || 7) + ' дн.', p.lastWater ? 'полит ' + fmtDate(p.lastWater) : ''].filter(Boolean).map(esc).join(' · '),
       p.left <= 0 ? '<span class="minus">полить</span>' : `<span class="muted">через ${p.left} дн.</span>`)).join('') || empty('Растений нет')}</div>`;
+  },
+  children(el) {
+    const kids = L('children').filter(c => !c.archived);
+    if (!kids.length) { el.innerHTML = `<div class="card"><h3>Дети</h3><p class="muted">В модуле «Дети» пока никого. Добавьте профиль ребёнка в приложении — здесь появится краткая выжимка.</p></div>`; return; }
+    const ageText = b => {
+      if (!b) return '';
+      const d = new Date(b); if (isNaN(d)) return '';
+      const m = Math.max(0, Math.floor((Date.now() - d) / 2629800000));
+      const y = Math.floor(m / 12);
+      return y >= 1 ? y + ' ' + plural(y, 'год', 'года', 'лет') + (m % 12 && y < 4 ? ' ' + (m % 12) + ' мес.' : '') : m + ' мес.';
+    };
+    el.innerHTML = `<div class="card"><h3>Дети</h3><div class="muted">Профили, рост и вес, прививки и поручения. Профиль и удаление — в приложении; здесь только просмотр.</div></div>` + kids.map(c => {
+      const vac = L('vaccinations').filter(v => v.childId === c.id).slice().sort((a, b) => (a.due || '').localeCompare(b.due || ''));
+      const gr = L('growthLog').filter(g => g.childId === c.id).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const ch = L('childChores').filter(x => x.childId === c.id);
+      const g0 = gr[0];
+      const vst = v => v.done ? 'сделано' + (v.doneDate ? ' ' + fmtDate(v.doneDate) : '') : (v.due && v.due < today ? 'просрочено ' + fmtDate(v.due) : 'срок ' + fmtDate(v.due));
+      const info = [ageText(c.birthDate), c.school, c.notes, 'звёзд: ' + (c.stars || 0), g0 ? 'последний замер ' + fmtDate(g0.date) + [g0.heightCm ? ' рост ' + g0.heightCm + ' см' : '', g0.weightKg ? ' вес ' + g0.weightKg + ' кг' : ''].filter(Boolean).join('') : ''].filter(Boolean);
+      return `<h3 style="margin:16px 0 6px">${esc((c.emoji || '') + ' ' + c.name)}</h3>` +
+        (info.length ? `<div class="card"><div class="muted">${info.map(esc).join(' · ')}</div></div>` : '') +
+        (vac.length ? `<div class="list" style="margin:8px 0 14px">${vac.map(v => row(esc(v.name), esc(vst(v)) + (v.note ? ' · ' + esc(v.note) : ''), v.done ? '' : (v.due < today ? '<span class="minus">просрочено</span>' : ''))).join('')}</div>` : '') +
+        (ch.length ? `<div class="list" style="margin:8px 0 14px">${ch.map(x => row(esc(x.title) + ' · ⭐ ' + (x.reward || 1), x.times ? 'сделано ' + x.times + ' раз' + (x.lastDone ? ' · последний раз ' + fmtDate(x.lastDone) : '') : 'ещё не делал(а)')).join('')}</div>` : '');
+    }).join('');
+  },
+  messages(el) {
+    el.innerHTML = `<div class="card"><h3>🔐 Чат</h3>
+      <p class="muted">Личные сообщения пользователям zritm.ru работают только в приложении: текст шифруется на телефоне (сквозное шифрование), ключи не покидают устройство. Веб-кабинет не может показать переписку — на сервере хранятся только шифртекст и служебные сведения «кто, кому, когда».</p>
+      <p class="muted">Открыть: «Профиль и настройки» → «Модули» → «Чат» (если ещё не включён). Закрыть паролем или отпечатком: «Защита» → «Замки разделов» → «Чат».</p></div>`;
   },
 });
 
