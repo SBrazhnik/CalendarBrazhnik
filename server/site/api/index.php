@@ -34,7 +34,7 @@ $route = preg_replace('~^.*?api/?~', '', $route);
 $route = preg_replace('~\.php$~', '', $route);
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-function user_out(array $u): array { return ['id' => (int) $u['id'], 'email' => $u['email'], 'name' => $u['name']]; }
+function user_out(array $u): array { return ['id' => (int) $u['id'], 'email' => $u['email'], 'name' => $u['name'], 'phone' => (string) ($u['phone'] ?? '')]; }
 
 function meta(int $uid): ?array {
     $st = db()->prepare('SELECT version, updated, device, size FROM zr_data WHERE user_id = ?');
@@ -250,6 +250,150 @@ switch ($route) {
             'data' => meta((int) $u['id'])]);
     }
 
+    // ---------- телефон и совместные проекты ----------
+    case 'phone_set': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $phone = norm_phone(body()['phone'] ?? '');
+        if (strlen($phone) < 10 || strlen($phone) > 15) fail(400, 'Укажите номер телефона, например +7 999 123-45-67');
+        $uid = (int) $u['id'];
+        $st = db()->prepare('SELECT id FROM zr_users WHERE phone = ? AND id <> ?');
+        $st->execute([$phone, $uid]);
+        if ($st->fetchColumn()) fail(409, 'Этот номер уже привязан к другому аккаунту');
+        db()->prepare('UPDATE zr_users SET phone = ? WHERE id = ?')->execute([$phone, $uid]);
+        out(['ok' => true, 'phone' => $phone]);
+    }
+    case 'phone_find': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        limit('phonefind:' . $u['id'], 60, 60);
+        $phone = norm_phone(body()['phone'] ?? '');
+        if (strlen($phone) < 10 || strlen($phone) > 15) fail(400, 'Укажите номер телефона');
+        $st = db()->prepare('SELECT id, name, email FROM zr_users WHERE phone = ? AND id <> ?');
+        $st->execute([$phone, (int) $u['id']]);
+        $p = $st->fetch();
+        if (!$p) out(['ok' => true, 'found' => false]);
+        out(['ok' => true, 'found' => true, 'user' => ['id' => (int) $p['id'], 'name' => (string) $p['name'], 'email' => mask_email((string) $p['email'])]]);
+    }
+    case 'shared_projects': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $pdo = db();
+        $st = $pdo->prepare('SELECT p.id, p.name, p.color, p.owner_id, p.version, p.updated, p.created, p.body, u.name AS owner_name
+            FROM zr_shared_projects p JOIN zr_shared_project_members m ON m.project_id = p.id
+            JOIN zr_users u ON u.id = p.owner_id WHERE m.user_id = ? ORDER BY p.updated DESC');
+        $st->execute([$uid]);
+        $ms = $pdo->prepare('SELECT u.id, u.name, u.email FROM zr_shared_project_members m JOIN zr_users u ON u.id = m.user_id WHERE m.project_id = ? ORDER BY m.joined');
+        $items = [];
+        foreach ($st->fetchAll() as $r) {
+            $ms->execute([(int) $r['id']]);
+            $members = array_map(fn($m) => ['id' => (int) $m['id'], 'name' => (string) $m['name'], 'email' => mask_email((string) $m['email'])], $ms->fetchAll());
+            $data = json_decode((string) $r['body'], true);
+            if (!is_array($data)) $data = ['tasks' => []];
+            elseif (!array_key_exists('tasks', $data)) $data = ['tasks' => $data];
+            $items[] = [
+                'id' => (int) $r['id'], 'name' => (string) $r['name'], 'color' => (int) $r['color'],
+                'owner' => (int) $r['owner_id'], 'ownerName' => (string) $r['owner_name'],
+                'version' => (int) $r['version'], 'updated' => (int) $r['updated'], 'created' => (int) $r['created'],
+                'members' => $members, 'data' => $data, 'myId' => $uid,
+            ];
+        }
+        out(['ok' => true, 'items' => $items]);
+    }
+    case 'shared_create': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        limit('shared:' . $uid, 30, 60);
+        $b = body();
+        $name = clean_text($b['name'] ?? '', 120);
+        if ($name === '') $name = 'Общий проект';
+        $color = (int) ($b['color'] ?? 0);
+        $data = isset($b['data']) && is_array($b['data']) ? $b['data'] : [];
+        $body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($body === false || strlen($body) > 1048576) fail(400, 'Слишком большой проект');
+        $now = now();
+        $pdo = db();
+        $pdo->prepare('INSERT INTO zr_shared_projects (name, color, owner_id, version, updated, created, body) VALUES (?, ?, ?, 1, ?, ?, ?)')
+            ->execute([$name, $color, $uid, $now, $now, $body]);
+        $id = (int) $pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO zr_shared_project_members (project_id, user_id, joined) VALUES (?, ?, ?)')->execute([$id, $uid, $now]);
+        out(['ok' => true, 'id' => $id]);
+    }
+    case 'shared_save': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        $b = body();
+        $id = (int) ($b['id'] ?? 0);
+        $base = (int) ($b['base'] ?? 0);
+        if ($id <= 0) fail(400, 'Не указан проект');
+        $name = clean_text($b['name'] ?? '', 120);
+        if ($name === '') $name = 'Общий проект';
+        $color = (int) ($b['color'] ?? 0);
+        $data = isset($b['data']) && is_array($b['data']) ? $b['data'] : [];
+        $body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($body === false || strlen($body) > 1048576) fail(400, 'Слишком большой проект');
+        $pdo = db();
+        $st = $pdo->prepare('SELECT p.version FROM zr_shared_projects p JOIN zr_shared_project_members m ON m.project_id = p.id WHERE p.id = ? AND m.user_id = ?');
+        $st->execute([$id, $uid]);
+        $cur = $st->fetchColumn();
+        if ($cur === false) fail(404, 'Проект не найден или нет доступа');
+        if ((int) $cur !== $base) fail(409, 'Проект уже обновили на другом устройстве — обновите список и повторите');
+        $pdo->prepare('UPDATE zr_shared_projects SET name = ?, color = ?, version = version + 1, updated = ?, body = ? WHERE id = ?')
+            ->execute([$name, $color, now(), $body, $id]);
+        out(['ok' => true, 'version' => (int) $cur + 1]);
+    }
+    case 'shared_invite': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        $b = body();
+        $id = (int) ($b['id'] ?? 0);
+        if ($id <= 0) fail(400, 'Не указан проект');
+        $st = db()->prepare('SELECT owner_id FROM zr_shared_projects WHERE id = ?');
+        $st->execute([$id]);
+        $owner = $st->fetchColumn();
+        if ($owner === false) fail(404, 'Проект не найден');
+        if ((int) $owner !== $uid) fail(403, 'Приглашать может только владелец проекта');
+        $phone = norm_phone($b['phone'] ?? '');
+        if (strlen($phone) < 10 || strlen($phone) > 15) fail(400, 'Укажите номер телефона');
+        $st = db()->prepare('SELECT id, name, email FROM zr_users WHERE phone = ?');
+        $st->execute([$phone]);
+        $target = $st->fetch();
+        if (!$target) fail(404, 'Пользователь с таким номером не найден: у него нет аккаунта zritm.ru или не указан номер телефона');
+        if ((int) $target['id'] === $uid) fail(400, 'Это ваш собственный номер');
+        $st = db()->prepare('SELECT 1 FROM zr_shared_project_members WHERE project_id = ? AND user_id = ?');
+        $st->execute([$id, (int) $target['id']]);
+        if (!$st->fetchColumn()) db()->prepare('INSERT INTO zr_shared_project_members (project_id, user_id, joined) VALUES (?, ?, ?)')->execute([$id, (int) $target['id'], now()]);
+        out(['ok' => true, 'user' => ['id' => (int) $target['id'], 'name' => (string) $target['name']]]);
+    }
+    case 'shared_delete': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $id = (int) (body()['id'] ?? 0);
+        $st = db()->prepare('SELECT owner_id FROM zr_shared_projects WHERE id = ?');
+        $st->execute([$id]);
+        $owner = $st->fetchColumn();
+        if ($owner === false) fail(404, 'Проект не найден');
+        if ((int) $owner !== (int) $u['id']) fail(403, 'Удалить проект может только владелец');
+        db()->prepare('DELETE FROM zr_shared_project_members WHERE project_id = ?')->execute([$id]);
+        db()->prepare('DELETE FROM zr_shared_projects WHERE id = ?')->execute([$id]);
+        out(['ok' => true]);
+    }
+    case 'shared_leave': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $id = (int) (body()['id'] ?? 0);
+        $st = db()->prepare('SELECT owner_id FROM zr_shared_projects WHERE id = ?');
+        $st->execute([$id]);
+        $owner = $st->fetchColumn();
+        if ($owner === false) fail(404, 'Проект не найден');
+        if ((int) $owner === (int) $u['id']) fail(400, 'Владелец не может выйти — удалите проект');
+        db()->prepare('DELETE FROM zr_shared_project_members WHERE project_id = ? AND user_id = ?')->execute([$id, (int) $u['id']]);
+        out(['ok' => true]);
+    }
+
     case 'hello': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
         $b = body();
@@ -389,6 +533,13 @@ switch ($route) {
         foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_msg_users', 'zr_news_read', 'zr_files', 'zr_tg', 'zr_tg_in'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
         db()->prepare('DELETE FROM zr_msg WHERE from_id = ? OR to_id = ?')->execute([$u['id'], $u['id']]);
         db()->prepare('DELETE FROM zr_msg_files WHERE user_id = ? OR consumer_id = ?')->execute([$u['id'], $u['id']]);
+        $st = db()->prepare('SELECT id FROM zr_shared_projects WHERE owner_id = ?');
+        $st->execute([(int) $u['id']]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $pid) {
+            db()->prepare('DELETE FROM zr_shared_project_members WHERE project_id = ?')->execute([(int) $pid]);
+            db()->prepare('DELETE FROM zr_shared_projects WHERE id = ?')->execute([(int) $pid]);
+        }
+        db()->prepare('DELETE FROM zr_shared_project_members WHERE user_id = ?')->execute([(int) $u['id']]);
         db()->prepare('DELETE FROM zr_users WHERE id = ?')->execute([$u['id']]);
         out(['ok' => true]);
     }
