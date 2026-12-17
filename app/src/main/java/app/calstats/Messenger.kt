@@ -45,19 +45,35 @@ object Messenger {
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
     private fun ub64(s: String) = Base64.decode(s, Base64.NO_WRAP)
 
+    private fun privOf(ctx: Context, uid: Int): String? {
+        val raw = sp(ctx).getString("priv_$uid", null) ?: return null
+        if (!SecretBox.isEncrypted(raw)) {
+            runCatching { sp(ctx).edit().putString("priv_$uid", SecretBox.encrypt(raw)).apply() }
+            return raw
+        }
+        return SecretBox.decrypt(raw)
+    }
+
     /** Своя пара ключей для аккаунта (создаётся один раз на этом телефоне). */
     private fun keyPair(ctx: Context, uid: Int): Pair<String, String> {
         val p = sp(ctx)
         val pub = p.getString("pub_$uid", null)
-        val priv = p.getString("priv_$uid", null)
+        val priv = privOf(ctx, uid)
         if (pub != null && priv != null) return pub to priv
         val gen = KeyPairGenerator.getInstance("EC")
         gen.initialize(ECGenParameterSpec("secp256r1"))
         val kp = gen.generateKeyPair()
         val np = b64(kp.public.encoded)
         val ns = b64(kp.private.encoded)
-        p.edit().putString("pub_$uid", np).putString("priv_$uid", ns).apply()
+        p.edit().putString("pub_$uid", np).putString("priv_$uid", SecretBox.encrypt(ns)).apply()
         return np to ns
+    }
+
+    /** После восстановления резервной копии на новом телефоне ключ нужно заново отдать серверу. */
+    fun clearUploadedFlags(ctx: Context) {
+        val e = sp(ctx).edit()
+        sp(ctx).all.keys.filter { it.startsWith("uploaded_") }.forEach { e.remove(it) }
+        e.apply()
     }
 
     private fun upload(ctx: Context, uid: Int, pub: String) {
@@ -183,7 +199,7 @@ object Messenger {
         val raw = downloadFile(ctx, att.fileId) ?: return null
         val counterpartPub = if (m.from == uid) m.toPub else m.fromPub
         if (counterpartPub.isBlank()) return null
-        val priv = sp(ctx).getString("priv_$uid", null) ?: return null
+        val priv = privOf(ctx, uid) ?: return null
         return runCatching {
             if (raw.size < 13) return@runCatching null
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -233,7 +249,7 @@ object Messenger {
     fun decrypt(ctx: Context, uid: Int, m: Msg): String? {
         val counterpartPub = if (m.from == uid) m.toPub else m.fromPub
         if (counterpartPub.isBlank()) return null
-        val priv = sp(ctx).getString("priv_$uid", null) ?: return null
+        val priv = privOf(ctx, uid) ?: return null
         return runCatching {
             val raw = ub64(m.body)
             if (raw.size < 13) return@runCatching null

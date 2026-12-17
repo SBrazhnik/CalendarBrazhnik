@@ -328,7 +328,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val aiPrefs get() = getApplication<android.app.Application>().getSharedPreferences("ai", android.content.Context.MODE_PRIVATE)
     var aiEndpoint by mutableStateOf(aiPrefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1")
         private set
-    var aiKey by mutableStateOf(aiPrefs.getString("key", "") ?: "")
+    var aiKey by mutableStateOf(
+        run {
+            val raw = aiPrefs.getString("key", "") ?: ""
+            if (raw.isNotEmpty() && !SecretBox.isEncrypted(raw)) {
+                runCatching { aiPrefs.edit().putString("key", SecretBox.encrypt(raw)).apply() }
+            }
+            SecretBox.read(raw) ?: ""
+        }
+    )
         private set
     var aiModel by mutableStateOf(aiPrefs.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini")
         private set
@@ -342,7 +350,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAiConfig(endpoint: String, key: String, model: String) {
         val e = endpoint.trim(); val k = key.trim(); val m = model.trim()
-        aiPrefs.edit().putString("endpoint", e).putString("key", k).putString("model", m).apply()
+        aiPrefs.edit().putString("endpoint", e).putString("key", if (k.isEmpty()) "" else SecretBox.encrypt(k)).putString("model", m).apply()
         aiEndpoint = e; aiKey = k; aiModel = m
     }
 
@@ -2606,6 +2614,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         json.put("work", JSONObject(WorkStore.json.encodeToString(Workspace.serializer(), work)))
         json.put("sobriety", sobrietyStore.backupJson())
         json.put("prefs", Backup.prefsJson(getApplication()))
+        val app = getApplication<Application>()
+        json.put("account", JSONObject()
+            .put("email", Cloud.email(app)).put("name", Cloud.name(app)).put("phone", Cloud.phone(app)))
         json.put("made", java.time.LocalDateTime.now().toString())
         return json
     }
@@ -2621,13 +2632,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val json = backupJson()
-                val pw = password?.takeIf { it.isNotBlank() }?.toCharArray()
+                val stored = Backup.backupPass(getApplication())?.concatToString()
+                val pw = (password?.takeIf { it.isNotBlank() } ?: stored)?.toCharArray()
+                if (pw == null) {
+                    message = "Сначала задайте пароль резервной копии"
+                    return@launch
+                }
                 val n = withContext(Dispatchers.IO) {
                     resolver.openOutputStream(uri)?.use { Backup.writeZip(getApplication(), json, it, pw) }
                         ?: error("файл недоступен")
                 }
-                message = "Копия сохранена" + (if (pw != null) " с паролем" else "") +
-                    ": все модули и $n файлов (фото документов, карт, аватар)"
+                message = "Копия сохранена с паролем: все модули, аккаунт и $n файлов (фото документов, карт, аватар)"
             } catch (e: Exception) {
                 message = "Не удалось сохранить копию: ${e.message}"
             }
@@ -2636,6 +2651,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setBackupFolder(tree: Uri?) {
         try {
+            if (tree != null && !Backup.hasPass(getApplication())) {
+                message = "Сначала задайте пароль резервной копии"
+                return
+            }
             Backup.setFolder(getApplication(), tree)
             backupFolder = Backup.folderName(getApplication())
             if (tree != null) backupToFolder(silent = false)
@@ -2646,6 +2665,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun backupToFolder(silent: Boolean = true) {
         viewModelScope.launch {
+            if (!Backup.hasPass(getApplication())) {
+                val m = "Не задан пароль резервной копии"
+                backupError = m
+                if (!silent) message = m
+                return@launch
+            }
             try {
                 val json = backupJson()
                 val name = withContext(Dispatchers.IO) { Backup.writeToFolder(getApplication(), json) }
@@ -2685,6 +2710,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val prefs = json.optJSONObject("prefs")
                 prefs?.let { Backup.restorePrefs(getApplication(), it) }
+                Messenger.clearUploadedFlags(getApplication())
+                CloudFiles.reset(getApplication())
+                // Аккаунт: почта, имя и телефон — без токена. Если на телефоне уже другой аккаунт, не подменяем его.
+                json.optJSONObject("account")?.let { acc ->
+                    val app = getApplication<android.app.Application>()
+                    val email = acc.optString("email")
+                    val token = Cloud.token(app)
+                    if (token == null || Cloud.email(app).equals(email, true)) {
+                        app.getSharedPreferences("cloud", android.content.Context.MODE_PRIVATE).edit()
+                            .putString("email", email)
+                            .putString("name", acc.optString("name"))
+                            .putString("phone", acc.optString("phone"))
+                            .apply()
+                        cloudChanged()
+                    }
+                }
                 message = "Восстановлено: направлений ${restored.directions.values.count { it.name.isNotBlank() }}" +
                     (restoredWork?.let { ", задач ${it.issues.size}, расходов ${it.expenses.size}, карт ${it.cards.size}" } ?: "") +
                     (if (prefs != null) ". Перезапустите приложение, чтобы применились настройки" else "")

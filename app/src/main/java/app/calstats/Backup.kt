@@ -19,29 +19,49 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * Полная резервная копия в одном .zip:
- *  backup.json — направления, все модули (work), алкоголь, настройки;
- *  files/docs/…, files/cards/…, files/avatar*.jpg — фото документов, карт, аватар.
- * Токен Telegram-бота в копию не попадает.
+ * Полная резервная копия в одном .zip (всегда зашифрована паролем AES-256):
+ *  backup.json — направления, все модули (work), алкоголь, настройки (кроме секретов), аккаунт (почта/имя/телефон);
+ *  files/docs/…, files/cards/…, files/notes/…, files/receipts/…, files/journal/…, files/books/…, avatar — все файлы.
+ * Не попадают в копию: токены Telegram, GitHub, облачной сессии и пароли/ключи доступа.
  */
 object Backup {
     private val PREFS = listOf("calstats_ui", "notify", "cal_export", "usage", "breath", "parcels")
     private val DIRS = listOf("docs", "cards", "notes", "receipts", "journal", "books")
     private val FILES = listOf("avatar.jpg", "avatar_src.jpg")
+    /** Секреты и привязанные к устройству данные не кладём в пользовательскую копию. */
+    private val SKIP_PREFS = setOf(
+        "cloud", "cloud_files", "backup", "install", "devreq", "telegram",
+        "cal_export_map", "updater", "bank_map", "bank_queue", "bank_log",
+    )
     const val KEEP = 7
 
     fun fileName() = "zelenyi-ritm-${LocalDate.now()}.zip"
 
+    private fun prefNames(ctx: Context): List<String> {
+        val dir = File(ctx.applicationInfo.dataDir, "shared_prefs")
+        val names = runCatching {
+            dir.listFiles()?.filter { it.isFile && it.name.endsWith(".xml") }?.map { it.name.removeSuffix(".xml") }
+        }.getOrNull()
+        return if (names.isNullOrEmpty()) PREFS else names.filter { it !in SKIP_PREFS }.sorted()
+    }
+
     fun prefsJson(ctx: Context): JSONObject {
         val out = JSONObject()
-        for (name in PREFS) {
+        for (name in prefNames(ctx)) {
             val o = JSONObject()
             ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (k, v) ->
                 val t = when (v) {
                     is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"
                     is String -> "s"; is Set<*> -> "S"; else -> null
                 } ?: return@forEach
-                o.put(k, JSONObject().put("t", t).put("v", if (v is Set<*>) JSONArray(v.toList()) else v))
+                val x = JSONObject().put("t", t)
+                if (v is String && SecretBox.isEncrypted(v)) {
+                    val plain = SecretBox.decrypt(v)
+                    if (plain != null) { x.put("v", plain); x.put("enc", true) } else x.put("v", v)
+                } else {
+                    x.put("v", if (v is Set<*>) JSONArray(v.toList()) else v)
+                }
+                o.put(k, x)
             }
             out.put(name, o)
         }
@@ -49,7 +69,9 @@ object Backup {
     }
 
     fun restorePrefs(ctx: Context, json: JSONObject) {
-        for (name in PREFS) {
+        val names = json.keys()
+        while (names.hasNext()) {
+            val name = names.next()
             val o = json.optJSONObject(name) ?: continue
             val e = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
             o.keys().forEach { k ->
@@ -59,12 +81,26 @@ object Backup {
                     "i" -> e.putInt(k, x.getInt("v"))
                     "l" -> e.putLong(k, x.getLong("v"))
                     "f" -> e.putFloat(k, x.getDouble("v").toFloat())
-                    "s" -> e.putString(k, x.getString("v"))
+                    "s" -> {
+                        val raw = x.getString("v")
+                        e.putString(k, if (x.optBoolean("enc")) runCatching { SecretBox.encrypt(raw) }.getOrDefault(raw) else raw)
+                    }
                     "S" -> { val a = x.getJSONArray("v"); e.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
                 }
             }
             e.apply()
         }
+    }
+
+    /** Пароль резервной копии: без него копии не создаются, все архивы шифруются AES-256. */
+    fun backupPass(ctx: Context): CharArray? =
+        SecretBox.read(sp(ctx).getString("pass", null))?.takeIf { it.isNotEmpty() }?.toCharArray()
+
+    fun hasPass(ctx: Context): Boolean = backupPass(ctx) != null
+
+    fun setBackupPass(ctx: Context, pass: String?) {
+        if (pass.isNullOrEmpty()) sp(ctx).edit().remove("pass").apply()
+        else sp(ctx).edit().putString("pass", SecretBox.encrypt(pass)).apply()
     }
 
     /** Копия защищена паролем, а пароль не передан. */
@@ -81,6 +117,7 @@ object Backup {
 
     /** Пишет zip. Возвращает число вложенных файлов. С паролем — AES-256 внутри обычного zip. */
     fun writeZip(ctx: Context, json: JSONObject, out: OutputStream, password: CharArray? = null): Int {
+        if (password == null || password.isEmpty()) throw PasswordRequired()
         val base = ctx.filesDir
         val list = files(ctx)
         val data = json.toString(2).toByteArray(Charsets.UTF_8)
@@ -206,13 +243,14 @@ object Backup {
         val tree = folder(ctx) ?: error("папка не выбрана")
         val r = ctx.contentResolver
         try {
+            val pw = backupPass(ctx) ?: throw PasswordRequired()
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val name = fileName()
             // та же дата — перезаписываем
             val existing = list(ctx, tree)
             existing.filter { it.second == name }.forEach { DocumentsContract.deleteDocument(r, it.first) }
             val doc = DocumentsContract.createDocument(r, parent, "application/zip", name) ?: error("папка не даёт создать файл")
-            r.openOutputStream(doc)?.use { writeZip(ctx, json, it) } ?: error("файл недоступен")
+            r.openOutputStream(doc)?.use { writeZip(ctx, json, it, pw) } ?: error("файл недоступен")
             list(ctx, tree).filter { it.second.startsWith("zelenyi-ritm-") && it.second.endsWith(".zip") }
                 .sortedByDescending { it.second }.drop(KEEP)
                 .forEach { runCatching { DocumentsContract.deleteDocument(r, it.first) } }

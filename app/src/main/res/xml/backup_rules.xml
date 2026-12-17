@@ -1,22 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 6–11: автоматическая резервная копия настроек на Google Диск -->
+<!-- Android 6–11: в Google-облако не уходят файлы и рабочие данные (work.json зашифрован ключом устройства).
+     Полная копия — только через «Резервную копию» приложения с паролем. -->
 <full-backup-content>
     <include domain="sharedpref" path="." />
-    <include domain="file" path="." />
-    <!-- Фото документов в облако не уходят -->
-    <exclude domain="file" path="docs/" />
-    <!-- Токен Telegram-бота и копии файла данных в облако не уходят -->
+    <!-- Секреты и данные, привязанные к устройству -->
     <exclude domain="sharedpref" path="telegram.xml" />
-        <exclude domain="sharedpref" path="devreq.xml" />
-    <!-- Банковские карты (номера, CVV) — только на телефоне -->
+    <exclude domain="sharedpref" path="devreq.xml" />
     <exclude domain="sharedpref" path="bank_cards.xml" />
-    <!-- Личный ключ шифрования чата — только на телефоне -->
     <exclude domain="sharedpref" path="messenger.xml" />
-        <exclude domain="sharedpref" path="cal_export_map.xml" />
-        <exclude domain="sharedpref" path="cloud.xml" />
-        <exclude domain="sharedpref" path="install.xml" />
-        <exclude domain="sharedpref" path="cloud_files.xml" />
-        <exclude domain="sharedpref" path="movies.xml" />
-        <exclude domain="file" path="cloud_base.json" />
-    <exclude domain="file" path="work.json.tmp" />
+    <exclude domain="sharedpref" path="cloud.xml" />
+    <exclude domain="sharedpref" path="backup.xml" />
+    <exclude domain="sharedpref" path="ai.xml" />
+    <exclude domain="sharedpref" path="bank_map.xml" />
+    <exclude domain="sharedpref" path="bank_queue.xml" />
+    <exclude domain="sharedpref" path="bank_log.xml" />
+    <exclude domain="sharedpref" path="cal_export_map.xml" />
+    <exclude domain="sharedpref" path="install.xml" />
+    <exclude domain="sharedpref" path="cloud_files.xml" />
+    <exclude domain="sharedpref" path="movies.xml" />
+    <exclude domain="sharedpref" path="card_places.xml" />
+    <exclude domain="sharedpref" path="routes.xml" />
+    <exclude domain="sharedpref" path="weather.xml" />
+    <exclude domain="sharedpref" path="applock.xml" />
+    <exclude domain="sharedpref" path="module_lock_finance.xml" />
+    <exclude domain="sharedpref" path="module_lock_docs.xml" />
+    <exclude domain="sharedpref" path="module_lock_messages.xml" />
 </full-backup-content>

@@ -1,33 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: резервная копия в облако и перенос на новый телефон -->
+<!-- Android 12+: в облако Google уходят только несекретные настройки.
+     Рабочие данные, фото, документы, банковские карты и ключи чата — только через
+     зашифрованную резервную копию приложения и при прямом переносе устройства. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="." />
-        <include domain="file" path="." />
-        <!-- Фото документов в облако не уходят, только при прямом переносе на новый телефон -->
-        <exclude domain="file" path="docs/" />
-        <!-- Токен Telegram-бота и копии файла данных в облако не уходят -->
         <exclude domain="sharedpref" path="telegram.xml" />
         <exclude domain="sharedpref" path="devreq.xml" />
-        <!-- Банковские карты (номера, CVV) — только на телефоне -->
         <exclude domain="sharedpref" path="bank_cards.xml" />
-        <!-- Личный ключ шифрования чата — только на телефоне -->
         <exclude domain="sharedpref" path="messenger.xml" />
-        <exclude domain="sharedpref" path="cal_export_map.xml" />
         <exclude domain="sharedpref" path="cloud.xml" />
+        <exclude domain="sharedpref" path="backup.xml" />
+        <exclude domain="sharedpref" path="ai.xml" />
+        <exclude domain="sharedpref" path="bank_map.xml" />
+        <exclude domain="sharedpref" path="bank_queue.xml" />
+        <exclude domain="sharedpref" path="bank_log.xml" />
+        <exclude domain="sharedpref" path="cal_export_map.xml" />
         <exclude domain="sharedpref" path="install.xml" />
         <exclude domain="sharedpref" path="cloud_files.xml" />
         <exclude domain="sharedpref" path="movies.xml" />
-        <exclude domain="file" path="cloud_base.json" />
+        <exclude domain="sharedpref" path="card_places.xml" />
+        <exclude domain="sharedpref" path="routes.xml" />
+        <exclude domain="sharedpref" path="weather.xml" />
+        <exclude domain="sharedpref" path="applock.xml" />
+        <exclude domain="sharedpref" path="module_lock_finance.xml" />
+        <exclude domain="sharedpref" path="module_lock_docs.xml" />
+        <exclude domain="sharedpref" path="module_lock_messages.xml" />
+        <exclude domain="file" path="work.json" />
+        <exclude domain="file" path="work.json.bak" />
         <exclude domain="file" path="work.json.tmp" />
-        <!-- Книги большие (лимит облака Google — 25 МБ): они в zip-копии приложения -->
-        <exclude domain="file" path="books/" />
-        <exclude domain="file" path="bookcache/" />
+        <exclude domain="file" path="cloud_base.json" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="." />
         <include domain="file" path="." />
-        <!-- Личный ключ чата не переносим автоматически -->
+        <!-- work.json зашифрован ключом старого телефона — на новом не расшифруется. Используйте копию с паролем. -->
+        <exclude domain="file" path="work.json" />
+        <exclude domain="file" path="work.json.bak" />
+        <exclude domain="file" path="work.json.tmp" />
+        <exclude domain="file" path="cloud_base.json" />
+        <!-- Секреты, зашифрованные ключом старого устройства, переносить бессмысленно -->
+        <exclude domain="sharedpref" path="cloud.xml" />
+        <exclude domain="sharedpref" path="bank_cards.xml" />
         <exclude domain="sharedpref" path="messenger.xml" />
+        <exclude domain="sharedpref" path="backup.xml" />
+        <exclude domain="sharedpref" path="ai.xml" />
+        <exclude domain="sharedpref" path="devreq.xml" />
+        <exclude domain="sharedpref" path="telegram.xml" />
     </device-transfer>
 </data-extraction-rules>

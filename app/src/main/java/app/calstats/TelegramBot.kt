@@ -40,7 +40,13 @@ class TelegramBot(ctx: Context) {
     }
 
     fun state() = State(
-        prefs.getString("token", "").orEmpty(),
+        run {
+            val raw = prefs.getString("token", "").orEmpty()
+            if (raw.isNotEmpty() && !SecretBox.isEncrypted(raw)) {
+                runCatching { prefs.edit().putString("token", SecretBox.encrypt(raw)).apply() }
+            }
+            SecretBox.read(raw) ?: ""
+        },
         prefs.getString("bot", "").orEmpty(),
         prefs.getLong("chat", 0),
         prefs.getBoolean("daily", true),
@@ -110,7 +116,7 @@ class TelegramBot(ctx: Context) {
         val me = call(t, "getMe")
         val r = me["result"] as? JsonObject ?: error("Неверный токен")
         val name = (r["username"] as? JsonPrimitive)?.content ?: error("Неверный токен")
-        prefs.edit().putString("token", t).putString("bot", name).remove("chat").remove("offset").apply()
+        prefs.edit().putString("token", SecretBox.encrypt(t)).putString("bot", name).remove("chat").remove("offset").apply()
         name
     }
 

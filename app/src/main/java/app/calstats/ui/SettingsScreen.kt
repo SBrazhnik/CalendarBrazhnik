@@ -76,6 +76,9 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
     var exportPass by remember { mutableStateOf<String?>(null) }
     var vacTick by remember { mutableStateOf(0) }
     val ctx = LocalContext.current
+    var askBackupPass by remember { mutableStateOf(false) }
+    var passTick by remember { mutableStateOf(0) }
+    val backupPassSet = remember(passTick) { app.calstats.Backup.hasPass(ctx) }
     var permTick by remember { mutableStateOf(0) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permTick++
@@ -540,14 +543,29 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
             Section("Резервная копия") {
                 Text(
                     "В копию попадает всё: направления и цвета, все модули (задачи, финансы, долги, здоровье, привычки, " +
-                        "документы, карты, покупки, цели, дневник, авто, питомцы), настройки главной и меню, " +
-                        "а также фото документов, бонусных карт и аватар. Один файл .zip. Токен Telegram-бота не сохраняется. " +
+                        "документы, карты, покупки, цели, дневник, авто, питомцы), банковские карты, ключи чата, настройки, " +
+                        "аккаунт (почта, имя, телефон), а также фото документов, карт, вложения и аватар. Один файл .zip. " +
+                        "Архив всегда шифруется паролем (AES-256); без пароля копия не создаётся. Токены Telegram, GitHub и облачной сессии в копию не попадают. " +
                         "События остаются в Google Календаре.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Button(onClick = { askExport = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Сохранить копию…")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Пароль резервной копии: " + if (backupPassSet) "задан" else "не задан", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Нужен для ручных и автоматических копий; хранится на телефоне в Android Keystore. Забыли — старые копии не открыть.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { askBackupPass = true }) { Text(if (backupPassSet) "Изменить" else "Задать") }
                 }
+                Button(
+                    onClick = {
+                        if (backupPassSet) { exportPass = null; exportLauncher.launch(vm.backupFileName()) }
+                        else askExport = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Сохранить копию…") }
                 Text(
                     "В окне выбора слева в меню будут «Google Диск» и «Яндекс Диск» (если приложения установлены) — выберите нужную папку там.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -561,12 +579,12 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 val folder = vm.backupFolder
                 if (folder == null) {
                     Text(
-                        "Выберите папку — приложение будет само сохранять туда копию раз в сутки и хранить последние ${app.calstats.Backup.KEEP}. " +
+                        "Выберите папку — приложение будет само сохранять туда зашифрованную копию раз в сутки и хранить последние ${app.calstats.Backup.KEEP}. " +
                             "Работает с Яндекс Диском, памятью телефона и картой памяти. Google Диск постоянный доступ к папке не даёт — " +
                             "для него сохраняйте копию кнопкой выше.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedButton(onClick = { folderLauncher.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Выбрать папку для автокопии") }
+                    OutlinedButton(onClick = { if (backupPassSet) folderLauncher.launch(null) else askBackupPass = true }, modifier = Modifier.fillMaxWidth()) { Text("Выбрать папку для автокопии") }
                 } else {
                     val last = vm.backupLast
                     Text(
@@ -576,8 +594,14 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { vm.backupToFolder(silent = false) }, modifier = Modifier.weight(1f)) { Text("Сейчас") }
-                        OutlinedButton(onClick = { folderLauncher.launch(null) }, modifier = Modifier.weight(1f)) { Text("Сменить") }
+                        OutlinedButton(
+                            onClick = { if (backupPassSet) vm.backupToFolder(silent = false) else askBackupPass = true },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Сейчас") }
+                        OutlinedButton(
+                            onClick = { if (backupPassSet) folderLauncher.launch(null) else askBackupPass = true },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Сменить") }
                         TextButton(onClick = { vm.setBackupFolder(null) }) { Text("Откл.") }
                     }
                 }
@@ -598,8 +622,8 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
     pendingRestore?.let { uri ->
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            title = { Text("Восстановить настройки?") },
-            text = { Text("Текущие названия направлений и настройки будут заменены данными из файла.") },
+            title = { Text("Восстановить данные из копии?") },
+            text = { Text("Все модули, настройки, фото и файлы, банковские карты и ключи чата будут заменены данными из копии. Аккаунт (почта, имя, телефон) восстановится для входа, но пароль/токен в копию не входят — на новом телефоне нужно будет войти заново. После восстановления перезапустите приложение.") },
             confirmButton = {
                 TextButton(onClick = {
                     pendingRestore = null
@@ -638,18 +662,71 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
         )
     }
 
+    if (askBackupPass) {
+        var p1 by remember { mutableStateOf("") }
+        var p2 by remember { mutableStateOf("") }
+        var perr by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { askBackupPass = false },
+            title = { Text(if (backupPassSet) "Изменить пароль копии" else "Пароль резервной копии") },
+            text = {
+                Column {
+                    Text(
+                        "Все резервные копии — ручные и автоматические — шифруются этим паролем. " +
+                            "Он хранится на телефоне в Android Keystore; на новом телефоне введите его при восстановлении. " +
+                            "Если забыть пароль, старые копии открыть нельзя.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (backupPassSet) Text(
+                        "Старые копии остаются со старым паролем; новый пароль применяется к новым копиям.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    OutlinedTextField(
+                        p1, { p1 = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        label = { Text("Пароль (не короче 8 символов)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    OutlinedTextField(
+                        p2, { p2 = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Повторите пароль") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    perr?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    perr = null
+                    when {
+                        p1.length < 8 -> perr = "Пароль — не короче 8 символов"
+                        p1 != p2 -> perr = "Пароли не совпадают"
+                        else -> {
+                            app.calstats.Backup.setBackupPass(ctx, p1)
+                            passTick++
+                            askBackupPass = false
+                        }
+                    }
+                }) { Text("Сохранить пароль") }
+            },
+            dismissButton = { TextButton(onClick = { askBackupPass = false }) { Text("Отмена") } },
+        )
+    }
+
     if (askExport) {
         var p1 by remember { mutableStateOf("") }
         var p2 by remember { mutableStateOf("") }
         var perr by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { askExport = false },
-            title = { Text("Защитить копию паролем?") },
+            title = { Text("Пароль резервной копии") },
             text = {
                 Column {
                     Text(
-                        "С паролем архив откроется только с ним — такую копию не страшно хранить в облаке или отправить по почте. " +
-                            "Без пароля файл прочитает любой, у кого он окажется.",
+                        "Без пароля резервная копия не создаётся: архив шифруется AES-256, и его можно хранить в облаке или отправить по почте. " +
+                            "Пароль сохранится на телефоне — он же будет использоваться для автокопий.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     OutlinedTextField(
@@ -673,15 +750,17 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                     when {
                         p1.length < 8 -> perr = "Пароль — не короче 8 символов"
                         p1 != p2 -> perr = "Пароли не совпадают"
-                        else -> { askExport = false; exportPass = p1; exportLauncher.launch(vm.backupFileName()) }
+                        else -> {
+                            askExport = false
+                            app.calstats.Backup.setBackupPass(ctx, p1)
+                            passTick++
+                            exportPass = null
+                            exportLauncher.launch(vm.backupFileName())
+                        }
                     }
-                }) { Text("С паролем") }
+                }) { Text("Сохранить и продолжить") }
             },
-            dismissButton = {
-                TextButton(onClick = { askExport = false; exportPass = null; exportLauncher.launch(vm.backupFileName()) }) {
-                    Text("Без пароля")
-                }
-            },
+            dismissButton = { TextButton(onClick = { askExport = false }) { Text("Отмена") } },
         )
     }
 }
