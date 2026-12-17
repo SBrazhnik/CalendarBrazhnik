@@ -131,7 +131,10 @@ fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { if (vm.work.finCategories.isEmpty()) vm.updateWork { FinanceOps.ensureDefaults(it) } }
+    LaunchedEffect(Unit) {
+        val cur = vm.work
+        if (FinanceOps.ensureDefaults(cur) != cur) vm.updateWork { FinanceOps.ensureDefaults(it) }
+    }
     val w = vm.work
     var view by navView(vm, "fin", "OVERVIEW")
     var month by remember { mutableStateOf(YearMonth.now()) }
@@ -2006,19 +2009,18 @@ private fun CatIconPicker(emoji: String, onEmoji: (String) -> Unit) {
     val icons = if (q.isBlank()) CAT_ICONS else CAT_ICONS.filter {
         it.label.lowercase().replace('ё', 'е').contains(q) || it.keys.lowercase().replace('ё', 'е').contains(q)
     }
-    OutlinedTextField(
-        emoji, { v -> if (v.length <= 16) onEmoji(v) }, label = { Text("Свой значок (эмодзи)") }, singleLine = true,
+    Text(
+        "Значки одного линейного стиля — как в разделах приложения. Название категории вы задаёте сами.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    OutlinedTextField(
-        query, { query = it }, label = { Text("Поиск значка: дети, алименты, родители…") }, singleLine = true,
-    )
+    OutlinedTextField(query, { query = it }, label = { Text("Поиск значка") }, singleLine = true)
     if (icons.isEmpty()) Text(
-        "Ничего не найдено — введите свой эмодзи в поле выше или измените запрос.",
+        "Ничего не найдено — измените запрос.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         icons.forEach { ic ->
-            FilterChip(selected = emoji == ic.emoji, onClick = { onEmoji(ic.emoji) }, label = { Text("${ic.emoji} ${ic.label}") })
+            FilterChip(selected = emoji == ic.emoji, onClick = { onEmoji(ic.emoji) }, label = { Text(ic.emoji, fontSize = 20.sp) })
         }
     }
 }
