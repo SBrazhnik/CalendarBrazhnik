@@ -147,8 +147,8 @@ object SearchIndex {
         if (vm.isEnabled(Tab.PANTRY)) w.stock.filter { m(it.name, it.category) }.forEach { s ->
             out += Hit("Запасы", "🥫", s.name, listOf(s.qty, s.expires?.let { "до " + Fmt.date(LocalDate.parse(it)) }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.PANTRY) }
         }
-        if (vm.isEnabled(Tab.WARDROBE)) w.wardrobe.filter { m(it.name, it.category, it.color, it.note) }.forEach { g ->
-            out += Hit("Гардероб", "👕", g.name, listOf(g.category, g.season, g.color).filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.WARDROBE) }
+        if (vm.isEnabled(Tab.WARDROBE)) w.wardrobe.filter { m(it.name, it.category, it.color, it.note, it.size) }.forEach { g ->
+            out += Hit("Гардероб", "👕", g.name, listOf(g.category, g.season, g.color, g.size.takeIf { s -> s.isNotBlank() }?.let { "размер $it" }).filterNotNull().joinToString(" · "), 0) { go(Tab.WARDROBE) }
         }
         if (vm.isEnabled(Tab.MOVIES)) w.movies.filter { m(it.title, it.original, it.genres.joinToString(" ")) }.forEach { mv ->
             out += Hit("Кино", "🎬", mv.title, listOf(mv.status.title, mv.genres.take(3).joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.MOVIES) }
