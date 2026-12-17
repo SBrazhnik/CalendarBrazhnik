@@ -398,6 +398,50 @@ object FinanceOps {
             .maxByOrNull { it.key.length }?.categoryId
     }
 
+    private fun normText(s: String): String = s.lowercase().replace('ё', 'е')
+        .replace(Regex("[^a-zа-я0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    private fun similarNote(a: String, b: String): Boolean {
+        if (a == b) return a.length >= 3
+        if (a.length < 4 || b.length < 4) return false
+        if (a.contains(b) || b.contains(a)) return true
+        val aw = a.split(' ').filter { it.length >= 4 }
+        val bw = b.split(' ').filter { it.length >= 4 }
+        return aw.any { it in bw }
+    }
+
+    /**
+     * Автоопределение категории по описанию операции:
+     * выученное правило → похожая прошлая операция → название категории в тексте → словарь.
+     * Возвращает null, если уверенного совпадения нет (вызывающий код решает, что поставить).
+     */
+    fun guessCategory(w: Workspace, type: TxType, note: String): String? {
+        if (type == TxType.TRANSFER) return null
+        val income = type == TxType.INCOME
+        val cats = w.finCategories.filter { it.income == income && !it.archived }
+        if (cats.isEmpty()) return null
+        val text = normText(note)
+        if (text.isEmpty()) return null
+        val fallback = setOf("другое", "другие доходы", "прочие расходы", "прочие доходы")
+        // 1. Правило, выученное при ручной правке категории
+        categoryFor(w, note)?.let { id -> if (cats.any { it.id == id }) return id }
+        // 2. Такая же (похожая) операция уже была — берём её категорию
+        val hist = w.transactions.asSequence()
+            .filter { it.type == type && it.categoryId != null && it.note.isNotBlank() && cats.any { c -> c.id == it.categoryId } }
+            .filter { !fallback.contains(w.category(it.categoryId)?.name?.lowercase()?.replace('ё', 'е').orEmpty()) }
+            .sortedByDescending { it.created }
+        hist.firstOrNull { e -> similarNote(text, normText(e.note)) }?.let { return it.categoryId }
+        // 3. Название категории встречается в описании (свои категории тоже)
+        cats.filter { it.name.trim().length >= 4 && text.contains(normText(it.name)) }.maxByOrNull { it.name.length }?.let { return it.id }
+        // 4. Словарь ключевых слов: более длинное совпадение приоритетнее
+        val dict = if (income) SmartInput.INCOME_WORDS else SmartInput.CATEGORY_WORDS
+        val flat = dict.flatMap { (cat, words) -> words.map { normText(it) to cat } }
+            .filter { it.first.length >= 3 }.sortedByDescending { it.first.length }
+        val hit = flat.firstOrNull { text.contains(it.first) }?.second ?: return null
+        return cats.firstOrNull { normText(it.name) == normText(hit) }?.id
+            ?: cats.firstOrNull { it.name.length >= 4 && (normText(it.name).contains(normText(hit).take(5)) || normText(hit).contains(normText(it.name).take(5))) }?.id
+    }
+
     fun upsertCategory(w: Workspace, c: FinCategory) =
         if (w.finCategories.any { it.id == c.id }) w.copy(finCategories = w.finCategories.map { if (it.id == c.id) c else it })
         else w.copy(finCategories = w.finCategories + c)

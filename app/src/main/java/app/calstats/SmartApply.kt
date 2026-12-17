@@ -62,10 +62,13 @@ object SmartOps {
             var w = FinanceOps.ensureDefaults(w0)
             val acc = w.accounts.firstOrNull { !it.archived } ?: Account(newId(), "Карта").also { w = FinanceOps.upsertAccount(w, it) }
             val cats = w.finCategories.filter { !it.archived && it.income == income }
+            val txType = if (income) TxType.INCOME else TxType.EXPENSE
+            val guessId = FinanceOps.guessCategory(w, txType, r.text)
             val cat = cats.firstOrNull { it.name == r.category }
+                ?: cats.firstOrNull { it.id == guessId }
                 ?: (if (income) cats.firstOrNull { r.text.contains(it.name.take(5), true) } ?: cats.firstOrNull()
                 else cats.firstOrNull { it.name == "Другое" } ?: cats.lastOrNull())
-            FinanceOps.upsertTx(w, Transaction(newId(), if (income) TxType.INCOME else TxType.EXPENSE, r.amount, acc.id,
+            FinanceOps.upsertTx(w, Transaction(newId(), txType, r.amount, acc.id,
                 categoryId = cat?.id, date = today.toString(), note = r.text, source = source)) to
                 ("${r.kind.title}: ${app.calstats.work.SplitMath.money(r.amount)}" + (cat?.name?.let { " · $it" } ?: "") + (if (r.text.isNotBlank()) " · ${r.text}" else ""))
         }
