@@ -31,7 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.calstats.MainViewModel
 
-/** Подмодуль «Документы» → «Банковские карты»: список карт и настройка автозаполнения. */
+/** Подмодуль «Карты» → «Банковские карты»: список карт и настройка автозаполнения. */
 @Composable
 fun BankCardsView(vm: MainViewModel, extraTick: Int = 0) {
     val ctx = LocalContext.current

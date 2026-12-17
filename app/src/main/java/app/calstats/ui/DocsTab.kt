@@ -110,7 +110,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private enum class DView(val title: String) { DOCS("Документы"), BANK("Банковские карты"), BIZ("Личная визитка"), SUBS("Подписки") }
+private enum class DView(val title: String) { DOCS("Документы"), BIZ("Личная визитка"), SUBS("Подписки") }
 
 private val OK_C = Color(0xFF4F7A5A)
 private val SOON_C = Color(0xFFC27B44)
@@ -126,9 +126,7 @@ fun DocsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     var view by navView(vm, "docs", DView.DOCS)
     var addSub by remember { mutableStateOf(false) }
-    var addCard by remember { mutableStateOf(false) }
     var addBiz by remember { mutableStateOf(false) }
-    var cardTick by remember { mutableStateOf(0) }
     val locked = vm.docsLock && !vm.docsUnlocked
     // Паспорта и полисы под защитой: нельзя сделать снимок экрана, и не видно в списке недавних приложений.
     val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
@@ -152,13 +150,12 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                     onClick = {
                         when (view) {
                             DView.DOCS -> vm.push(Screen.DocEdit(null))
-                            DView.BANK -> addCard = true
                             DView.BIZ -> addBiz = true
                             else -> addSub = true
                         }
                     },
                     icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
-                    text = { Text(when (view) { DView.DOCS -> "Документ"; DView.BANK -> "Карта"; DView.BIZ -> "Визитка"; else -> "Подписка" }) },
+                    text = { Text(when (view) { DView.DOCS -> "Документ"; DView.BIZ -> "Визитка"; else -> "Подписка" }) },
                 )
             }
         },
@@ -170,7 +167,6 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
             when {
                 view == DView.SUBS -> SubsView(vm)
                 locked -> LockedView(vm)
-                view == DView.BANK -> BankCardsView(vm, cardTick)
                 view == DView.BIZ -> BizCardsView(vm)
                 else -> DocsList(vm)
             }
@@ -180,11 +176,6 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
         val cat = vm.work.finCategories.firstOrNull { it.name == "Подписки" }?.id
         RecurringDialog(vm, Recurring(newId(), "", 0, nextDate = vm.today.toString(), categoryId = cat, subscription = true)) { addSub = false }
     }
-    if (addCard) BankCardDialog(
-        vm, app.calstats.BankCards.Card(app.calstats.work.newId()),
-        onDismiss = { addCard = false },
-        onSave = { cardTick++ },
-    )
     if (addBiz) BizCardDialog(vm, app.calstats.work.BizCard(app.calstats.work.newId())) { addBiz = false }
 }
 
@@ -334,6 +325,7 @@ private fun DocsList(vm: MainViewModel) {
 
 @Composable
 private fun DocCard(vm: MainViewModel, d: Document) {
+    val ctx = LocalContext.current
     val today = vm.today
     val state = DocsMath.state(d, today)
     val left = DocsMath.daysLeft(d, today)
@@ -370,10 +362,17 @@ private fun DocCard(vm: MainViewModel, d: Document) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (d.photos.isNotEmpty()) Text("📷 ${d.photos.size}", style = MaterialTheme.typography.labelSmall)
+                    if (d.files.isNotEmpty()) Text("📎 ${d.files.size}", style = MaterialTheme.typography.labelSmall)
                 }
-            } else if (d.photos.isNotEmpty()) {
-                Text("📷 ${d.photos.size}", style = MaterialTheme.typography.labelSmall)
+            } else {
+                Column(horizontalAlignment = Alignment.End) {
+                    if (d.photos.isNotEmpty()) Text("📷 ${d.photos.size}", style = MaterialTheme.typography.labelSmall)
+                    if (d.files.isNotEmpty()) Text("📎 ${d.files.size}", style = MaterialTheme.typography.labelSmall)
+                }
             }
+            IconButton(onClick = {
+                runCatching { shareDocument(ctx, d) }.onFailure { vm.message = "Не удалось поделиться документом" }
+            }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_share), "Поделиться документом") }
         }
     }
 }
@@ -467,6 +466,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
     var remind by remember { mutableStateOf(original?.remindDays ?: kind.remindDays.coerceAtLeast(7)) }
     var note by remember { mutableStateOf(original?.note ?: "") }
     var photos by remember { mutableStateOf(original?.photos ?: emptyList()) }
+    var files by remember { mutableStateOf(original?.files ?: emptyList()) }
     var archived by remember { mutableStateOf(original?.archived ?: false) }
     var showNumber by remember { mutableStateOf(original == null) }
     var deleted by remember { mutableStateOf(false) }
@@ -486,7 +486,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
     fun build() = Document(
         id = docId, kind = kind, title = title.trim(), owner = owner.trim(), number = number.trim(), issuer = issuer.trim(),
         issued = issued?.toString(), expires = expires?.toString(), remindDays = remind, note = note.trim(), photos = photos,
-        archived = archived, created = original?.created ?: System.currentTimeMillis(),
+        archived = archived, created = original?.created ?: System.currentTimeMillis(), files = files,
     )
 
     // Автосохранение при выходе с экрана.
@@ -494,7 +494,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
         onDispose {
             if (!deleted) {
                 val d = build()
-                val empty = d.title.isEmpty() && d.number.isEmpty() && d.expires == null && d.photos.isEmpty() && d.note.isEmpty() && original == null
+                val empty = d.title.isEmpty() && d.number.isEmpty() && d.expires == null && d.photos.isEmpty() && d.files.isEmpty() && d.note.isEmpty() && original == null
                 if (!empty && d != original) vm.updateWork { DocsOps.upsert(it, d) }
             }
         }
@@ -526,6 +526,12 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
         photos = photos + added
         if (added.size < uris.size) vm.message = "Часть фото не удалось сохранить"
     }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val stored = copyAttachment(ctx, uri)
+        if (stored == null) vm.message = "Не удалось прикрепить файл (нужен файл до 25 МБ)"
+        else files = files + stored
+    }
 
     Scaffold(
         topBar = {
@@ -533,6 +539,9 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
                 title = { Text(if (original == null) "Новый документ" else kind.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_back), "Назад") } },
                 actions = {
+                    IconButton(onClick = {
+                        runCatching { shareDocument(ctx, build()) }.onFailure { vm.message = "Не удалось поделиться документом" }
+                    }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_share), "Поделиться") }
                     if (original != null) IconButton(onClick = { confirmDelete = true }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_delete), "Удалить") }
                 },
             )
@@ -660,10 +669,28 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
                 }, enabled = !scanning) { Text(if (scanning) "Распознаю…" else "🔍 Распознать номер и даты с фото") }
             }
             Text(
-                "Сфотографируйте разворот камерой телефона и выберите снимок. Фото хранятся внутри приложения и не попадают в облачную копию.",
+                "Сфотографируйте разворот камерой телефона и выберите снимок. Фото и файлы хранятся внутри приложения и не попадают в облачную копию.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Text("Файлы", style = MaterialTheme.typography.labelLarge)
+            if (files.isEmpty()) Text(
+                "Можно прикрепить PDF, Word, Excel, сканы — любой файл до 25 МБ, и отправить его.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            files.forEach { stored ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(attName(stored), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = {
+                        shareDocFile(ctx, photoFile(ctx, stored), attName(stored), mimeOf(attName(stored)))
+                    }) { Text("Отправить") }
+                    IconButton(onClick = {
+                        files = files - stored
+                        photoFile(ctx, stored).delete()
+                    }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Убрать файл") }
+                }
+            }
+            OutlinedButton(onClick = { filePicker.launch(arrayOf("*/*")) }) { Text("📎 Прикрепить файл") }
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Заметка") }, minLines = 2,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
             if (original != null) {
@@ -715,6 +742,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
                 TextButton(onClick = {
                     deleted = true
                     (original?.photos.orEmpty() + photos).distinct().forEach { photoFile(ctx, it).delete() }
+                    (original?.files.orEmpty() + files).distinct().forEach { photoFile(ctx, it).delete() }
                     vm.updateWork { DocsOps.delete(it, docId) }
                     confirmDelete = false
                     vm.pop()
@@ -847,4 +875,107 @@ private fun docPdf(ctx: Context, title: String, photos: List<String>): File {
     out.outputStream().use { doc.writeTo(it) }
     doc.close()
     return out
+}
+
+// ======================= ВЛОЖЕНИЯ И ОТПРАВКА =======================
+
+private fun attName(stored: String): String = stored.substringAfter("__", stored)
+
+private fun mimeOf(name: String): String {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    if (ext.isBlank()) return "application/octet-stream"
+    return runCatching { android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) }
+        .getOrNull() ?: "application/octet-stream"
+}
+
+/** Скопировать выбранный файл в папку документов; до 25 МБ. */
+private fun copyAttachment(ctx: Context, uri: Uri): String? {
+    val resolver = ctx.contentResolver
+    var name = "файл"
+    runCatching {
+        resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
+        }
+    }
+    val safe = name.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").take(100).ifBlank { "файл" }
+    val stored = "att_${newId()}__$safe"
+    val target = photoFile(ctx, stored)
+    target.parentFile?.mkdirs()
+    val input = resolver.openInputStream(uri) ?: return null
+    try {
+        input.use { i ->
+            target.outputStream().use { o ->
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = i.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > 25L * 1024 * 1024) {
+                        target.delete()
+                        return null
+                    }
+                    o.write(buf, 0, n)
+                }
+            }
+        }
+    } catch (e: Exception) {
+        target.delete()
+        return null
+    }
+    return stored
+}
+
+/** Отправить один файл (вложение документа) в другое приложение. */
+private fun shareDocFile(ctx: Context, file: File, title: String, mime: String) {
+    if (!file.exists()) return
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime)
+        .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+        .putExtra(android.content.Intent.EXTRA_SUBJECT, title)
+        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { ctx.startActivity(android.content.Intent.createChooser(intent, "Поделиться файлом")) }
+}
+
+/** Поделиться документом: вложения + PDF из фото, а если вложений нет — текстом. */
+private fun shareDocument(ctx: Context, d: Document) {
+    val uris = mutableListOf<Uri>()
+    d.files.forEach { stored ->
+        val f = photoFile(ctx, stored)
+        if (f.exists()) runCatching {
+            uris += androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        }
+    }
+    if (d.photos.isNotEmpty()) {
+        runCatching { docPdf(ctx, d.name, d.photos) }.getOrNull()?.let { pdf ->
+            runCatching {
+                uris += androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", pdf)
+            }
+        }
+    }
+    if (uris.isNotEmpty()) {
+        val intent = if (uris.size == 1) {
+            android.content.Intent(android.content.Intent.ACTION_SEND).setType("*/*")
+                .putExtra(android.content.Intent.EXTRA_STREAM, uris.first())
+        } else {
+            android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+                .putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, ArrayList(uris))
+        }
+        intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { ctx.startActivity(android.content.Intent.createChooser(intent, "Поделиться документом")) }
+    } else {
+        val lines = listOfNotNull(
+            d.name.takeIf { it.isNotBlank() },
+            "Тип: ${d.kind.title}",
+            d.owner.takeIf { it.isNotBlank() }?.let { "Владелец: $it" },
+            d.number.takeIf { it.isNotBlank() }?.let { "Номер: $it" },
+            d.issuer.takeIf { it.isNotBlank() }?.let { "Кем выдан: $it" },
+            d.issued?.let { "Выдан: ${Fmt.date(LocalDate.parse(it))}" },
+            d.expires?.let { "Действует до: ${Fmt.date(LocalDate.parse(it))}" },
+            d.note.takeIf { it.isNotBlank() },
+        ).joinToString("\n")
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_TEXT, lines)
+        runCatching { ctx.startActivity(android.content.Intent.createChooser(intent, "Поделиться документом")) }
+    }
 }
