@@ -127,7 +127,7 @@ sealed interface Screen {
     data class IssueDetail(val id: String) : Screen
     data object People : Screen
     data object SharedProjects : Screen
-    data class ProjectEdit(val id: String?) : Screen
+    data class ProjectEdit(val id: String?, val sharedDefault: Boolean = false) : Screen
     data class Book(val id: String) : Screen
     data class ExpenseEdit(val bookId: String, val expenseId: String?) : Screen
     data class Settings(val tab: Int = 1) : Screen
@@ -1430,7 +1430,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun loginError(e: Throwable) = if (e is Cloud.ApiError) e.message ?: "Ошибка" else "Нет связи с сервером zritm.ru — проверьте интернет"
 
-    private fun afterLogin(ctx: android.content.Context) { cloudSync(); Installs.check(ctx); Installs.helloIfDue(ctx); checkInbox() }
+    private fun afterLogin(ctx: android.content.Context) { cloudSync(); sharedSync(quiet = true); Installs.check(ctx); Installs.helloIfDue(ctx); checkInbox() }
 
     fun cloudLogin(email: String, password: String, name: String?, register: Boolean, storage: String = "local", done: (String?) -> Unit) {
         val ctx = getApplication<android.app.Application>()
@@ -2250,11 +2250,182 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { Trash.remove(getApplication(), e.id) }
     }
 
+    /** Идёт синхронизация общих проектов (облачные копии обычных проектов). */
+    var sharedBusy by mutableStateOf(false)
+        private set
+    private var sharedPushJob: kotlinx.coroutines.Job? = null
+
     private val saveLock = kotlinx.coroutines.sync.Mutex()
     private var sideJob: kotlinx.coroutines.Job? = null
 
     /** Последнее удаление — для кнопки «Отменить». */
     var undo by mutableStateOf<TrashEntry?>(null)
+
+    /**
+     * Синхронизировать общие проекты: обычные проекты, которые лежат в облаке и доступны участникам.
+     * Локально это те же Project/Issue/Sprint, поэтому работают доска, бэклог, спринты и все остальные экраны.
+     */
+    fun sharedSync(quiet: Boolean = true) {
+        val ctx = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(ctx) || sharedBusy) return
+        sharedBusy = true
+        viewModelScope.launch {
+            var err: String? = null
+            try {
+                val infos = withContext(Dispatchers.IO) { SharedProjects.list(ctx) }
+                val remoteIds = infos.map { it.id }.toSet()
+                for (info in infos) {
+                    val remoteParsed = SharedProjectSyncUtil.fromJson(info.data)
+                    val local = work.projects.firstOrNull { it.sharedId == info.id }
+                        ?: remoteParsed?.project?.id?.let { pid -> work.projects.firstOrNull { it.id == pid && it.sharedId == null } }
+                    val remote = run {
+                        var r = remoteParsed
+                        if (r == null) r = SharedProjectSyncUtil.legacy(work, info)
+                        r
+                    } ?: continue
+                    if (local == null) {
+                        val h = SharedProjectSyncUtil.hash(remote)
+                        updateWork { ws -> SharedProjectSyncUtil.applyRemote(ws, info, remote, info.version, h) }
+                        if (!quiet) message = "Открыт общий проект «${remote.project.name}»"
+                        continue
+                    }
+                    val localBundle = SharedProjectSyncUtil.bundle(work, local)
+                    val localHash = SharedProjectSyncUtil.hash(localBundle)
+                    val localChanged = localHash != local.sharedHash
+                    if (localChanged) {
+                        try {
+                            val ver = withContext(Dispatchers.IO) {
+                                SharedProjects.save(ctx, info.id, local.sharedVersion, local.name, local.color, SharedProjectSyncUtil.json(localBundle))
+                            }
+                            updateWork { ws -> SharedProjectSyncUtil.updateMeta(ws, local.id, info, ver, localHash) }
+                        } catch (e: Cloud.ApiError) {
+                            if (e.code != 409) throw e
+                            val merged = mergeSharedBundles(localBundle, remote)
+                            val ver = withContext(Dispatchers.IO) {
+                                SharedProjects.save(ctx, info.id, info.version, merged.project.name, merged.project.color, SharedProjectSyncUtil.json(merged))
+                            }
+                            val h = SharedProjectSyncUtil.hash(merged)
+                            updateWork { ws -> SharedProjectSyncUtil.applyRemote(ws, info, merged, ver, h) }
+                            message = "Общий проект «${merged.project.name}»: объединены изменения с нескольких устройств"
+                        }
+                    } else if (info.version > local.sharedVersion) {
+                        val h = SharedProjectSyncUtil.hash(remote)
+                        updateWork { ws -> SharedProjectSyncUtil.applyRemote(ws, info, remote, info.version, h) }
+                        if (!quiet) message = "Общий проект «${remote.project.name}» обновлён"
+                    } else {
+                        val metaMembers = SharedProjectSyncUtil.members(info)
+                        val metaOwner = SharedProjectSyncUtil.owner(work, info)
+                        if (local.sharedMembers != metaMembers || local.sharedOwnerName != info.ownerName || local.sharedOwner != metaOwner) {
+                            updateWork { ws -> SharedProjectSyncUtil.updateMeta(ws, local.id, info, local.sharedVersion, local.sharedHash) }
+                        }
+                    }
+                }
+                val stale = work.projects.filter { it.sharedId != null && it.sharedId !in remoteIds }
+                if (stale.isNotEmpty()) {
+                    updateWork { ws -> stale.fold(ws) { acc, p -> app.calstats.work.WorkOps.deleteProject(acc, p.id) } }
+                    if (!quiet) message = "Общий проект удалён или доступ к нему закрыт"
+                }
+            } catch (e: Exception) {
+                err = e.message ?: "Нет связи с сервером"
+            } finally {
+                sharedBusy = false
+            }
+            if (err != null && !quiet) message = "Общие проекты: $err"
+        }
+    }
+
+    private fun mergeSharedBundles(local: SharedProjectBundle, remote: SharedProjectBundle): SharedProjectBundle {
+        // Локальные задачи важнее при совпадении id, но чужие новые задачи и спринты тоже сохраняем.
+        val sprints = (remote.sprints + local.sprints).associateBy { it.id }.values.toList()
+        val issues = (remote.issues + local.issues).associateBy { it.id }.values.toList()
+        return SharedProjectBundle(local.project, sprints, issues)
+    }
+
+    /** Сделать обычный проект общим: создать облачную копию и пригласить телефоны (если переданы). */
+    fun makeProjectShared(projectId: String, phones: List<String> = emptyList()) {
+        val ctx = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(ctx)) { message = "Войдите в аккаунт zritm.ru, чтобы сделать проект общим"; return }
+        if (sharedBusy) { message = "Синхронизация уже идёт — попробуйте через пару секунд"; return }
+        sharedBusy = true
+        viewModelScope.launch {
+            try {
+                val p = work.project(projectId) ?: throw IllegalStateException("Проект не найден")
+                if (p.sharedId != null) {
+                    message = "Проект уже общий"
+                    return@launch
+                }
+                val bundle = SharedProjectSyncUtil.bundle(work, p)
+                val id = withContext(Dispatchers.IO) { SharedProjects.create(ctx, p.name, p.color, SharedProjectSyncUtil.json(bundle)) }
+                val h = SharedProjectSyncUtil.hash(bundle)
+                updateWork { ws ->
+                    ws.copy(projects = ws.projects.map {
+                        if (it.id == p.id) it.copy(sharedId = id, sharedVersion = 1, sharedOwner = true, sharedHash = h) else it
+                    })
+                }
+                var invited = 0
+                val failed = mutableListOf<String>()
+                for (ph in phones.distinct()) {
+                    try {
+                        withContext(Dispatchers.IO) { SharedProjects.invite(ctx, id, ph) }
+                        invited++
+                    } catch (e: Exception) {
+                        failed += "${ph}: ${e.message ?: "ошибка"}"
+                    }
+                }
+                val info = withContext(Dispatchers.IO) { runCatching { SharedProjects.list(ctx).firstOrNull { it.id == id } }.getOrNull() }
+                if (info != null) updateWork { ws -> SharedProjectSyncUtil.updateMeta(ws, p.id, info, info.version, h) }
+                message = "Проект стал общим" +
+                    (if (invited > 0) " · приглашено: $invited" else "") +
+                    (if (failed.isNotEmpty()) " · не приглашены: ${failed.joinToString("; ")}" else "")
+            } catch (e: Exception) {
+                message = "Не удалось сделать проект общим: ${e.message ?: "ошибка"}"
+            } finally {
+                sharedBusy = false
+            }
+        }
+    }
+
+    /** Пригласить в уже существующий общий проект по номеру телефона. */
+    fun inviteShared(projectId: String, phone: String, done: (String?) -> Unit) {
+        val ctx = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(ctx)) { done("Войдите в аккаунт zritm.ru"); return }
+        val p = work.project(projectId)
+        val sid = p?.sharedId
+        if (sid == null) { done("Проект ещё не опубликован — попробуйте через пару секунд"); return }
+        viewModelScope.launch {
+            try {
+                val nm = withContext(Dispatchers.IO) { SharedProjects.invite(ctx, sid, phone) }
+                message = if (nm.isBlank()) "Приглашение отправлено" else "Приглашён(а): $nm"
+                done(null)
+                sharedSync(quiet = true)
+            } catch (e: Exception) {
+                done(e.message ?: "Не удалось пригласить")
+            }
+        }
+    }
+
+    /** Удалить проект: общий — у всех (владелец) или выйти из него (участник), обычный — локально. */
+    fun deleteProjectAware(project: Project) {
+        val ctx = getApplication<android.app.Application>()
+        if (project.sharedId == null) {
+            updateWork { app.calstats.work.WorkOps.deleteProject(it, project.id) }
+            selectProject(null)
+            return
+        }
+        val sid = project.sharedId
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (project.sharedOwner) SharedProjects.delete(ctx, sid) else SharedProjects.leave(ctx, sid)
+                }
+                updateWork { app.calstats.work.WorkOps.deleteProject(it, project.id) }
+                selectProject(null)
+                message = if (project.sharedOwner) "Общий проект удалён у всех участников" else "Вы вышли из общего проекта"
+            } catch (e: Exception) {
+                message = "Не удалось удалить общий проект: ${e.message ?: "ошибка"}"
+            }
+        }
+    }
 
     fun updateWork(transform: (Workspace) -> Workspace) {
         val old = work
@@ -2275,7 +2446,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Аккаунт zritm.ru: пометить, что есть новое, и отправить через минуту тишины
         Cloud.markDirty(getApplication())
         scheduleCloud()
-        // Виджеты, напоминания и даты в календаре — один раз после серии изменений.
+        // Если есть общие проекты — отправить изменения в облако общего проекта (после короткой паузы)
+        if (!sharedBusy && Cloud.loggedIn(getApplication()) && w.projects.any { it.sharedId != null }) {
+            try { sharedPushJob?.cancel() } catch (_: Exception) {}
+            sharedPushJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(1500)
+                sharedSync(quiet = true)
+            }
+        }
         sideJob?.cancel()
         sideJob = viewModelScope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(700)

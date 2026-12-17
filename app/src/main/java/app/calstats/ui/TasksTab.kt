@@ -104,6 +104,13 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var projectMenu by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var templates by remember { mutableStateOf(false) }
+    // Общие проекты: подтянуть чужие изменения и показать новые приглашения, пока открыты «Задачи».
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            vm.sharedSync(quiet = true)
+            kotlinx.coroutines.delay(20_000)
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -136,7 +143,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             })
                             w.projects.filter { !it.archived }.forEach { p ->
                                 DropdownMenuItem(
-                                    text = { Text("${p.name}  ·  ${p.key}") },
+                                    text = { Text("${p.name}  ·  ${p.key}" + (if (p.sharedId != null) "  ·  общий" else "")) },
                                     leadingIcon = { Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(Color(p.color))) },
                                     onClick = {
                                         vm.selectProject(p.id)
@@ -527,7 +534,7 @@ private fun PickProjectHint(vm: MainViewModel) {
                         Text(p.key.take(1), color = Color.White, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(12.dp))
-                    Text(p.name, style = MaterialTheme.typography.titleMedium)
+                    Text(p.name + if (p.sharedId != null) " · общий" else "", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

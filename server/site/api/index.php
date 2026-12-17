@@ -289,8 +289,8 @@ switch ($route) {
             $ms->execute([(int) $r['id']]);
             $members = array_map(fn($m) => ['id' => (int) $m['id'], 'name' => (string) $m['name'], 'email' => mask_email((string) $m['email'])], $ms->fetchAll());
             $data = json_decode((string) $r['body'], true);
-            if (!is_array($data)) $data = ['tasks' => []];
-            elseif (!array_key_exists('tasks', $data)) $data = ['tasks' => $data];
+            if (!is_array($data) || $data === []) $data = ['tasks' => []];
+            elseif (array_keys($data) === range(0, count($data) - 1)) $data = ['tasks' => $data];
             $items[] = [
                 'id' => (int) $r['id'], 'name' => (string) $r['name'], 'color' => (int) $r['color'],
                 'owner' => (int) $r['owner_id'], 'ownerName' => (string) $r['owner_name'],
