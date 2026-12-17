@@ -54,16 +54,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.calstats.Cloud
 import app.calstats.Fmt
 import app.calstats.MainViewModel
+import app.calstats.SharedProjects
 import app.calstats.work.Group
 import app.calstats.work.ME
 import app.calstats.work.PALETTE
@@ -72,6 +77,9 @@ import app.calstats.work.Project
 import app.calstats.work.WorkOps
 import app.calstats.work.newId
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Люди и группы: семья, коллеги, друзья — для задач и общих расходов. */
 @Composable
@@ -355,9 +363,11 @@ fun ColorPicker(selected: Int, onPick: (Int) -> Unit) {
     }
 }
 
-/** Создание и настройка проекта. */
+/** Создание и настройка проекта (в том числе общего — с участниками в облаке). */
 @Composable
-fun ProjectEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
+fun ProjectEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState, sharedDefault: Boolean = false) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val w = vm.work
     val existing = w.project(id)
     var name by remember { mutableStateOf(existing?.name ?: "") }
@@ -367,6 +377,49 @@ fun ProjectEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostStat
     var groupId by remember { mutableStateOf(existing?.groupId) }
     var description by remember { mutableStateOf(existing?.description ?: "") }
     var confirmDelete by remember { mutableStateOf(false) }
+    var shared by remember { mutableStateOf(existing?.sharedId != null || (existing == null && sharedDefault)) }
+    var pendingPhones by remember { mutableStateOf(listOf<String>()) }
+    var invitePhone by remember { mutableStateOf("") }
+    var inviteMsg by remember { mutableStateOf<String?>(null) }
+    var phoneBusy by remember { mutableStateOf(false) }
+    val logged = remember(vm.cloudVer) { Cloud.loggedIn(ctx) }
+    val isShared = existing?.sharedId != null
+    val canToggleShared = existing?.sharedId == null && logged
+    val pickContact = rememberContactPicker { c ->
+        if (c.phone.isBlank()) inviteMsg = "У этого контакта не указан телефон"
+        else { invitePhone = c.phone; inviteMsg = null }
+    }
+    fun addPhone() {
+        val q = invitePhone.trim()
+        if (q.isEmpty() || phoneBusy) return
+        phoneBusy = true
+        inviteMsg = null
+        scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { SharedProjects.findPhone(ctx, q) }
+                if (found == null) {
+                    inviteMsg = "Пользователь с таким номером не найден: нет аккаунта zritm.ru или не указан телефон"
+                } else if (existing != null && existing.sharedId != null) {
+                    if (!existing.sharedOwner) {
+                        inviteMsg = "Приглашать может только владелец проекта"
+                    } else {
+                        vm.inviteShared(existing.id, q) { err ->
+                            inviteMsg = if (err == null) "Приглашён(а): $found" else err
+                            if (err == null) invitePhone = ""
+                        }
+                    }
+                } else {
+                    pendingPhones = (pendingPhones + q).distinct()
+                    inviteMsg = "Добавлен(а): $found — приглашение уйдёт после создания проекта"
+                    invitePhone = ""
+                }
+            } catch (e: Exception) {
+                inviteMsg = e.message ?: "Не удалось проверить номер"
+            } finally {
+                phoneBusy = false
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -424,6 +477,65 @@ fun ProjectEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostStat
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Text("Общий проект", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = shared, onCheckedChange = { if (canToggleShared) shared = it }, enabled = canToggleShared)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (isShared) "Проект общий — доступен участникам" else "Сделать общим (в облаке)",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        when {
+                            isShared -> "Задачи, доска, бэклог и спринты — как у обычного проекта; изменения видны всем участникам."
+                            !logged -> "Войдите в аккаунт zritm.ru, чтобы сделать проект общим."
+                            else -> "Проект и все его задачи сохранятся в облаке; участников можно пригласить по телефону или из контактов."
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (shared) {
+                if (isShared) {
+                    Text("Участники", style = MaterialTheme.typography.labelLarge)
+                    existing?.sharedMembers?.forEach { m ->
+                        Text(
+                            m.name + if (m.name == existing?.sharedOwnerName) " · владелец" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    if (existing?.sharedMembers.isNullOrEmpty()) Text("Пока только вы", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (existing?.sharedOwner != true) {
+                        Text("Приглашать новых участников может только владелец проекта.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else if (pendingPhones.isNotEmpty()) {
+                    Text("Будут приглашены после создания", style = MaterialTheme.typography.labelLarge)
+                    pendingPhones.forEach { ph ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(ph, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { pendingPhones = pendingPhones - ph }) { Text("Убрать") }
+                        }
+                    }
+                }
+                if (isShared && existing?.sharedOwner != true) {
+                    // управление участниками только у владельца
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            invitePhone, { invitePhone = it }, Modifier.weight(1f), label = { Text("Телефон участника") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        )
+                        TextButton(enabled = invitePhone.isNotBlank() && !phoneBusy, onClick = { addPhone() }) {
+                            Text(if (isShared) "Пригласить" else "Добавить")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(enabled = !phoneBusy, onClick = pickContact) { Text("📇 Из контактов") }
+                        if (phoneBusy) Text("Проверяю номер…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    inviteMsg?.let { msg -> Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                }
+            }
             Button(
                 enabled = name.isNotBlank() && key.isNotBlank(),
                 onClick = {
@@ -431,6 +543,7 @@ fun ProjectEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostStat
                         name = name.trim(), key = key.trim(), color = color, groupId = groupId, description = description.trim(),
                     )
                     vm.updateWork { WorkOps.upsertProject(it, p) }
+                    if (shared && existing?.sharedId == null) vm.makeProjectShared(p.id, pendingPhones)
                     vm.selectProject(p.id)
                     vm.pop()
                 },
@@ -444,14 +557,21 @@ fun ProjectEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostStat
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить «${existing.name}»?") },
-            text = { Text("Будут удалены задачи проекта ($count) и спринты.") },
+            text = {
+                Text(
+                    when {
+                        existing.sharedId == null -> "Будут удалены задачи проекта ($count) и спринты."
+                        existing.sharedOwner -> "Общий проект будет удалён у всех участников вместе с задачами ($count)."
+                        else -> "Вы выйдете из общего проекта; у остальных участников он останется."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.updateWork { WorkOps.deleteProject(it, existing.id) }
-                    vm.selectProject(null)
                     confirmDelete = false
+                    vm.deleteProjectAware(existing)
                     vm.pop()
-                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                }) { Text(if (existing.sharedId != null && !existing.sharedOwner) "Выйти" else "Удалить", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
         )

@@ -298,7 +298,7 @@ fun App(vm: MainViewModel) {
         is Screen.IssueDetail -> app.calstats.ui.IssueScreen(vm, screen.id, snackbar)
         Screen.People -> app.calstats.ui.PeopleScreen(vm, snackbar)
         Screen.SharedProjects -> app.calstats.ui.SharedProjectsScreen(vm, snackbar)
-        is Screen.ProjectEdit -> app.calstats.ui.ProjectEditScreen(vm, screen.id, snackbar)
+        is Screen.ProjectEdit -> app.calstats.ui.ProjectEditScreen(vm, screen.id, snackbar, screen.sharedDefault)
         is Screen.Book -> app.calstats.ui.BookScreen(vm, screen.id, snackbar)
         is Screen.ExpenseEdit -> app.calstats.ui.ExpenseScreen(vm, screen.bookId, screen.expenseId, snackbar)
         Screen.Modules -> app.calstats.ui.ModulesScreen(vm, snackbar)

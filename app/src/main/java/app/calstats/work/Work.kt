@@ -48,6 +48,9 @@ data class Group(
 )
 
 @Serializable
+data class ProjectMember(val id: Int, val name: String, val email: String = "")
+
+@Serializable
 data class Project(
     val id: String,
     val key: String,
@@ -58,6 +61,16 @@ data class Project(
     val archived: Boolean = false,
     val nextNumber: Int = 1,
     val created: Long = System.currentTimeMillis(),
+    /** Серверный id общего проекта; null — обычный локальный проект. */
+    val sharedId: Int? = null,
+    /** Последняя синхронизированная версия общего проекта. */
+    val sharedVersion: Int = 0,
+    /** Я — владелец общего проекта (могу приглашать и удалять его у всех). */
+    val sharedOwner: Boolean = false,
+    val sharedMembers: List<ProjectMember> = emptyList(),
+    val sharedOwnerName: String = "",
+    /** Хеш последнего синхронизированного состояния — чтобы заметить локальные изменения. */
+    val sharedHash: String = "",
 )
 
 enum class IssueType(val title: String, val color: Long) {
