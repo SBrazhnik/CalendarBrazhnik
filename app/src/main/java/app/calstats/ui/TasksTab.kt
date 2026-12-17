@@ -177,6 +177,20 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             LocalModuleHeader.current?.let { h -> androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp)) { h() } }
+            Card(
+                onClick = { vm.push(Screen.SharedProjects) },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(painterResource(R.drawable.ic_x_cloud), null)
+                    Column(Modifier.weight(1f)) {
+                        Text("Общие проекты", style = MaterialTheme.typography.titleSmall)
+                        Text("Совместные задачи в облаке — приглашение по номеру телефона", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(painterResource(R.drawable.ic_x_chev_r), null)
+                }
+            }
             if (w.projects.isEmpty()) {
                 EmptyProjects(vm)
                 return@Column
@@ -193,12 +207,6 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     onClick = { vm.onlyMine = !vm.onlyMine },
                     label = { Text("Только мои") },
                     leadingIcon = { Avatar(w.person(ME), 18.dp) },
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = { vm.push(Screen.SharedProjects) },
-                    label = { Text("Общие проекты") },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_x_cloud), null) },
                 )
             }
             when (vm.taskView) {
@@ -272,7 +280,7 @@ private fun EmptyProjects(vm: MainViewModel) {
         Spacer(Modifier.height(16.dp))
         Button(onClick = { vm.push(Screen.ProjectEdit(null)) }) { Text("Создать проект") }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { vm.push(Screen.SharedProjects) }) { Text("Совместные проекты (облако)") }
+        OutlinedButton(onClick = { vm.push(Screen.SharedProjects) }) { Text("Общие проекты") }
     }
 }
 
