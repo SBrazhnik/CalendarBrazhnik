@@ -1,5 +1,5 @@
 // Service worker веб-кабинета «Зелёного ритма»: оболочка кешируется, данные — всегда из сети.
-const CACHE = 'zritm-web-v1';
+const CACHE = 'zritm-web-v2';
 const SHELL = ['/app/', '/app/index.html', '/app/edit.js', '/style.css', '/img/icon-192.png', '/img/icon-512.png'];
 
 self.addEventListener('install', (e) => {
