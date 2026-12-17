@@ -12,6 +12,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
@@ -36,6 +38,8 @@ object Messenger {
         val fromPub: String, val toPub: String, val peer: Peer,
     )
     data class Inbox(val meId: Int, val meName: String, val meEmail: String, val myPub: String, val items: List<Msg>)
+    /** Вложение: файл лежит на сервере зашифрованным, метаданные — в зашифрованном сообщении. */
+    data class Attachment(val fileId: Long, val name: String, val mime: String, val size: Long, val caption: String)
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("messenger", Context.MODE_PRIVATE)
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
@@ -118,8 +122,8 @@ object Messenger {
         )
     }
 
-    /** Зашифровать и отправить сообщение. Возвращает id сообщения на сервере. */
-    fun send(ctx: Context, uid: Int, peer: Peer, text: String): Long {
+    /** Зашифровать и отправить сообщение. Возвращает сообщение (с id сервера) — им сразу можно показать своё. */
+    fun send(ctx: Context, uid: Int, peer: Peer, text: String): Msg {
         if (peer.pub.isBlank()) throw IllegalStateException("У собеседника ещё нет ключа — попросите его открыть «Чат»")
         val (pub, priv) = keyPair(ctx, uid)
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
@@ -133,7 +137,91 @@ object Messenger {
             }.toString(),
             gzip = true,
         )
-        return o["id"]?.jsonPrimitive?.longOrNull ?: 0L
+        val id = o["id"]?.jsonPrimitive?.longOrNull ?: 0L
+        val sent = o["sent"]?.jsonPrimitive?.longOrNull ?: System.currentTimeMillis()
+        return Msg(id, uid, peer.id, enc, sent, null, pub, peer.pub, peer)
+    }
+
+    /** Разбор сообщения-вложения (метаданные внутри расшифрованного текста). */
+    fun parseAttachment(payload: String): Attachment? = runCatching {
+        val o = Cloud.json.parseToJsonElement(payload).jsonObject
+        if (o["kind"]?.jsonPrimitive?.contentOrNull != "file") return@runCatching null
+        val id = o["file"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
+        Attachment(
+            id,
+            o["name"]?.jsonPrimitive?.contentOrNull ?: "файл",
+            o["mime"]?.jsonPrimitive?.contentOrNull ?: "application/octet-stream",
+            o["size"]?.jsonPrimitive?.longOrNull ?: 0L,
+            o["text"]?.jsonPrimitive?.contentOrNull ?: "",
+        )
+    }.getOrNull()
+
+    /** Зашифровать файл, загрузить на сервер и отправить сообщение-вложение. */
+    fun sendAttachment(ctx: Context, uid: Int, peer: Peer, bytes: ByteArray, name: String, mime: String, caption: String): Msg {
+        if (peer.pub.isBlank()) throw IllegalStateException("У собеседника ещё нет ключа — попросите его открыть «Чат»")
+        if (bytes.isEmpty()) throw IllegalStateException("Пустой файл")
+        val (pub, priv) = keyPair(ctx, uid)
+        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, aes(priv, peer.pub), GCMParameterSpec(128, iv))
+        val enc = iv + cipher.doFinal(bytes)
+        val fileId = uploadFile(ctx, peer.id, enc)
+        val payload = buildJsonObject {
+            put("kind", "file")
+            put("name", name.take(120))
+            put("mime", mime.take(100))
+            put("size", bytes.size.toLong())
+            put("file", fileId)
+            if (caption.isNotBlank()) put("text", caption.take(4000))
+        }.toString()
+        return send(ctx, uid, peer, payload)
+    }
+
+    /** Скачать зашифрованный файл и расшифровать ключом этой переписки. */
+    fun downloadAttachment(ctx: Context, uid: Int, m: Msg, att: Attachment): ByteArray? {
+        val raw = downloadFile(ctx, att.fileId) ?: return null
+        val counterpartPub = if (m.from == uid) m.toPub else m.fromPub
+        if (counterpartPub.isBlank()) return null
+        val priv = sp(ctx).getString("priv_$uid", null) ?: return null
+        return runCatching {
+            if (raw.size < 13) return@runCatching null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, aes(priv, counterpartPub), GCMParameterSpec(128, raw, 0, 12))
+            cipher.doFinal(raw, 12, raw.size - 12)
+        }.getOrNull()
+    }
+
+    private fun uploadFile(ctx: Context, peerId: Int, data: ByteArray): Long {
+        val c = URL(Cloud.SITE + "/api/index.php?r=msg_file&to=" + peerId).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 15_000; c.readTimeout = 120_000
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("User-Agent", Net.UA)
+            c.setRequestProperty("Content-Type", "application/octet-stream")
+            Cloud.token(ctx)?.let { c.setRequestProperty("Authorization", "Bearer $it"); c.setRequestProperty("X-Auth-Token", it) }
+            c.setFixedLengthStreamingMode(data.size)
+            c.outputStream.use { it.write(data) }
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val msg = runCatching { Cloud.json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                throw IllegalStateException(msg ?: "Файл не загрузился ($code)")
+            }
+            return Cloud.json.parseToJsonElement(text).jsonObject["id"]?.jsonPrimitive?.longOrNull
+                ?: throw IllegalStateException("Сервер не вернул id файла")
+        } finally { c.disconnect() }
+    }
+
+    private fun downloadFile(ctx: Context, fileId: Long): ByteArray? {
+        val c = URL(Cloud.SITE + "/api/index.php?r=msg_file&id=" + fileId).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 15_000; c.readTimeout = 120_000
+            c.requestMethod = "GET"
+            c.setRequestProperty("User-Agent", Net.UA)
+            Cloud.token(ctx)?.let { c.setRequestProperty("Authorization", "Bearer $it"); c.setRequestProperty("X-Auth-Token", it) }
+            if (c.responseCode != 200) return null
+            return c.inputStream.use { it.readBytes() }
+        } finally { c.disconnect() }
     }
 
     fun markRead(ctx: Context, peerId: Int) {

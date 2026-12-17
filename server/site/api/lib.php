@@ -111,6 +111,10 @@ function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_msg (
         id $id, from_id INT NOT NULL, to_id INT NOT NULL, body " . ($my ? 'MEDIUMTEXT' : 'TEXT') . " NOT NULL,
         from_pub TEXT NOT NULL, to_pub TEXT NOT NULL, sent BIGINT NOT NULL, read_at BIGINT NULL)$eng");
+    // Вложения личных сообщений: шифртекст файла; имя/тип/размер лежат внутри зашифрованного сообщения
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_msg_files (
+        id $id, user_id INT NOT NULL, consumer_id INT NOT NULL, size INT NOT NULL, sha CHAR(40) NOT NULL,
+        created BIGINT NOT NULL, body " . ($my ? 'LONGBLOB' : 'BLOB') . " NOT NULL)$eng");
     // Семейный доступ: общий список между аккаунтами (семья, участники, приглашения, общие данные)
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_families (
         id $id, name VARCHAR(190) NOT NULL DEFAULT 'Семья', owner_id INT NOT NULL, created BIGINT NOT NULL)$eng");
