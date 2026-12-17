@@ -1326,6 +1326,7 @@ private fun LazyListScope.accountItems(vm: MainViewModel, list: List<Account>, o
 private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) {
     val w = vm.work
     val exists = w.accounts.any { it.id == a.id }
+    val accNow = w.account(a.id) ?: a
     var name by remember { mutableStateOf(a.name) }
     var type by remember { mutableStateOf(a.type) }
     var start by remember { mutableStateOf(if (a.startBalance != 0L) SplitMath.plain(a.startBalance) else "") }
@@ -1339,6 +1340,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
     var color by remember { mutableStateOf(a.color) }
     var confirmDelete by remember { mutableStateOf(false) }
     var breakdown by remember { mutableStateOf(false) }
+    var adjust by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Счёт" else "Новый счёт") },
@@ -1369,9 +1371,19 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
                     if (balDate != null) TextButton(onClick = { balDate = null }) { Text("✕") }
                 }
                 if (exists) Text(
-                    "Сейчас с такими настройками: " + money(FinanceMath.balance(a.copy(startBalance = SplitMath.parse(start) ?: 0, balanceDate = balDate?.toString()), w.transactions)),
+                    "Сейчас с такими настройками: " + money(FinanceMath.balance(accNow.copy(startBalance = SplitMath.parse(start) ?: 0, balanceDate = balDate?.toString()), w.transactions)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (exists) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Текущий остаток: " + money(FinanceMath.balance(accNow, w.transactions)), style = MaterialTheme.typography.bodyMedium)
+                        if (accNow.adjustment != 0L) Text(
+                            "Ручная поправка: " + (if (accNow.adjustment > 0) "+" else "−") + money(kotlin.math.abs(accNow.adjustment)),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onClick = { adjust = true }) { Text("Скорректировать") }
+                }
                 ColorPicker(color) { color = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(inTotal, { inTotal = it })
@@ -1392,7 +1404,8 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork {
-                    FinanceOps.upsertAccount(FinanceOps.ensureDefaults(it), a.copy(name = name.trim(), type = type, startBalance = SplitMath.parse(start) ?: 0,
+                    val cur = it.account(a.id) ?: a
+                    FinanceOps.upsertAccount(FinanceOps.ensureDefaults(it), cur.copy(name = name.trim(), type = type, startBalance = SplitMath.parse(start) ?: 0,
                         includeInTotal = inTotal, excludeFromSpend = exclude, archived = archived, color = color, bank = bank.trim(), balanceDate = balDate?.toString()))
                 }
                 onDismiss()
@@ -1400,9 +1413,10 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+    if (adjust) BalanceAdjustDialog(vm, a.id) { adjust = false }
     if (breakdown) {
-        val from = a.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val accTxs = w.transactions.filter { it.accountId == a.id || it.toAccountId == a.id }
+        val from = accNow.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val accTxs = w.transactions.filter { it.accountId == accNow.id || it.toAccountId == accNow.id }
         val counted = accTxs.filter { from == null || !it.localDate.isBefore(from) }
         AlertDialog(
             onDismissRequest = { breakdown = false },
@@ -1410,7 +1424,11 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Начальный остаток: ${money(a.startBalance)}" + (from?.let { " на ${Fmt.date(it)}" } ?: ""),
+                        "Начальный остаток: ${money(accNow.startBalance)}" + (from?.let { " на ${Fmt.date(it)}" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (accNow.adjustment != 0L) Text(
+                        "Ручная поправка к остатку: " + (if (accNow.adjustment > 0) "+" else "−") + money(kotlin.math.abs(accNow.adjustment)),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
@@ -1430,7 +1448,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
                         )
                     }
                     androidx.compose.material3.HorizontalDivider()
-                    Text("Итого: ${money(FinanceMath.balance(a, w.transactions))}", style = MaterialTheme.typography.titleSmall)
+                    Text("Итого: ${money(FinanceMath.balance(accNow, w.transactions))}", style = MaterialTheme.typography.titleSmall)
                     if (from != null) Text(
                         "Если остаток уже был с учётом трат этого дня, поставьте дату на день раньше.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1973,5 +1991,60 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
                 TextButton(onClick = onDismiss) { Text("Отмена") }
             }
         },
+    )
+}
+
+/** Ручная корректировка текущего остатка счёта: разница хранится отдельной поправкой. */
+@Composable
+private fun BalanceAdjustDialog(vm: MainViewModel, accountId: String, onDismiss: () -> Unit) {
+    val cur = vm.work.account(accountId) ?: return
+    val current = FinanceMath.balance(cur, vm.work.transactions)
+    var fact by remember { mutableStateOf(SplitMath.plain(current)) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Корректировка остатка") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Сейчас в приложении: ${money(current)}", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    fact, { v -> fact = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' } },
+                    label = { Text("Фактический остаток сейчас, ₽") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                Text(
+                    "Разница сохранится как ручная поправка к остатку счёта. Расходы, доходы и бюджеты она не меняет; поправку видно в «Разборе остатка» и можно сбросить.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (cur.adjustment != 0L) TextButton(onClick = {
+                    vm.updateWork { ws ->
+                        val acc = ws.account(accountId) ?: return@updateWork ws
+                        FinanceOps.upsertAccount(ws, acc.copy(adjustment = 0))
+                    }
+                    vm.message = "Ручная корректировка сброшена"
+                    onDismiss()
+                }) { Text("Сбросить корректировку") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val target = SplitMath.parse(fact)
+                if (target == null) {
+                    error = "Введите сумму, например 15000"
+                } else {
+                    val delta = target - current
+                    if (delta != 0L) {
+                        vm.updateWork { ws ->
+                            val acc = ws.account(accountId) ?: return@updateWork ws
+                            FinanceOps.upsertAccount(ws, acc.copy(adjustment = acc.adjustment + delta))
+                        }
+                        vm.message = "Остаток скорректирован: ${money(current)} → ${money(target)}"
+                    }
+                    onDismiss()
+                }
+            }) { Text("Скорректировать") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }
