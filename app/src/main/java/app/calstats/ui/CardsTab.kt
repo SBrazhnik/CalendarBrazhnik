@@ -225,7 +225,11 @@ fun CardsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         var part by navView(vm, "cards", "CARDS")
         Column(Modifier.padding(pad).fillMaxSize()) {
         LocalModuleHeader.current?.let { h -> androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp)) { h() } }
-        PillGrid(listOf("CARDS" to "Бонусные карты", "CASHBACK" to "Кешбэк"), part, Modifier.padding(horizontal = 16.dp)) { part = it }
+        PillGrid(listOf("CARDS" to "Бонусные карты", "BANK" to "Банковские карты", "CASHBACK" to "Кешбэк"), part, Modifier.padding(horizontal = 16.dp)) { part = it }
+        if (part == "BANK") {
+            ModuleLockGate(app.calstats.ModuleLock.Mod.DOCS) { BankCardsView(vm) }
+            return@Column
+        }
         if (part == "CASHBACK") { CashbackPart(vm); return@Column }
         LazyVerticalGrid(
             GridCells.Fixed(2),

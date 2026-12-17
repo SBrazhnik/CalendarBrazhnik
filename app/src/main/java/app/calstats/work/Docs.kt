@@ -45,6 +45,8 @@ data class Document(
     val photos: List<String> = emptyList(),
     val archived: Boolean = false,
     val created: Long = System.currentTimeMillis(),
+    /** Имена прикреплённых файлов (PDF, DOCX, XLSX, любые) во внутренней папке приложения (files/docs). */
+    val files: List<String> = emptyList(),
 ) {
     val name: String get() = title.ifBlank { kind.title }
     val expiry: LocalDate? get() = expires?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
