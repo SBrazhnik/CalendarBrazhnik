@@ -41,11 +41,20 @@ object DevRequests {
     // ---------- настройки (не попадают в резервные копии) ----------
     private fun sp(ctx: Context) = ctx.getSharedPreferences("devreq", Context.MODE_PRIVATE)
     fun repo(ctx: Context) = sp(ctx).getString("repo", DEFAULT_REPO)!!
-    fun token(ctx: Context) = sp(ctx).getString("token", null)
+    fun token(ctx: Context): String? {
+        val raw = sp(ctx).getString("token", null) ?: return null
+        if (raw.isNotEmpty() && !SecretBox.isEncrypted(raw)) {
+            runCatching { sp(ctx).edit().putString("token", SecretBox.encrypt(raw)).apply() }
+            return raw
+        }
+        return SecretBox.read(raw)
+    }
     fun login(ctx: Context) = sp(ctx).getString("login", null)
     fun configured(ctx: Context) = !token(ctx).isNullOrBlank()
     fun save(ctx: Context, repo: String, token: String?, login: String?) =
-        sp(ctx).edit().putString("repo", repo.trim()).putString("token", token?.trim()).putString("login", login).apply()
+        sp(ctx).edit().putString("repo", repo.trim())
+            .putString("token", token?.trim()?.takeIf { it.isNotEmpty() }?.let { SecretBox.encrypt(it) })
+            .putString("login", login).apply()
 
     /** Сколько комментариев по задаче уже видели — для значка «новый ответ». */
     fun seen(ctx: Context, n: Int) = sp(ctx).getInt("seen_$n", 0)

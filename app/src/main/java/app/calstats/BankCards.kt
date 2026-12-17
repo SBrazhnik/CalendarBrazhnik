@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /**
  * Банковские карты для автозаполнения в браузере и платёжных формах.
- * Хранятся только на телефоне (SharedPreferences «bank_cards»), не попадают в облако и резервные копии.
+ * Хранятся только на телефоне в зашифрованном виде (Android Keystore), не попадают в облако.
  */
 object BankCards {
     data class Card(
@@ -41,7 +41,13 @@ object BankCards {
     }
 
     fun all(ctx: Context): List<Card> = runCatching {
-        val arr = JSONArray(sp(ctx).getString("cards", "[]"))
+        val raw = sp(ctx).getString("cards", "[]").orEmpty()
+        val text = if (SecretBox.isEncrypted(raw)) SecretBox.decrypt(raw) ?: "[]" else raw
+        if (raw.isNotEmpty() && !SecretBox.isEncrypted(raw)) {
+            // старые карты — сразу шифруем
+            runCatching { sp(ctx).edit().putString("cards", SecretBox.encrypt(text)).apply() }
+        }
+        val arr = JSONArray(text)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             Card(
@@ -59,7 +65,7 @@ object BankCards {
                     .put("holder", c.holder).put("expiry", c.expiry).put("cvv", c.cvv),
             )
         }
-        sp(ctx).edit().putString("cards", arr.toString()).apply()
+        sp(ctx).edit().putString("cards", SecretBox.encrypt(arr.toString())).apply()
     }
 
     fun upsert(ctx: Context, card: Card) { save(ctx, all(ctx).filter { it.id != card.id } + card) }

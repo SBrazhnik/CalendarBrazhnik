@@ -34,7 +34,15 @@ object Cloud {
 
     /** Токен хранится отдельно и не попадает в резервные копии. */
     private fun sp(ctx: Context) = ctx.getSharedPreferences("cloud", Context.MODE_PRIVATE)
-    fun token(ctx: Context): String? = sp(ctx).getString("token", null)
+    fun token(ctx: Context): String? {
+        val raw = sp(ctx).getString("token", null) ?: return null
+        if (!SecretBox.isEncrypted(raw)) {
+            // старый токен — сразу сохраняем зашифрованным
+            runCatching { sp(ctx).edit().putString("token", SecretBox.encrypt(raw)).apply() }
+            return raw
+        }
+        return SecretBox.decrypt(raw)
+    }
     fun email(ctx: Context): String = sp(ctx).getString("email", "").orEmpty()
     fun name(ctx: Context): String = sp(ctx).getString("name", "").orEmpty()
     fun phone(ctx: Context): String = sp(ctx).getString("phone", "").orEmpty()
@@ -124,10 +132,14 @@ object Cloud {
 
     private fun finishLogin(ctx: Context, o: JsonObject, email: String, name: String?): Int {
         if (o.str("token") == null) throw ApiError(500, "Сервер не выдал вход")
+        val t = o.str("token")
         val u = o["user"]?.jsonObject
         CloudFiles.reset(ctx); baseFile(ctx).delete()
-        sp(ctx).edit().putString("token", o.str("token")).putString("email", u?.str("email") ?: email)
-            .putString("name", u?.str("name") ?: name.orEmpty()).putString("phone", u?.str("phone") ?: "").putInt("version", 0).putBoolean("dirty", true).apply()
+        val e = sp(ctx).edit().putString("email", u?.str("email") ?: email)
+            .putString("name", u?.str("name") ?: name.orEmpty()).putString("phone", u?.str("phone") ?: "")
+            .putInt("version", 0).putBoolean("dirty", true)
+        if (t != null) e.putString("token", SecretBox.encrypt(t)) else e.remove("token")
+        e.apply()
         setError(ctx, null)
         // Где хранить — как выбрано при регистрации (или ранее на сервере)
         runCatching {
@@ -223,9 +235,14 @@ object Cloud {
 
     /** Точка отсчёта для слияния — данные на момент прошлой синхронизации. Не уходит в резервные копии. */
     private fun baseFile(ctx: Context) = java.io.File(ctx.filesDir, "cloud_base.json")
-    private fun loadBase(ctx: Context): JsonElement? = runCatching { json.parseToJsonElement(baseFile(ctx).readText()) }.getOrNull()
+    private fun loadBase(ctx: Context): JsonElement? = runCatching {
+        val raw = baseFile(ctx).readText()
+        val text = if (SecretBox.isEncrypted(raw)) SecretBox.decrypt(raw) ?: return@runCatching null else raw
+        if (!SecretBox.isEncrypted(raw)) runCatching { baseFile(ctx).writeText(SecretBox.encrypt(raw)) }
+        json.parseToJsonElement(text)
+    }.getOrNull()
     private fun saveBase(ctx: Context, w: Workspace) = runCatching {
-        baseFile(ctx).writeText(WorkStore.json.encodeToString(Workspace.serializer(), w))
+        baseFile(ctx).writeText(SecretBox.encrypt(WorkStore.json.encodeToString(Workspace.serializer(), w)))
     }
 
     enum class Force { NONE, PUSH, PULL }
