@@ -386,7 +386,9 @@ switch ($route) {
         if (!password_verify((string) ($b['password'] ?? ''), (string) $st->fetchColumn())) fail(401, 'Неверный пароль');
         if (is_admin($u) && (int) db()->query("SELECT COUNT(*) FROM zr_users WHERE role = 'admin'")->fetchColumn() <= 1)
             fail(400, 'Вы единственный администратор — сначала назначьте другого');
-        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_news_read', 'zr_files', 'zr_tg', 'zr_tg_in'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
+        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_msg_users', 'zr_news_read', 'zr_files', 'zr_tg', 'zr_tg_in'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
+        db()->prepare('DELETE FROM zr_msg WHERE from_id = ? OR to_id = ?')->execute([$u['id'], $u['id']]);
+        db()->prepare('DELETE FROM zr_msg_files WHERE user_id = ? OR consumer_id = ?')->execute([$u['id'], $u['id']]);
         db()->prepare('DELETE FROM zr_users WHERE id = ?')->execute([$u['id']]);
         out(['ok' => true]);
     }
@@ -1089,7 +1091,7 @@ switch ($route) {
         $fromPub = trim((string) ($b['from_pub'] ?? ''));
         $toPub = trim((string) ($b['to_pub'] ?? ''));
         if ($to <= 0 || $to === $uid) fail(400, 'Получатель не выбран');
-        if ($body === '' || strlen($body) > 12000) fail(400, 'Сообщение пустое или слишком длинное');
+        if ($body === '' || strlen($body) > 20000) fail(400, 'Сообщение пустое или слишком длинное');
         if ($fromPub === '' || $toPub === '' || strlen($fromPub) > 2000 || strlen($toPub) > 2000) fail(400, 'Нет ключей шифрования');
         $pdo = db();
         $st = $pdo->prepare('SELECT id FROM zr_users WHERE id = ?');
@@ -1108,6 +1110,38 @@ switch ($route) {
         $st = db()->prepare('UPDATE zr_msg SET read_at = ? WHERE from_id = ? AND to_id = ? AND read_at IS NULL');
         $st->execute([now(), $peer, (int) $u['id']]);
         out(['ok' => true, 'marked' => $st->rowCount()]);
+    }
+    case 'msg_file': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $pdo = db();
+        if ($method === 'POST') {
+            limit('msgfile:' . $uid, 60, 60);
+            $raw = raw_body();
+            if ($raw === '') fail(400, 'Пустой файл');
+            if (strlen($raw) > 8 * 1048576) fail(413, 'Файл больше 8 МБ');
+            $to = (int) ($_GET['to'] ?? 0);
+            if ($to <= 0 || $to === $uid) fail(400, 'Не указан получатель');
+            $st = $pdo->prepare('SELECT id FROM zr_users WHERE id = ?');
+            $st->execute([$to]);
+            if (!$st->fetchColumn()) fail(404, 'Пользователь не найден');
+            $sha = sha1($raw);
+            $pdo->prepare('INSERT INTO zr_msg_files (user_id, consumer_id, size, sha, created, body) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$uid, $to, strlen($raw), $sha, now(), $raw]);
+            out(['ok' => true, 'id' => (int) $pdo->lastInsertId(), 'size' => strlen($raw), 'sha' => $sha]);
+        }
+        $id = (int) ($_GET['id'] ?? 0);
+        if ($id <= 0) fail(400, 'Не указан файл');
+        $st = $pdo->prepare('SELECT user_id, consumer_id, body FROM zr_msg_files WHERE id = ?');
+        $st->execute([$id]);
+        $r = $st->fetch();
+        if (!$r) fail(404, 'Файл не найден');
+        if ((int) $r['user_id'] !== $uid && (int) $r['consumer_id'] !== $uid) fail(403, 'Нет доступа к файлу');
+        http_response_code(200);
+        header('Content-Type: application/octet-stream');
+        header('Cache-Control: private, max-age=3600');
+        echo $r['body'];
+        exit;
     }
 
     // ---------- резервная копия базы: делает дамп на хостинге и отдаёт его по ключу ----------
