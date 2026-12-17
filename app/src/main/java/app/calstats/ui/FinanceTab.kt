@@ -469,20 +469,21 @@ private fun LazyListScope.transactions(vm: MainViewModel, month: YearMonth, filt
             }
         }
     }
-    // Одинаковые сумма, счёт и дата — обычно одно списание, пришедшее дважды (пуш + SMS)
+    // Одинаковые сумма, счёт и дата — обычно одно списание, пришедшее дважды (пуш + SMS, банк + Mir Pay)
     val dups = app.calstats.work.FinanceOps.duplicates(w)
     if (dups.isNotEmpty()) item(key = "dups") {
         var open by remember { mutableStateOf(false) }
+        var info by remember { mutableStateOf<String?>(null) }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f))) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Возможные дубли: ${dups.sumOf { it.size - 1 }}", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Одинаковые сумма, счёт и дата. Обычно это одно и то же списание из двух уведомлений.",
+                        "Одинаковые сумма, счёт и дата. Выберите, какую запись оставить, — остальные удалим.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = { open = true }) { Text("Проверить") }
+                TextButton(onClick = { info = null; open = true }) { Text("Проверить") }
             }
         }
         if (open) AlertDialog(
@@ -490,25 +491,87 @@ private fun LazyListScope.transactions(vm: MainViewModel, month: YearMonth, filt
             title = { Text("Возможные дубли") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    info?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                     dups.take(20).forEach { g ->
-                        val t = g.maxByOrNull { it.created } ?: g.first()
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                "${Fmt.dateNoYear(t.localDate)} · ${money(t.amount)} · ${t.note.ifBlank { "без описания" }}",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text("Записей: ${g.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton(onClick = {
-                                vm.updateWork { ws ->
-                                    val keep = g.minByOrNull { it.created }?.id
-                                    g.filter { it.id != keep }.fold(ws) { a, x -> FinanceOps.deleteTx(a, x.id) }
+                        val t0 = g.first()
+                        androidx.compose.runtime.key(t0.id) {
+                            val defaultKeep = g.firstOrNull { it.origin.isNotBlank() && !FinanceOps.isPaymentSource(it.origin) }?.id
+                                ?: g.minByOrNull { it.created }?.id
+                            var keepId by remember { mutableStateOf<String?>(defaultKeep) }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "${Fmt.dateNoYear(t0.localDate)} · ${money(t0.amount)} · ${t0.type.title.lowercase()} · записей: ${g.size}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                g.sortedBy { it.created }.forEach { t ->
+                                    val selected = keepId == t.id
+                                    val c = w.category(t.categoryId)
+                                    val whenText = run {
+                                        val dt = java.time.Instant.ofEpochMilli(t.created).atZone(java.time.ZoneId.systemDefault())
+                                        (if (dt.toLocalDate() == vm.today) "" else Fmt.dateNoYear(dt.toLocalDate()) + " ") + Fmt.time(dt.toLocalTime())
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { keepId = t.id },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        androidx.compose.material3.RadioButton(selected = selected, onClick = { keepId = t.id })
+                                        Column(Modifier.weight(1f)) {
+                                            Text(t.note.ifBlank { "без описания" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                listOfNotNull(
+                                                    c?.name,
+                                                    t.origin.takeIf { it.isNotBlank() }?.let { "из «$it»" } ?: t.source.takeIf { it.isNotBlank() },
+                                                    "создано $whenText",
+                                                ).joinToString(" · "),
+                                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (selected) Text("оставить", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
-                                vm.message = "Лишние записи удалены — осталась одна"
-                                open = false
-                            }) { Text("Оставить одну") }
+                                val acc = w.account(t0.accountId)
+                                val bd = acc?.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                                if (bd != null && t0.localDate.isBefore(bd)) Text(
+                                    "Записи раньше даты остатка (${Fmt.dateNoYear(bd)}) — на остаток счёта они не влияют.",
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(enabled = keepId != null && g.size > 1, onClick = {
+                                    val curW = vm.work
+                                    val ids = g.map { it.id }.toSet()
+                                    val current = curW.transactions.filter { it.id in ids }
+                                    val keep = current.firstOrNull { it.id == keepId } ?: current.minByOrNull { it.created }
+                                    if (keep != null && current.size > 1) {
+                                        val removed = current.filter { it.id != keep.id }
+                                        val before = curW.accounts.associate { it.id to FinanceMath.balance(it, curW.transactions) }
+                                        vm.updateWork { ws -> removed.fold(ws) { a, x -> FinanceOps.deleteTx(a, x.id) } }
+                                        val afterW = vm.work
+                                        val changes = current.map { it.accountId }.distinct().mapNotNull { id ->
+                                            val a = afterW.account(id) ?: return@mapNotNull null
+                                            val b0 = before[id] ?: return@mapNotNull null
+                                            val b1 = FinanceMath.balance(a, afterW.transactions)
+                                            if (b0 == b1) null else "«${a.name}»: ${money(b0)} → ${money(b1)} (" + (if (b1 > b0) "+" else "−") + money(kotlin.math.abs(b1 - b0)) + ")"
+                                        }
+                                        val acc0 = afterW.account(keep.accountId)
+                                        val bd0 = acc0?.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                                        val tail = when {
+                                            changes.isNotEmpty() -> changes.joinToString("; ")
+                                            bd0 != null && keep.localDate.isBefore(bd0) ->
+                                                "Остаток счёта не изменился: записи раньше даты остатка (${Fmt.dateNoYear(bd0)})."
+                                            else -> "Остаток счёта не изменился."
+                                        }
+                                        val msg = "Удалено записей: ${removed.size}. $tail"
+                                        info = msg
+                                        vm.message = msg
+                                    }
+                                }) { Text("Удалить остальные") }
+                            }
                         }
                     }
                     if (dups.size > 20) Text("Показаны первые 20 групп из ${dups.size}.", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "Если одно списание приходит и от банка, и от Mir Pay — отключите лишний источник: «Финансы» → «Банки» → «Источники уведомлений».",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
             confirmButton = { TextButton(onClick = { open = false }) { Text("Закрыть") } },
@@ -553,7 +616,11 @@ private fun TxRow(vm: MainViewModel, t: Transaction, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val sub = listOfNotNull(t.note.takeIf { it.isNotBlank() }, acc?.name?.takeIf { t.type != TxType.TRANSFER }).joinToString(" · ")
+                val sub = listOfNotNull(
+                    t.note.takeIf { it.isNotBlank() },
+                    t.origin.takeIf { it.isNotBlank() }?.let { "из «$it»" },
+                    acc?.name?.takeIf { t.type != TxType.TRANSFER },
+                ).joinToString(" · ")
                 if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
@@ -1290,17 +1357,21 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
                 }
                 OutlinedTextField(
                     start, { v -> start = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' } },
-                    label = { Text("Остаток, ₽") }, singleLine = true,
+                    label = { Text("Остаток на начало дня, ₽") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(balDate?.let { "на " + Fmt.date(it) + " — операции этого дня уже учтены" } ?: "с самого начала (все операции считаются)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Text(balDate?.let { "на " + Fmt.date(it) + " — операции с этого дня и позже считаются" } ?: "с самого начала (все операции считаются)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         val d = balDate ?: vm.today
                         android.app.DatePickerDialog(ctx, { _, y, m, dd -> balDate = LocalDate.of(y, m + 1, dd) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
                     }) { Text("Дата") }
                     if (balDate != null) TextButton(onClick = { balDate = null }) { Text("✕") }
                 }
+                if (exists) Text(
+                    "Сейчас с такими настройками: " + money(FinanceMath.balance(a.copy(startBalance = SplitMath.parse(start) ?: 0, balanceDate = balDate?.toString()), w.transactions)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 ColorPicker(color) { color = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(inTotal, { inTotal = it })

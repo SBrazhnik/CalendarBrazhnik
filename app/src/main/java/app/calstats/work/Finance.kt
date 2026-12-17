@@ -64,6 +64,8 @@ data class Transaction(
     val created: Long = System.currentTimeMillis(),
     /** Фото чека (путь внутри приложения). */
     val photo: String? = null,
+    /** Откуда операция: банк или приложение-источник уведомления (например, Mir Pay). */
+    val origin: String = "",
 ) {
     val localDate: LocalDate get() = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
 }
@@ -332,17 +334,28 @@ object FinanceOps {
         .trim()
         .take(24)
 
+    /** Совпадает ли описание (или одно входит в другое). */
+    private fun sameNote(a: String, b: String): Boolean {
+        val x = noteKey(a)
+        val y = noteKey(b)
+        return x == y || (y.length >= 4 && x.contains(y)) || (x.length >= 4 && y.contains(x))
+    }
+
+    /** Приложение-платёжка, которое дублирует уведомления банка (Mir Pay). */
+    fun isPaymentSource(origin: String): Boolean =
+        origin.contains("mir", ignoreCase = true) && origin.contains("pay", ignoreCase = true)
+
     /**
      * Похожая операция уже есть — обычно это одно и то же списание, пришедшее из пуша и SMS.
      * Совпадают счёт, сумма, тип, дата и описание (или одно описание входит в другое).
+     * Отдельное правило: одно списание из банка и из Mir Pay с тем же счётом/суммой/датой и почти
+     * одновременными уведомлениями — это тоже дубль, даже если формулировки разные.
      */
     fun isDuplicate(w: Workspace, t: Transaction): Boolean = w.transactions.any { e ->
-        e.id != t.id && e.type == t.type && e.amount == t.amount && e.accountId == t.accountId &&
-            e.localDate == t.localDate && run {
-                val a = noteKey(e.note)
-                val b = noteKey(t.note)
-                a == b || (b.length >= 4 && a.contains(b)) || (a.length >= 4 && b.contains(a))
-            }
+        if (e.id == t.id || e.type != t.type || e.amount != t.amount || e.accountId != t.accountId || e.localDate != t.localDate) return@any false
+        if (sameNote(e.note, t.note)) return@any true
+        val paymentTwin = isPaymentSource(e.origin) != isPaymentSource(t.origin) && (isPaymentSource(e.origin) || isPaymentSource(t.origin))
+        paymentTwin && kotlin.math.abs(e.created - t.created) <= 15 * 60_000L
     }
 
     /** Группы операций-двойников (тот же счёт, сумма, тип и дата) — для ручной чистки. */
