@@ -35,6 +35,8 @@ data class Account(
     val bank: String = "",
     /** Дата, на которую внесён остаток startBalance: операции до неё (включительно) в баланс не идут. Пусто — остаток «с самого начала». */
     val balanceDate: String? = null,
+    /** Ручная поправка к текущему остатку (не влияет на расходы, доходы и бюджеты). */
+    val adjustment: Long = 0,
 )
 
 enum class TxType(val title: String) { EXPENSE("Расход"), INCOME("Доход"), TRANSFER("Перевод") }
@@ -260,7 +262,7 @@ object FinanceDefaults {
 
 object FinanceMath {
     fun balance(a: Account, txs: List<Transaction>): Long {
-        var b = a.startBalance
+        var b = a.startBalance + a.adjustment
         val from = a.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         for (t in txs) {
             // Остаток «на дату» — состояние на начало этого дня: операции этого дня уже учитываются
