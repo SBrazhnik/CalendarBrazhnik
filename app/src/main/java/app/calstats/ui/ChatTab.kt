@@ -364,12 +364,17 @@ private fun ChatContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                                                 Text(
                                                     text ?: "[не удалось расшифровать: сообщение зашифровано другим ключом]",
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = if (text == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                                    color = when {
+                                                        text == null -> MaterialTheme.colorScheme.error
+                                                        mine -> MaterialTheme.colorScheme.onSecondaryContainer
+                                                        else -> MaterialTheme.colorScheme.onSurface
+                                                    },
                                                 )
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(timeLabel(m.sent), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                if (mine && m.readAt != null) Text("✓✓", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                val metaColor = if (mine) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                Text(timeLabel(m.sent), style = MaterialTheme.typography.labelSmall, color = metaColor)
+                                                if (mine && m.readAt != null) Text("✓✓", style = MaterialTheme.typography.labelSmall, color = metaColor)
                                             }
                                         }
                                     }
