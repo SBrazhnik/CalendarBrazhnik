@@ -664,7 +664,7 @@ private fun LazyListScope.budgets(vm: MainViewModel, month: YearMonth) {
             }
         }
     }
-    items(w.finCategories.filter { !it.income && !it.archived }, key = { "b" + it.id }) { c ->
+    items(FinanceOps.sortedCategories(w.finCategories.filter { !it.income && !it.archived }), key = { "b" + it.id }) { c ->
         var edit by remember { mutableStateOf(false) }
         val limit = w.budgets.firstOrNull { it.categoryId == c.id }?.monthlyLimit
         Card(onClick = { edit = true }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -1029,7 +1029,7 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                 }
                 Text("Категория", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    w.finCategories.filter { !it.income && !it.archived }.forEach { c ->
+                    FinanceOps.sortedCategories(w.finCategories.filter { !it.income && !it.archived }).forEach { c ->
                         FilterChip(selected = category == c.id, onClick = { category = c.id }, label = { Text("${c.emoji} ${c.name}") })
                     }
                 }
@@ -1660,7 +1660,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
             } else {
                 Text("Категория", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    w.finCategories.filter { it.income == (type == TxType.INCOME) && !it.archived }.forEach { c ->
+                    FinanceOps.sortedCategories(w.finCategories.filter { it.income == (type == TxType.INCOME) && !it.archived }).forEach { c ->
                         FilterChip(selected = category == c.id, onClick = {
                             category = c.id
                             categoryTouched = true
@@ -1890,7 +1890,138 @@ private fun LazyListScope.forecastCard(vm: MainViewModel) {
 
 // ======================= КАТЕГОРИИ =======================
 
-private val CAT_EMOJIS = listOf("🏷", "💼", "🏠", "🚗", "🍽", "🛒", "💊", "🎁", "📚", "✈", "🎉", "🐾", "👕", "💳", "📱", "🔧", "🎓", "☕", "🏋", "🧾", "🎬", "🧸", "🚿", "🪴")
+private data class CatIcon(val emoji: String, val label: String, val keys: String)
+
+/** Стандартный набор значков для категорий: эмодзи + понятная подпись для поиска. */
+private val CAT_ICONS = listOf(
+    CatIcon("🏷", "Категория", "категория тег прочее"),
+    CatIcon("💼", "Работа", "работа зарплата"),
+    CatIcon("🏠", "Дом", "дом жилье"),
+    CatIcon("🚗", "Авто", "машина авто"),
+    CatIcon("🍽", "Кафе и рестораны", "еда кафе ресторан"),
+    CatIcon("🛒", "Продукты", "продукты магазин"),
+    CatIcon("💊", "Здоровье", "здоровье аптека лекарства"),
+    CatIcon("🎁", "Подарки", "подарки"),
+    CatIcon("📚", "Образование", "образование книги учеба"),
+    CatIcon("✈", "Путешествия", "путешествия отпуск"),
+    CatIcon("🎉", "Развлечения", "развлечения праздник"),
+    CatIcon("🐾", "Животные", "животные питомцы"),
+    CatIcon("👕", "Одежда", "одежда обувь"),
+    CatIcon("💳", "Карты и кредиты", "карта кредит банк"),
+    CatIcon("📱", "Связь", "связь телефон мобильный"),
+    CatIcon("🔧", "Ремонт", "ремонт инструменты"),
+    CatIcon("🎓", "Учёба", "учеба школа университет"),
+    CatIcon("☕", "Кофе", "кофе напитки"),
+    CatIcon("🏋", "Спорт", "спорт фитнес тренировка"),
+    CatIcon("🧾", "Платежи и квитанции", "платежи квитанции счета"),
+    CatIcon("🎬", "Кино", "кино фильмы"),
+    CatIcon("🧸", "Игрушки", "игрушки дети"),
+    CatIcon("🚿", "Душ", "душ ванная гигиена"),
+    CatIcon("🪴", "Растения", "растения цветы дача"),
+    CatIcon("👶", "Дети", "дети ребенок малыш"),
+    CatIcon("🧒", "Ребёнок", "дети ребенок"),
+    CatIcon("🍼", "Малыш", "дети малыш питание"),
+    CatIcon("🎒", "Школа", "дети школа ранец"),
+    CatIcon("🏫", "Садик и школа", "дети садик школа"),
+    CatIcon("👨‍👩‍👧", "Семья", "семья дети родители"),
+    CatIcon("👪", "Родители и дети", "семья родители дети"),
+    CatIcon("👵", "Бабушка", "родители бабушка"),
+    CatIcon("👴", "Дедушка", "родители дедушка"),
+    CatIcon("🧓", "Родители", "родители старшие"),
+    CatIcon("❤️", "Забота", "забота родители семья"),
+    CatIcon("🏡", "Дом родителей", "родители дом дача"),
+    CatIcon("⚖️", "Алименты и юрист", "алименты суд юрист права"),
+    CatIcon("💔", "Развод", "развод алименты семья"),
+    CatIcon("💸", "Выплаты", "алименты выплаты перевод деньги"),
+    CatIcon("👨‍👧", "Отец и ребёнок", "алименты дети отец"),
+    CatIcon("👩‍👦", "Мать и ребёнок", "алименты дети мать"),
+    CatIcon("🤝", "Поддержка", "алименты поддержка помощь"),
+    CatIcon("🚕", "Такси", "такси транспорт"),
+    CatIcon("🚌", "Транспорт", "транспорт автобус метро"),
+    CatIcon("⛽", "Бензин", "бензин заправка азс"),
+    CatIcon("🅿", "Парковка", "парковка"),
+    CatIcon("🚙", "Машина", "авто машина"),
+    CatIcon("🛁", "Ванна", "ванна гигиена"),
+    CatIcon("🧼", "Гигиена", "мыло гигиена"),
+    CatIcon("🚽", "Туалет", "туалет сантехника"),
+    CatIcon("🪥", "Зубная щётка", "зубы гигиена"),
+    CatIcon("🧻", "Бумага", "бумага туалетная"),
+    CatIcon("🧹", "Уборка", "уборка клининг"),
+    CatIcon("🧺", "Хозтовары", "хозтовары быт"),
+    CatIcon("🔌", "Электричество", "электричество свет"),
+    CatIcon("💧", "Вода", "вода"),
+    CatIcon("🔥", "Газ и отопление", "газ отопление"),
+    CatIcon("🏘", "ЖКХ", "жкх квартплата коммуналка"),
+    CatIcon("🗑", "Мусор", "мусор вывоз"),
+    CatIcon("🏗", "Стройка", "стройка ремонт"),
+    CatIcon("🪑", "Мебель", "мебель"),
+    CatIcon("🖥", "Техника", "техника электроника"),
+    CatIcon("📷", "Фото и видео", "фото видео"),
+    CatIcon("🎨", "Хобби", "хобби творчество"),
+    CatIcon("🧶", "Рукоделие", "рукоделие вязание"),
+    CatIcon("🚴", "Велосипед", "велосипед спорт"),
+    CatIcon("🏊", "Бассейн", "бассейн плавание"),
+    CatIcon("🧘", "Йога", "йога медитация"),
+    CatIcon("🧠", "Психолог", "психолог терапия"),
+    CatIcon("🧑‍⚕️", "Врач", "врач медицина"),
+    CatIcon("💉", "Анализы", "анализы врач"),
+    CatIcon("🏥", "Больница", "больница клиника"),
+    CatIcon("🦷", "Стоматология", "зубы стоматолог"),
+    CatIcon("💄", "Красота", "красота косметика"),
+    CatIcon("✂", "Стрижка", "стрижка парикмахер"),
+    CatIcon("🐶", "Собака", "собака питомец"),
+    CatIcon("🐱", "Кошка", "кошка питомец"),
+    CatIcon("🌸", "Цветы", "цветы букет"),
+    CatIcon("🎵", "Музыка", "музыка"),
+    CatIcon("🎮", "Игры", "игры"),
+    CatIcon("📺", "ТВ", "тв телевизор"),
+    CatIcon("🏖", "Отпуск", "отпуск пляж"),
+    CatIcon("🏨", "Отель", "отель гостиница"),
+    CatIcon("🎂", "День рождения", "день рождения"),
+    CatIcon("💍", "Свадьба", "свадьба"),
+    CatIcon("🎊", "Праздник", "праздник"),
+    CatIcon("🏦", "Банк", "банк кредит"),
+    CatIcon("📈", "Инвестиции", "инвестиции"),
+    CatIcon("💰", "Накопления", "накопления сбережения"),
+    CatIcon("🎯", "Цели", "цели"),
+    CatIcon("🛡", "Страховка", "страховка осаго"),
+    CatIcon("🏛", "Налоги и госуслуги", "налоги госуслуги"),
+    CatIcon("📦", "Доставка", "доставка"),
+    CatIcon("📮", "Почта", "почта"),
+    CatIcon("🧳", "Багаж", "багаж"),
+    CatIcon("🎫", "Билеты", "билеты"),
+    CatIcon("🪪", "Документы", "документы паспорт"),
+    CatIcon("🧑‍💼", "Подработка", "подработка фриланс"),
+    CatIcon("📊", "Бизнес", "бизнес"),
+    CatIcon("🛠", "Сервис", "сервис услуги"),
+    CatIcon("🔄", "Подписки", "подписки"),
+    CatIcon("🌐", "Интернет", "интернет"),
+    CatIcon("📰", "Газеты и журналы", "газеты журналы"),
+)
+
+@Composable
+private fun CatIconPicker(emoji: String, onEmoji: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val q = query.trim().lowercase().replace('ё', 'е')
+    val icons = if (q.isBlank()) CAT_ICONS else CAT_ICONS.filter {
+        it.label.lowercase().replace('ё', 'е').contains(q) || it.keys.lowercase().replace('ё', 'е').contains(q)
+    }
+    OutlinedTextField(
+        emoji, { v -> if (v.length <= 16) onEmoji(v) }, label = { Text("Свой значок (эмодзи)") }, singleLine = true,
+    )
+    OutlinedTextField(
+        query, { query = it }, label = { Text("Поиск значка: дети, алименты, родители…") }, singleLine = true,
+    )
+    if (icons.isEmpty()) Text(
+        "Ничего не найдено — введите свой эмодзи в поле выше или измените запрос.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        icons.forEach { ic ->
+            FilterChip(selected = emoji == ic.emoji, onClick = { onEmoji(ic.emoji) }, label = { Text("${ic.emoji} ${ic.label}") })
+        }
+    }
+}
 
 private fun LazyListScope.categories(vm: MainViewModel) {
     val w = vm.work
@@ -1912,7 +2043,7 @@ private fun LazyListScope.categories(vm: MainViewModel) {
     }
     listOf(false to "Расходы", true to "Доходы").forEach { (income, title) ->
         item(key = "cat_h_$income") { Text(title, style = MaterialTheme.typography.titleMedium) }
-        val list = w.finCategories.filter { it.income == income }.sortedBy { it.archived }
+        val list = FinanceOps.sortedCategories(w.finCategories.filter { it.income == income })
         if (list.isEmpty()) item(key = "cat_e_$income") {
             Text("Категорий пока нет.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1948,9 +2079,7 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    CAT_EMOJIS.forEach { e -> FilterChip(selected = emoji == e, onClick = { emoji = e }, label = { Text(e) }) }
-                }
+                CatIconPicker(emoji) { emoji = it }
             }
         },
         confirmButton = {
@@ -1958,8 +2087,9 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
                 val id = "cat_" + app.calstats.work.newId()
                 val pal = app.calstats.work.PALETTE
                 val color = pal[vm.work.finCategories.size % pal.size]
+                val chosen = emoji.trim().ifBlank { "🏷" }
                 vm.updateWork { ws ->
-                    app.calstats.work.FinanceOps.upsertCategory(ws, app.calstats.work.FinCategory(id, name.trim(), emoji, income, color))
+                    app.calstats.work.FinanceOps.upsertCategory(ws, app.calstats.work.FinCategory(id, name.trim(), chosen, income, color))
                 }
                 onCreated(id)
             }) { Text("Добавить") }
@@ -1985,9 +2115,7 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    CAT_EMOJIS.forEach { e -> FilterChip(selected = emoji == e, onClick = { emoji = e }, label = { Text(e) }) }
-                }
+                CatIconPicker(emoji) { emoji = it }
                 Text(
                     if (used) "Категория используется в операциях, бюджетах или платежах — её можно скрыть, но не удалить."
                     else "Категория не используется — её можно удалить.",
@@ -1998,7 +2126,7 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork { ws ->
-                    app.calstats.work.FinanceOps.upsertCategory(ws, c.copy(name = name.trim(), emoji = emoji))
+                    app.calstats.work.FinanceOps.upsertCategory(ws, c.copy(name = name.trim(), emoji = emoji.trim().ifBlank { "🏷" }))
                 }
                 onDismiss()
             }) { Text("Сохранить") }
