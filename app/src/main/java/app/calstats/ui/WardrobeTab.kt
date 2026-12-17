@@ -37,6 +37,7 @@ import app.calstats.MainViewModel
 import app.calstats.work.GARMENT_CATEGORIES
 import app.calstats.work.GARMENT_SEASONS
 import app.calstats.work.Garment
+import app.calstats.work.PersonSize
 import app.calstats.work.SplitMath
 import app.calstats.work.newId
 import java.time.LocalDate
@@ -48,7 +49,18 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val today = vm.today
     var add by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<Garment?>(null) }
-    ModuleScaffold("Гардероб", snackbar, fab = "Вещь" to { add = true }) {
+    var view by remember { mutableStateOf(0) }
+    var addPerson by remember { mutableStateOf(false) }
+    var editPerson by remember { mutableStateOf<PersonSize?>(null) }
+    val fab = if (view == 0) ("Вещь" to { add = true }) else ("Человек" to { addPerson = true })
+    ModuleScaffold("Гардероб", snackbar, fab = fab) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = view == 0, onClick = { view = 0 }, label = { Text("Вещи") })
+                FilterChip(selected = view == 1, onClick = { view = 1 }, label = { Text("Люди и размеры") })
+            }
+        }
+        if (view == 0) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -85,6 +97,7 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             Text(
                                 listOfNotNull(
                                     g.category, g.season,
+                                    g.size.takeIf { it.isNotBlank() }?.let { "размер $it" },
                                     g.bought?.let { "куплено " + Fmt.dateNoYear(LocalDate.parse(it)) },
                                     g.price.takeIf { it > 0 }?.let { SplitMath.money(it) },
                                     if (g.wears > 0) "ношено раз: ${g.wears}" else null,
@@ -105,9 +118,58 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             }
         }
+        } else {
+            item {
+                Text(
+                    "Размеры людей хранятся на телефоне и в вашей резервной копии. Можно добавить сколько угодно человек: взрослых, детей, родственников.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            w.personSizes.sortedBy { it.name.lowercase() }.forEach { p ->
+                item(key = "size_" + p.id) {
+                    Card(
+                        onClick = { editPerson = p },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val main = listOfNotNull(
+                                p.clothing.takeIf { it.isNotBlank() }?.let { "одежда $it" },
+                                p.shoes.takeIf { it.isNotBlank() }?.let { "обувь $it" },
+                                p.height.takeIf { it.isNotBlank() }?.let { "рост $it" },
+                            )
+                            if (main.isNotEmpty()) Text(main.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val volumes = listOfNotNull(
+                                p.chest.takeIf { it.isNotBlank() }?.let { "грудь $it" },
+                                p.waist.takeIf { it.isNotBlank() }?.let { "талия $it" },
+                                p.hips.takeIf { it.isNotBlank() }?.let { "бёдра $it" },
+                                p.neck.takeIf { it.isNotBlank() }?.let { "шея $it" },
+                            )
+                            if (volumes.isNotEmpty()) Text("Объёмы, см: " + volumes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val lengths = listOfNotNull(
+                                p.sleeve.takeIf { it.isNotBlank() }?.let { "рукав $it" },
+                                p.back.takeIf { it.isNotBlank() }?.let { "спина $it" },
+                                p.inseam.takeIf { it.isNotBlank() }?.let { "шаговый шов $it" },
+                                p.foot.takeIf { it.isNotBlank() }?.let { "стопа $it" },
+                            )
+                            if (lengths.isNotEmpty()) Text("Длины, см: " + lengths.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (p.note.isNotBlank()) Text(p.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            if (w.personSizes.isEmpty()) item {
+                Text(
+                    "Пока нет людей. Нажмите «+ Человек», укажите размер одежды и обуви, обхваты и длины — при покупке вещей всё будет под рукой.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
     if (add) GarmentDialog(vm, Garment(newId(), "")) { add = false }
     edit?.let { g -> GarmentDialog(vm, g) { edit = null } }
+    if (addPerson) PersonSizeDialog(vm, PersonSize(newId(), "")) { addPerson = false }
+    editPerson?.let { p -> PersonSizeDialog(vm, p) { editPerson = null } }
 }
 
 @Composable
@@ -118,6 +180,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
     var category by remember { mutableStateOf(g.category) }
     var season by remember { mutableStateOf(g.season) }
     var color by remember { mutableStateOf(g.color) }
+    var size by remember { mutableStateOf(g.size) }
     var price by remember { mutableStateOf(if (g.price > 0) SplitMath.plain(g.price) else "") }
     var bought by remember { mutableStateOf(g.bought?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
     var note by remember { mutableStateOf(g.note) }
@@ -136,6 +199,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
                     GARMENT_SEASONS.forEach { s -> FilterChip(selected = season == s, onClick = { season = s }, label = { Text(s) }) }
                 }
                 OutlinedTextField(color, { color = it }, label = { Text("Цвет") }, singleLine = true)
+                OutlinedTextField(size, { size = it }, label = { Text("Размер вещи: S, M, 48, 42…") }, singleLine = true)
                 OutlinedTextField(
                     price, { v -> price = v.filter { it.isDigit() || it == ',' || it == '.' } },
                     label = { Text("Стоимость, ₽") }, singleLine = true,
@@ -158,7 +222,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork { ws ->
                     val item = g.copy(
-                        name = name.trim(), category = category, season = season, color = color.trim(),
+                        name = name.trim(), category = category, season = season, color = color.trim(), size = size.trim(),
                         price = SplitMath.parse(price) ?: 0, bought = bought?.toString(), note = note.trim(),
                     )
                     if (ws.wardrobe.any { it.id == item.id }) ws.copy(wardrobe = ws.wardrobe.map { if (it.id == item.id) item else it })
@@ -171,6 +235,83 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
             Row {
                 if (exists) TextButton(onClick = {
                     vm.updateWork { ws -> ws.copy(wardrobe = ws.wardrobe.filter { it.id != g.id }) }
+                    onDismiss()
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
+    )
+}
+
+/** Карточка человека: размеры одежды/обуви, объёмы и длины. */
+@Composable
+private fun PersonSizeDialog(vm: MainViewModel, p: PersonSize, onDismiss: () -> Unit) {
+    val exists = vm.work.personSizes.any { it.id == p.id }
+    var name by remember { mutableStateOf(p.name) }
+    var clothing by remember { mutableStateOf(p.clothing) }
+    var shoes by remember { mutableStateOf(p.shoes) }
+    var height by remember { mutableStateOf(p.height) }
+    var chest by remember { mutableStateOf(p.chest) }
+    var waist by remember { mutableStateOf(p.waist) }
+    var hips by remember { mutableStateOf(p.hips) }
+    var neck by remember { mutableStateOf(p.neck) }
+    var sleeve by remember { mutableStateOf(p.sleeve) }
+    var back by remember { mutableStateOf(p.back) }
+    var inseam by remember { mutableStateOf(p.inseam) }
+    var foot by remember { mutableStateOf(p.foot) }
+    var note by remember { mutableStateOf(p.note) }
+    fun num(v: String) = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' || it == '+' || it == ' ' }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (exists) "Размеры" else "Новый человек") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Имя: я, жена, сын…") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(clothing, { clothing = num(it) }, Modifier.weight(1f), label = { Text("Одежда") }, singleLine = true)
+                    OutlinedTextField(shoes, { shoes = num(it) }, Modifier.weight(1f), label = { Text("Обувь") }, singleLine = true)
+                }
+                OutlinedTextField(height, { height = num(it) }, Modifier.fillMaxWidth(), label = { Text("Рост, см") }, singleLine = true)
+                Text("Объёмы, см", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(chest, { chest = num(it) }, Modifier.weight(1f), label = { Text("Грудь") }, singleLine = true)
+                    OutlinedTextField(waist, { waist = num(it) }, Modifier.weight(1f), label = { Text("Талия") }, singleLine = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(hips, { hips = num(it) }, Modifier.weight(1f), label = { Text("Бёдра") }, singleLine = true)
+                    OutlinedTextField(neck, { neck = num(it) }, Modifier.weight(1f), label = { Text("Шея") }, singleLine = true)
+                }
+                Text("Длины, см", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(sleeve, { sleeve = num(it) }, Modifier.weight(1f), label = { Text("Рукав") }, singleLine = true)
+                    OutlinedTextField(back, { back = num(it) }, Modifier.weight(1f), label = { Text("Спина") }, singleLine = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(inseam, { inseam = num(it) }, Modifier.weight(1f), label = { Text("Шаг. шов") }, singleLine = true)
+                    OutlinedTextField(foot, { foot = num(it) }, Modifier.weight(1f), label = { Text("Стопа") }, singleLine = true)
+                }
+                OutlinedTextField(note, { note = it }, label = { Text("Заметка: любимые марки, пожелания…") })
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                vm.updateWork { ws ->
+                    val item = p.copy(
+                        name = name.trim(), clothing = clothing.trim(), shoes = shoes.trim(), height = height.trim(),
+                        chest = chest.trim(), waist = waist.trim(), hips = hips.trim(), neck = neck.trim(),
+                        sleeve = sleeve.trim(), back = back.trim(), inseam = inseam.trim(), foot = foot.trim(),
+                        note = note.trim(), updated = System.currentTimeMillis(),
+                    )
+                    if (ws.personSizes.any { it.id == item.id }) ws.copy(personSizes = ws.personSizes.map { if (it.id == item.id) item else it })
+                    else ws.copy(personSizes = ws.personSizes + item)
+                }
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                if (exists) TextButton(onClick = {
+                    vm.updateWork { ws -> ws.copy(personSizes = ws.personSizes.filter { it.id != p.id }) }
                     onDismiss()
                 }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = onDismiss) { Text("Отмена") }

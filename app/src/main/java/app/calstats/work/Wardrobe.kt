@@ -16,6 +16,28 @@ data class Garment(
     val lastWorn: String? = null,
     val note: String = "",
     val created: Long = System.currentTimeMillis(),
+    /** Размер вещи: S, M, 48, 42… */
+    val size: String = "",
+)
+
+/** Человек и его размеры: одежда/обувь, объёмы и длины для покупок и пошива. */
+@Serializable
+data class PersonSize(
+    val id: String,
+    val name: String,
+    val clothing: String = "",
+    val shoes: String = "",
+    val height: String = "",
+    val chest: String = "",
+    val waist: String = "",
+    val hips: String = "",
+    val neck: String = "",
+    val sleeve: String = "",
+    val back: String = "",
+    val inseam: String = "",
+    val foot: String = "",
+    val note: String = "",
+    val updated: Long = System.currentTimeMillis(),
 )
 
 val GARMENT_CATEGORIES = listOf("Верх", "Низ", "Обувь", "Верхняя одежда", "Аксессуар", "Другое")
