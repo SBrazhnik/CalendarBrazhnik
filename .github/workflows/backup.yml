@@ -36,7 +36,10 @@ jobs:
           curl -sS --fail --max-time 900 -H "X-Backup-Key: $BACKUP_KEY" \
             "https://zritm.ru/api/index.php?r=backup_get&file=$file" -o "$file"
           ls -l "$file"
-          gzip -t "$file" && echo "архив целый"
+          # Копия на хостинге зашифрована; проверяем gzip только после расшифровки ключом из секрета.
+          node .github/scripts/decrypt-backup.js "$file" "$file.check.sql.gz"
+          gzip -t "$file.check.sql.gz" && echo "архив целый"
+          rm -f "$file.check.sql.gz"
           echo "FILE=$file" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
