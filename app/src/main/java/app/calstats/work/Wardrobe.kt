@@ -40,5 +40,17 @@ data class PersonSize(
     val updated: Long = System.currentTimeMillis(),
 )
 
+/** Готовый образ: набор вещей, который можно надеть одним нажатием. */
+@Serializable
+data class Outfit(
+    val id: String,
+    val name: String,
+    val itemIds: List<String> = emptyList(),
+    val note: String = "",
+    val wears: Int = 0,
+    val lastWorn: String? = null,
+    val created: Long = System.currentTimeMillis(),
+)
+
 val GARMENT_CATEGORIES = listOf("Верх", "Низ", "Обувь", "Верхняя одежда", "Аксессуар", "Другое")
 val GARMENT_SEASONS = listOf("Круглый год", "Лето", "Зима", "Демисезон")

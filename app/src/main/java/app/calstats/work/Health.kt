@@ -76,6 +76,48 @@ data class WaterEntry(val date: String, val ml: Int)
 @Serializable
 data class WeightEntry(val date: String, val kg: Double)
 
+/** Замер тела в сантиметрах: можно вести динамику обхватов и длин. */
+@Serializable
+data class BodyMeasure(
+    val id: String,
+    val date: String,
+    val chest: String = "",
+    val waist: String = "",
+    val hips: String = "",
+    val neck: String = "",
+    val sleeve: String = "",
+    val back: String = "",
+    val inseam: String = "",
+    val foot: String = "",
+    val note: String = "",
+    val created: Long = System.currentTimeMillis(),
+)
+
+/** Замеры тела + синхронизация с человеком «Я» в гардеробе. */
+object MeasureOps {
+    fun add(w: Workspace, m: BodyMeasure): Workspace {
+        val measures = (w.bodyMeasures.filter { it.id != m.id } + m).sortedBy { it.date }
+        val meName = w.meName.ifBlank { "Я" }
+        val existing = w.personSizes.firstOrNull { it.name.equals("Я", true) || it.name.equals(meName, true) }
+        val p = (existing ?: PersonSize(newId(), meName)).copy(
+            height = w.healthProfile?.heightCm?.takeIf { it > 0 }?.toString() ?: existing?.height.orEmpty(),
+            chest = m.chest.ifBlank { existing?.chest.orEmpty() },
+            waist = m.waist.ifBlank { existing?.waist.orEmpty() },
+            hips = m.hips.ifBlank { existing?.hips.orEmpty() },
+            neck = m.neck.ifBlank { existing?.neck.orEmpty() },
+            sleeve = m.sleeve.ifBlank { existing?.sleeve.orEmpty() },
+            back = m.back.ifBlank { existing?.back.orEmpty() },
+            inseam = m.inseam.ifBlank { existing?.inseam.orEmpty() },
+            foot = m.foot.ifBlank { existing?.foot.orEmpty() },
+            updated = System.currentTimeMillis(),
+        )
+        val people = if (existing != null) w.personSizes.map { if (it.id == existing.id) p else it } else w.personSizes + p
+        return w.copy(bodyMeasures = measures, personSizes = people)
+    }
+
+    fun latest(w: Workspace): BodyMeasure? = w.bodyMeasures.maxByOrNull { it.date }
+}
+
 data class Norms(val kcal: Int, val protein: Int, val fat: Int, val carbs: Int, val waterMl: Int)
 
 data class DayTotals(val kcal: Double, val protein: Double, val fat: Double, val carbs: Double)

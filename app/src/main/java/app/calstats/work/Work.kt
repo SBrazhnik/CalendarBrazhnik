@@ -376,6 +376,8 @@ data class Workspace(
     val customFoods: List<FoodItem> = emptyList(),
     val waterLog: List<WaterEntry> = emptyList(),
     val weightLog: List<WeightEntry> = emptyList(),
+    /** Замеры тела: обхваты и длины с датой — для графика изменений. */
+    val bodyMeasures: List<BodyMeasure> = emptyList(),
     val documents: List<Document> = emptyList(),
     val counterparties: List<Counterparty> = emptyList(),
     val debts: List<Debt> = emptyList(),
@@ -397,6 +399,8 @@ data class Workspace(
     val wardrobe: List<Garment> = emptyList(),
     /** Люди и их размеры: одежда, обувь, объёмы и длины. */
     val personSizes: List<PersonSize> = emptyList(),
+    /** Готовые образы: какие вещи вместе и как часто их носят. */
+    val outfits: List<Outfit> = emptyList(),
     val medLogs: List<MedLog> = emptyList(),
     val moods: List<Mood> = emptyList(),
     val cycles: List<CycleLog> = emptyList(),
