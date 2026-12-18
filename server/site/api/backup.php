@@ -14,10 +14,41 @@ declare(strict_types=1);
 const BK_KEEP = 5;          // сколько копий хранить на хостинге
 const BK_CHUNK = 200;       // строк за один SELECT
 const BK_STMT_MAX = 1048576; // предел одного INSERT, байт
+const BK_ENC_CHUNK = 1048576; // размер куска при шифровании файла копии, байт
 
 function bk_key(): string {
     $c = cfg();
     return (string) ($c['backup_key'] ?? '');
+}
+
+/**
+ * Шифрует готовый .sql.gz кусками AES-256-GCM.
+ * Формат: "ZRB1" + 8 байт nonce + 4 байта число кусков (big-endian),
+ * затем для каждого куска: 4 байта длина + 16 байт тег + шифртекст.
+ * Ключ — SHA-256 от BACKUP_KEY; он есть только в config.php и в секрете GitHub.
+ */
+function bk_seal_file(string $src, string $dst): void {
+    if (!function_exists('openssl_encrypt')) fail(500, 'На хостинге нет OpenSSL — зашифровать копию нечем');
+    $key = hash('sha256', 'zritm-backup-file-v1|' . bk_key(), true);
+    $nonceBase = random_bytes(8);
+    $size = filesize($src);
+    if ($size === false) fail(500, 'Не удалось прочитать копию');
+    $chunks = (int) ceil($size / BK_ENC_CHUNK);
+    $in = fopen($src, 'rb');
+    $out = fopen($dst, 'wb');
+    if (!$in || !$out) fail(500, 'Не удалось открыть файл копии');
+    fwrite($out, 'ZRB1' . $nonceBase . pack('N', $chunks));
+    for ($i = 0; $i < $chunks; $i++) {
+        $chunk = fread($in, BK_ENC_CHUNK);
+        if ($chunk === false) fail(500, 'Ошибка чтения копии');
+        $nonce = $nonceBase . pack('N', $i);
+        $tag = '';
+        $ct = openssl_encrypt($chunk, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $nonce, $tag);
+        if ($ct === false) fail(500, 'Ошибка шифрования копии');
+        fwrite($out, pack('N', strlen($chunk)) . $tag . $ct);
+    }
+    fclose($in);
+    fclose($out);
 }
 
 function bk_check(): void {
@@ -134,7 +165,9 @@ function bk_dump(PDO $pdo, string $file): array {
 }
 
 function bk_rotate(string $dir): void {
-    $files = glob($dir . '/zritm-*.sql.gz') ?: [];
+    // Старые незашифрованные копии на хостинге больше не нужны — удаляем после успешного шифрованного дампа.
+    foreach (glob($dir . '/zritm-*.sql.gz') ?: [] as $legacy) @unlink($legacy);
+    $files = glob($dir . '/zritm-*.sql.gz.enc') ?: [];
     usort($files, fn($a, $b) => filemtime($b) <=> filemtime($a));
     foreach (array_slice($files, BK_KEEP) as $old) @unlink($old);
 }
@@ -145,10 +178,10 @@ bk_check();
 
 if ($route === 'backup_get') {
     $name = (string) ($_GET['file'] ?? '');
-    if (!preg_match('~^zritm-\d{8}-\d{6}\.sql\.gz$~', $name)) fail(400, 'Неверное имя файла');
+    if (!preg_match('~^zritm-\d{8}-\d{6}\.sql\.gz(?:\.enc)?$~', $name)) fail(400, 'Неверное имя файла');
     $path = bk_dir() . '/' . $name;
     if (!is_file($path)) fail(404, 'Копия не найдена');
-    header('Content-Type: application/gzip');
+    header('Content-Type: application/octet-stream');
     header('Content-Length: ' . filesize($path));
     header('Content-Disposition: attachment; filename="' . $name . '"');
     header('Cache-Control: no-store');
@@ -166,7 +199,8 @@ if (!empty($_GET['probe'])) {
     }
     out(['ok' => true, 'probe' => true, 'php' => PHP_VERSION, 'driver' => $pdo->getAttribute(PDO::ATTR_DRIVER_NAME),
         'tables' => count($tables), 'db_bytes' => $size, 'dir' => bk_dir(),
-        'gzip' => function_exists('gzopen'), 'shell' => function_exists('shell_exec'), 'keep' => BK_KEEP]);
+        'gzip' => function_exists('gzopen'), 'shell' => function_exists('shell_exec'), 'keep' => BK_KEEP,
+        'crypto' => function_exists('openssl_encrypt') && data_key() !== '' ? 'aes-256-gcm' : 'off']);
 }
 
 // Один дамп за раз
@@ -174,19 +208,24 @@ $lock = fopen(bk_dir() . '/.lock', 'c');
 if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) fail(409, 'Копия уже делается');
 
 $started = microtime(true);
-$file = 'zritm-' . gmdate('Ymd-His') . '.sql.gz';
+$file = 'zritm-' . gmdate('Ymd-His') . '.sql.gz.enc';
 $tmp = bk_dir() . '/.' . $file . '.part';
+$sealed = bk_dir() . '/.' . $file . '.enc';
 $pdo = bk_pdo();
 if (bk_is_mysql($pdo)) @$pdo->exec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
 @$pdo->beginTransaction();
 try {
     $info = bk_dump($pdo, $tmp);
     if (!is_file($tmp) || filesize($tmp) < 100) fail(500, 'Копия получилась пустой');
-    if (!rename($tmp, bk_dir() . '/' . $file)) fail(500, 'Не удалось сохранить копию');
+    bk_seal_file($tmp, $sealed);
+    if (!is_file($sealed) || filesize($sealed) < 100) fail(500, 'Зашифрованная копия получилась пустой');
+    if (!rename($sealed, bk_dir() . '/' . $file)) fail(500, 'Не удалось сохранить копию');
+    @unlink($tmp);
     @$pdo->commit();
 } catch (Throwable $e) {
     @$pdo->rollBack();
     @unlink($tmp);
+    @unlink($sealed);
     throw $e;
 } finally {
     flock($lock, LOCK_UN);

@@ -24,6 +24,42 @@ function cfg(): array {
     return $c;
 }
 
+/** Ключ шифрования данных на сервере (AES-256-GCM); сервер расшифровывает их для приложения и веб-кабинета. */
+function data_key(): string {
+    static $key = null;
+    if ($key !== null) return $key;
+    $c = cfg();
+    $base = (string) ($c['data_key'] ?? '');
+    if ($base === '') $base = (string) ($c['backup_key'] ?? '');
+    $key = ($base !== '' && function_exists('openssl_encrypt'))
+        ? hash('sha256', 'zritm-db-data-v1|' . $base, true)
+        : '';
+    return $key;
+}
+
+/** Шифрует поле БД (тело, файл, JSON). Старые незашифрованные значения читаются как есть. */
+function data_seal(string $plain): string {
+    $key = data_key();
+    if ($key === '') return $plain;
+    $iv = random_bytes(12);
+    $tag = '';
+    $ct = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    if ($ct === false) return $plain;
+    return 'ZRE1' . $iv . $tag . $ct;
+}
+
+function data_open(string $stored): string {
+    if (strncmp($stored, 'ZRE1', 4) !== 0) return $stored;
+    $key = data_key();
+    if ($key === '') return $stored;
+    $iv = substr($stored, 4, 12);
+    $tag = substr($stored, 16, 16);
+    $ct = substr($stored, 32);
+    if (strlen($iv) !== 12 || strlen($tag) !== 16) return $stored;
+    $plain = openssl_decrypt($ct, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    return $plain === false ? $stored : $plain;
+}
+
 function db(): PDO {
     static $pdo = null;
     if ($pdo) return $pdo;

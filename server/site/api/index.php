@@ -288,7 +288,7 @@ switch ($route) {
         foreach ($st->fetchAll() as $r) {
             $ms->execute([(int) $r['id']]);
             $members = array_map(fn($m) => ['id' => (int) $m['id'], 'name' => (string) $m['name'], 'email' => mask_email((string) $m['email'])], $ms->fetchAll());
-            $data = json_decode((string) $r['body'], true);
+            $data = json_decode(data_open((string) $r['body']), true);
             if (!is_array($data) || $data === []) $data = ['tasks' => []];
             elseif (array_keys($data) === range(0, count($data) - 1)) $data = ['tasks' => $data];
             $items[] = [
@@ -310,8 +310,9 @@ switch ($route) {
         if ($name === '') $name = 'Общий проект';
         $color = (int) ($b['color'] ?? 0);
         $data = isset($b['data']) && is_array($b['data']) ? $b['data'] : [];
-        $body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($body === false || strlen($body) > 1048576) fail(400, 'Слишком большой проект');
+        $bodyRaw = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($bodyRaw === false || strlen($bodyRaw) > 1048576) fail(400, 'Слишком большой проект');
+        $body = data_seal($bodyRaw);
         $now = now();
         $pdo = db();
         $pdo->prepare('INSERT INTO zr_shared_projects (name, color, owner_id, version, updated, created, body) VALUES (?, ?, ?, 1, ?, ?, ?)')
@@ -332,8 +333,9 @@ switch ($route) {
         if ($name === '') $name = 'Общий проект';
         $color = (int) ($b['color'] ?? 0);
         $data = isset($b['data']) && is_array($b['data']) ? $b['data'] : [];
-        $body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($body === false || strlen($body) > 1048576) fail(400, 'Слишком большой проект');
+        $bodyRaw = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($bodyRaw === false || strlen($bodyRaw) > 1048576) fail(400, 'Слишком большой проект');
+        $body = data_seal($bodyRaw);
         $pdo = db();
         $st = $pdo->prepare('SELECT p.version FROM zr_shared_projects p JOIN zr_shared_project_members m ON m.project_id = p.id WHERE p.id = ? AND m.user_id = ?');
         $st->execute([$id, $uid]);
@@ -454,7 +456,8 @@ switch ($route) {
         $st->execute([$u['id']]);
         $r = $st->fetch();
         if (!$r) out(['ok' => true, 'version' => 0, 'updated' => 0, 'data' => null]);
-        $json = gzdecode($r['body']);
+        $json = @gzdecode(data_open((string) $r['body']));
+        if ($json === false) fail(500, 'Повреждённые данные пользователя');
         // Отдаём уже готовый JSON без повторного разбора — быстро и без лишней памяти
         http_response_code(200);
         header('Content-Type: application/json; charset=utf-8');
@@ -478,7 +481,7 @@ switch ($route) {
         $obj = json_decode(raw_body(), false);
         $json = json_encode($obj->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         check_quota($uid, strlen($json), (int) ($m['size'] ?? 0));
-        $gz = gzencode($json, 6);
+        $gz = data_seal(gzencode($json, 6));
         $ver = ($m['version'] ?? 0) + 1;
         $dev = mb_substr((string) ($b['device'] ?? ''), 0, 190);
         $pdo = db();
@@ -672,7 +675,7 @@ switch ($route) {
             'members' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'email' => $r['email']], $ms->fetchAll()),
             'code' => $i ? $i['code'] : null, 'codeUntil' => $i ? (int) $i['until'] : null,
             'board' => $b
-                ? ['version' => (int) $b['version'], 'updated' => (int) $b['updated'], 'items' => json_decode(gzdecode($b['body']), true)]
+                ? ['version' => (int) $b['version'], 'updated' => (int) $b['updated'], 'items' => json_decode(gzdecode(data_open((string) $b['body'])), true)]
                 : ['version' => 0, 'updated' => 0, 'items' => []],
         ]]);
     }
@@ -757,9 +760,9 @@ switch ($route) {
             $bd = $pdo->prepare('SELECT version, updated, body FROM zr_family_data WHERE family_id = ? AND kind = ?'); $bd->execute([(int) $fid, 'board']);
             $r = $bd->fetch();
             out(['ok' => false, 'conflict' => true, 'version' => (int) $r['version'], 'updated' => (int) $r['updated'],
-                'items' => json_decode(gzdecode($r['body']), true)], 409);
+                'items' => json_decode(gzdecode(data_open((string) $r['body'])), true)], 409);
         }
-        $gz = gzencode($json, 6);
+        $gz = data_seal(gzencode($json, 6));
         if ($cur) {
             $pdo->prepare('UPDATE zr_family_data SET version = version + 1, updated = ?, by_user = ?, body = ? WHERE family_id = ? AND kind = ?')
                 ->execute([now(), $uid, $gz, (int) $fid, 'board']);
@@ -1054,7 +1057,7 @@ switch ($route) {
             $upd = (int) ($_GET['updated'] ?? 0) ?: now();
             $pdo->prepare('DELETE FROM zr_files WHERE user_id = ? AND name = ?')->execute([$uid, $name]);
             $pdo->prepare('INSERT INTO zr_files (user_id, name, size, sha, mime, updated, body) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$uid, $name, strlen($raw), $sha, $mime, $upd, $raw]);
+                ->execute([$uid, $name, strlen($raw), $sha, $mime, $upd, data_seal($raw)]);
             out(['ok' => true, 'sha' => $sha, 'used' => used_bytes($uid)]);
         }
         $st = $pdo->prepare('SELECT mime, body FROM zr_files WHERE user_id = ? AND name = ?');
@@ -1064,7 +1067,7 @@ switch ($route) {
         http_response_code(200);
         header('Content-Type: ' . ($r['mime'] ?: 'application/octet-stream'));
         header('Cache-Control: private, max-age=3600');
-        echo $r['body'];
+        echo data_open((string) $r['body']);
         exit;
     }
 
