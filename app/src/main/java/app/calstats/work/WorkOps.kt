@@ -69,6 +69,19 @@ object WorkOps {
         return w.copy(issues = w.issues.map { if (it.id == i.id) fixed else it })
     }
 
+    /** Зависит ли задача [from] (через цепочку blockedBy) от задачи [target]. */
+    fun dependsOn(issues: List<Issue>, from: String, target: String): Boolean {
+        val byId = issues.associateBy { it.id }
+        val seen = HashSet<String>()
+        fun walk(id: String): Boolean {
+            if (id == target) return true
+            if (!seen.add(id)) return false
+            val i = byId[id] ?: return false
+            return i.blockedBy.any { walk(it) }
+        }
+        return byId[from]?.blockedBy?.any { walk(it) } == true
+    }
+
     fun setStatus(w: Workspace, id: String, s: Status): Workspace {
         val i = w.issue(id) ?: return w
         val maxOrder = w.issues.filter { it.projectId == i.projectId && it.status == s }.maxOfOrNull { it.order } ?: 0.0

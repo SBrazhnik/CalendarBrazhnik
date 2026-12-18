@@ -129,6 +129,8 @@ data class Issue(
     val sprintId: String? = null,
     val parentId: String? = null,
     val epicId: String? = null,
+    /** Задачи, которые должны быть готовы раньше этой («зависит от»). */
+    val blockedBy: List<String> = emptyList(),
     val start: String? = null,
     val due: String? = null,
     val estimateMin: Int? = null,
