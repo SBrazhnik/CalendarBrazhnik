@@ -94,7 +94,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private val TASK_VIEWS = listOf("ALL" to "Все задачи", "BOARD" to "Доска", "BACKLOG" to "Бэклог", "TIMELINE" to "Таймлайн", "TIME" to "Время", "MATRIX" to "Матрица")
+private val TASK_VIEWS = listOf("ALL" to "Все задачи", "BOARD" to "Доска", "TREE" to "Дерево", "BACKLOG" to "Бэклог", "TIMELINE" to "Таймлайн", "TIME" to "Время", "MATRIX" to "Матрица")
 
 /** Вкладка «Задачи» — таск-трекер в духе Jira. */
 @Composable
@@ -218,6 +218,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             }
             when (vm.taskView) {
                 "ALL" -> AllIssuesView(vm)
+                "TREE" -> ProjectTreeView(vm)
                 "BACKLOG" -> BacklogView(vm)
                 "TIMELINE" -> GanttView(vm)
                 "TIME" -> TimeView(vm)
@@ -295,6 +296,105 @@ private fun EmptyProjects(vm: MainViewModel) {
 private fun visibleIssues(vm: MainViewModel): List<Issue> {
     val pid = vm.currentProjectId
     return vm.work.issues.filter { (pid == null || it.projectId == pid) && (!vm.onlyMine || it.assigneeId == ME) }
+}
+
+private data class ProjectTreeItem(val issue: Issue, val depth: Int, val hasChildren: Boolean)
+private data class ProjectTreeBlock(val projectId: String?, val title: String, val color: Int, val items: List<ProjectTreeItem>)
+
+/** Строит дерево «проект → эпики → задачи → подзадачи» из parentId/epicId. */
+private fun projectTree(all: List<Issue>, collapsed: Set<String>): List<ProjectTreeItem> {
+    val byId = all.associateBy { it.id }
+    val epicIds = all.filter { it.type == IssueType.EPIC }.map { it.id }.toSet()
+    fun parentOf(i: Issue): String? {
+        if (i.parentId != null && byId.containsKey(i.parentId)) return i.parentId
+        if (i.epicId != null && i.epicId != i.id && i.epicId in epicIds && byId.containsKey(i.epicId)) return i.epicId
+        return null
+    }
+    val children = all.groupBy { parentOf(it) }
+    val out = ArrayList<ProjectTreeItem>()
+    val visited = HashSet<String>()
+    fun visit(i: Issue, depth: Int) {
+        if (!visited.add(i.id)) return
+        val kids = children[i.id].orEmpty()
+            .sortedWith(compareBy<Issue> { it.order }.thenBy { it.number })
+        out += ProjectTreeItem(i, depth, kids.isNotEmpty())
+        if (i.id !in collapsed) kids.forEach { visit(it, depth + 1) }
+    }
+    all.filter { parentOf(it) == null }
+        .sortedWith(compareBy<Issue> { it.type != IssueType.EPIC }.thenBy { it.order }.thenBy { it.number })
+        .forEach { visit(it, 0) }
+    // Страховка от циклов в старых данных: ничего не должно пропасть.
+    all.filter { it.id !in visited }.forEach { visit(it, 0) }
+    return out
+}
+
+@Composable
+private fun ProjectTreeView(vm: MainViewModel) {
+    val w = vm.work
+    val visible = visibleIssues(vm)
+    var collapsed by remember { mutableStateOf(setOf<String>()) }
+    val blocks = if (vm.currentProjectId != null) {
+        val p = w.project(vm.currentProjectId)
+        listOf(ProjectTreeBlock(p?.id, p?.name ?: "Проект", p?.color ?: 0, projectTree(visible, collapsed)))
+    } else {
+        w.projects.filter { !it.archived }.map { p ->
+            ProjectTreeBlock(p.id, p.name, p.color, projectTree(visible.filter { it.projectId == p.id }, collapsed))
+        }.filter { it.items.isNotEmpty() }
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item {
+            Text(
+                "Дерево проекта: эпики, задачи и подзадачи. Нажимайте на стрелку, чтобы свернуть ветку, и на строку, чтобы открыть задачу.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
+        }
+        if (blocks.isEmpty()) item {
+            Text("В этом проекте пока нет задач. Создайте первую — она появится в дереве.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        blocks.forEach { block ->
+            item(key = "project_${block.projectId ?: "none"}") {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(Color(block.color)))
+                    Text(block.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${block.items.count { it.depth == 0 }}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            items(block.items.size, key = { "node_${block.items[it].issue.id}" }) { idx ->
+                val item = block.items[idx]
+                val issue = item.issue
+                val folded = issue.id in collapsed
+                Row(
+                    Modifier.fillMaxWidth()
+                        .padding(start = (item.depth * 18).dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { vm.push(Screen.IssueDetail(issue.id)) }
+                        .padding(vertical = 5.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item.hasChildren) {
+                        IconButton(onClick = { collapsed = if (folded) collapsed - issue.id else collapsed + issue.id }, modifier = Modifier.size(28.dp)) {
+                            Icon(painterResource(if (folded) R.drawable.ic_x_chev_r else R.drawable.ic_x_chev_d), if (folded) "Развернуть" else "Свернуть", Modifier.size(18.dp))
+                        }
+                    } else Spacer(Modifier.size(28.dp))
+                    TypeIcon(issue.type)
+                    Spacer(Modifier.width(6.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(issue.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                            textDecoration = if (issue.done) TextDecoration.LineThrough else null)
+                        Text("${w.key(issue)} · ${issue.status.title}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (issue.type == IssueType.EPIC) Text("эпик", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                    Avatar(w.person(issue.assigneeId), 18.dp)
+                }
+            }
+        }
+    }
 }
 
 // ======================= ДОСКА =======================

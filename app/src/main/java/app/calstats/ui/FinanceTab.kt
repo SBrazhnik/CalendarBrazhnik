@@ -117,7 +117,7 @@ import java.time.temporal.ChronoUnit
 
 private val INCOME_C = Color(0xFF2E8B6B)
 private val EXPENSE_C = Color(0xFFD9667A)
-private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "EXP" to "Расходы", "INC" to "Доходы", "ACCOUNTS" to "Счета", "BUDGETS" to "Бюджеты", "PAYMENTS" to "Платежи", "DEBTS" to "Долги", "GOALS" to "Цели", "CATS" to "Категории", "SPLIT" to "Общие расходы")
+private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "MAP" to "Карта", "EXP" to "Расходы", "INC" to "Доходы", "ACCOUNTS" to "Счета", "BUDGETS" to "Бюджеты", "PAYMENTS" to "Платежи", "DEBTS" to "Долги", "GOALS" to "Цели", "CATS" to "Категории", "SPLIT" to "Общие расходы")
 
 private fun money(k: Long) = SplitMath.money(k)
 
@@ -228,7 +228,7 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             // «Общие расходы» (чеки на компанию) — бывший модуль «Расходы», открывается как раздел Финансов
             SubTabs("fin", FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { if (it == "SPLIT") ModuleGroups.open(vm, Tab.MONEY) else view = it }
-            if (view in listOf("OVERVIEW", "EXP", "INC", "BUDGETS")) {
+            if (view in listOf("OVERVIEW", "MAP", "EXP", "INC", "BUDGETS")) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { month = month.minusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
                     Text(
@@ -252,6 +252,7 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                     "OVERVIEW" -> {
                         overview(vm, month, onTx = { txSheet = it }, onView = { view = it })
                     }
+                    "MAP" -> item { MoneyMapPanel(vm, month) { txSheet = it } }
                     "EXP", "INC" -> transactions(vm, month, view, showTransfers, { showTransfers = it }) { txSheet = it }
                     "DEBTS" -> debtsSection(vm, onDebt = { debtDialog = it }, onParty = { partyDialog = it }, onOpen = { debtSheet = it.id })
                     "BUDGETS" -> budgets(vm, month)
