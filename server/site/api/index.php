@@ -500,6 +500,38 @@ switch ($route) {
         out(['ok' => true, 'version' => $ver, 'updated' => now()]);
     }
 
+    case 'vault_get': {
+        $u = auth();
+        $st = db()->prepare('SELECT version, updated, body FROM zr_vault WHERE user_id = ?');
+        $st->execute([(int) $u['id']]);
+        $r = $st->fetch();
+        if (!$r) out(['ok' => true, 'version' => 0, 'updated' => 0, 'data' => null]);
+        // body хранится как непрозрачный шифртекст; сервер не умеет его расшифровать
+        out(['ok' => true, 'version' => (int) $r['version'], 'updated' => (int) $r['updated'], 'data' => (string) $r['body']]);
+    }
+
+    case 'vault_put': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $b = body();
+        $data = $b['data'] ?? null;
+        if (!is_string($data) || $data === '') fail(400, 'Нет зашифрованной копии');
+        if (strlen($data) > 8 * 1024 * 1024) fail(413, 'Зашифрованная копия больше 8 МБ');
+        $uid = (int) $u['id'];
+        $pdo = db();
+        $st = $pdo->prepare('SELECT version FROM zr_vault WHERE user_id = ?');
+        $st->execute([$uid]);
+        $cur = $st->fetchColumn();
+        if ($cur !== false) {
+            $pdo->prepare('UPDATE zr_vault SET version = version + 1, updated = ?, body = ? WHERE user_id = ?')
+                ->execute([now(), $data, $uid]);
+        } else {
+            $pdo->prepare('INSERT INTO zr_vault (user_id, version, updated, body) VALUES (?, 1, ?, ?)')
+                ->execute([$uid, now(), $data]);
+        }
+        out(['ok' => true]);
+    }
+
     case 'history': {
         $u = auth();
         $st = db()->prepare('SELECT version, updated FROM zr_history WHERE user_id = ? ORDER BY version DESC');
@@ -530,7 +562,7 @@ switch ($route) {
         if (!password_verify((string) ($b['password'] ?? ''), (string) $st->fetchColumn())) fail(401, 'Неверный пароль');
         if (is_admin($u) && (int) db()->query("SELECT COUNT(*) FROM zr_users WHERE role = 'admin'")->fetchColumn() <= 1)
             fail(400, 'Вы единственный администратор — сначала назначьте другого');
-        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_msg_users', 'zr_news_read', 'zr_files', 'zr_tg', 'zr_tg_in'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
+        foreach (['zr_tokens', 'zr_data', 'zr_history', 'zr_chat', 'zr_msg_users', 'zr_news_read', 'zr_files', 'zr_vault', 'zr_tg', 'zr_tg_in'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$u['id']]);
         db()->prepare('DELETE FROM zr_msg WHERE from_id = ? OR to_id = ?')->execute([$u['id'], $u['id']]);
         db()->prepare('DELETE FROM zr_msg_files WHERE user_id = ? OR consumer_id = ?')->execute([$u['id'], $u['id']]);
         $st = db()->prepare('SELECT id FROM zr_shared_projects WHERE owner_id = ?');

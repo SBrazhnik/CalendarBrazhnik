@@ -1404,6 +1404,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         is Cloud.Result.Conflict -> cloudConflict = r
                         Cloud.Result.Same -> if (!quiet) message = "☁ Всё уже синхронизировано"
                     }
+                    // Автообновление зашифрованной копии (банковские карты, ключи чата, настройки)
+                    cloudVaultSync()
                 }
             } catch (e: Exception) {
                 Cloud.fail(ctx, e)
@@ -2646,6 +2648,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         ?: error("файл недоступен")
                 }
                 message = "Копия сохранена с паролем: все модули, аккаунт и $n файлов (фото документов, карт, аватар)"
+                cloudVaultSync()
             } catch (e: Exception) {
                 message = "Не удалось сохранить копию: ${e.message}"
             }
@@ -2678,6 +2681,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val json = backupJson()
                 val name = withContext(Dispatchers.IO) { Backup.writeToFolder(getApplication(), json) }
                 if (!silent) message = "Копия $name сохранена в «$backupFolder»"
+                cloudVaultSync()
             } catch (e: Exception) {
                 if (!silent) message = "Не удалось сохранить в папку: ${e.message}"
             }
@@ -2694,44 +2698,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     resolver.openInputStream(uri)?.use { Backup.read(getApplication(), it, pw) }
                         ?: error("файл недоступен")
                 }
-                if (json.optString("app") != DataStore.APP_MARK) {
-                    message = "Это не файл резервной копии этого приложения"
-                    return@launch
-                }
-                val restored = DataStore.fromJson(json)
-                update(restored)
-                val restoredWork = json.optJSONObject("work")?.let {
-                    WorkStore.json.decodeFromString(Workspace.serializer(), it.toString())
-                }
-                if (restoredWork != null) updateWork { restoredWork }
-                json.optJSONObject("sobriety")?.let {
-                    sobrietyStore.restore(it)
-                    drinks = sobrietyStore.load()
-                    reminderEnabled = sobrietyStore.reminderEnabled
-                    reminderTime = sobrietyStore.reminderTime
-                    DrinkReminder.schedule(getApplication())
-                }
-                val prefs = json.optJSONObject("prefs")
-                prefs?.let { Backup.restorePrefs(getApplication(), it) }
-                Messenger.clearUploadedFlags(getApplication())
-                CloudFiles.reset(getApplication())
-                // Аккаунт: почта, имя и телефон — без токена. Если на телефоне уже другой аккаунт, не подменяем его.
-                json.optJSONObject("account")?.let { acc ->
-                    val app = getApplication<android.app.Application>()
-                    val email = acc.optString("email")
-                    val token = Cloud.token(app)
-                    if (token == null || Cloud.email(app).equals(email, true)) {
-                        app.getSharedPreferences("cloud", android.content.Context.MODE_PRIVATE).edit()
-                            .putString("email", email)
-                            .putString("name", acc.optString("name"))
-                            .putString("phone", acc.optString("phone"))
-                            .apply()
-                        cloudChanged()
-                    }
-                }
-                message = "Восстановлено: направлений ${restored.directions.values.count { it.name.isNotBlank() }}" +
-                    (restoredWork?.let { ", задач ${it.issues.size}, расходов ${it.expenses.size}, карт ${it.cards.size}" } ?: "") +
-                    (if (prefs != null) ". Перезапустите приложение, чтобы применились настройки" else "")
+                message = applyBackupJson(json)
             } catch (e: Backup.PasswordRequired) {
                 onNeedPassword?.invoke() ?: run { message = "Копия защищена паролем" }
             } catch (e: Backup.WrongPassword) {
@@ -2739,6 +2706,133 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 message = "Неверный пароль — попробуйте ещё раз"
             } catch (e: Exception) {
                 message = "Не удалось восстановить: ${e.message}"
+            }
+        }
+    }
+
+    /** Применяет уже расшифрованный JSON копии (файл или облако). Должно вызываться на главном потоке. */
+    private fun applyBackupJson(json: JSONObject): String {
+        if (json.optString("app") != DataStore.APP_MARK) {
+            return "Это не файл резервной копии этого приложения"
+        }
+        val restored = DataStore.fromJson(json)
+        update(restored)
+        val restoredWork = json.optJSONObject("work")?.let {
+            WorkStore.json.decodeFromString(Workspace.serializer(), it.toString())
+        }
+        if (restoredWork != null) updateWork { restoredWork }
+        json.optJSONObject("sobriety")?.let {
+            sobrietyStore.restore(it)
+            drinks = sobrietyStore.load()
+            reminderEnabled = sobrietyStore.reminderEnabled
+            reminderTime = sobrietyStore.reminderTime
+            DrinkReminder.schedule(getApplication())
+        }
+        val prefs = json.optJSONObject("prefs")
+        prefs?.let { Backup.restorePrefs(getApplication(), it) }
+        Messenger.clearUploadedFlags(getApplication())
+        CloudFiles.reset(getApplication())
+        // Аккаунт: почта, имя и телефон — без токена. Если на телефоне уже другой аккаунт, не подменяем его.
+        json.optJSONObject("account")?.let { acc ->
+            val app = getApplication<android.app.Application>()
+            val email = acc.optString("email")
+            val token = Cloud.token(app)
+            if (token == null || Cloud.email(app).equals(email, true)) {
+                app.getSharedPreferences("cloud", android.content.Context.MODE_PRIVATE).edit()
+                    .putString("email", email)
+                    .putString("name", acc.optString("name"))
+                    .putString("phone", acc.optString("phone"))
+                    .apply()
+                cloudChanged()
+            }
+        }
+        return "Восстановлено: направлений ${restored.directions.values.count { it.name.isNotBlank() }}" +
+            (restoredWork?.let { ", задач ${it.issues.size}, расходов ${it.expenses.size}, карт ${it.cards.size}" } ?: "") +
+            (if (prefs != null) ". Перезапустите приложение, чтобы применились настройки" else "")
+    }
+
+    /** Сохранить полную зашифрованную копию в аккаунт (включая банковские карты и ключи чата). */
+    fun cloudVaultSync(manual: Boolean = false, force: Boolean = false) {
+        val app = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(app)) {
+            if (manual) message = "Войдите в аккаунт zritm.ru"
+            return
+        }
+        if (!Cloud.isCloud(app)) {
+            if (manual) message = "Включите облачное хранение в аккаунте — тогда в облако попадут и фото с файлами"
+            return
+        }
+        if (!manual && !force && !CloudVault.autoFor(app, Cloud.email(app))) return
+        val pw = Backup.backupPass(app)?.concatToString()
+        if (pw == null) {
+            if (manual || force) message = "Сначала задайте пароль резервной копии"
+            return
+        }
+        val json = backupJson()
+        viewModelScope.launch {
+            try {
+                val uploaded = withContext(Dispatchers.IO) { CloudVault.upload(app, json, pw, force = force || manual) }
+                if (manual) message = if (uploaded) "Зашифрованная копия сохранена в облаке" else "В облаке уже актуальная копия"
+            } catch (e: Exception) {
+                if (manual) message = "Не удалось сохранить в облако: ${e.message}"
+                else Cloud.fail(app, e)
+            }
+        }
+    }
+
+    /** Включить/выключить автообновление зашифрованной копии в облаке. */
+    fun setCloudVault(on: Boolean): Boolean {
+        val app = getApplication<android.app.Application>()
+        if (!on) {
+            CloudVault.setAuto(app, false, "")
+            message = "Автообновление облачной копии выключено"
+            return true
+        }
+        if (!Cloud.loggedIn(app)) {
+            message = "Войдите в аккаунт zritm.ru"
+            return false
+        }
+        if (!Backup.hasPass(app)) {
+            message = "Сначала задайте пароль резервной копии"
+            return false
+        }
+        if (!Cloud.isCloud(app)) {
+            message = "Включите облачное хранение в аккаунте — иначе фото и файлы не попадут в облако"
+            return false
+        }
+        CloudVault.setAuto(app, true, Cloud.email(app))
+        cloudVaultSync(manual = true)
+        return true
+    }
+
+    /** После смены пароля копии перешифровать облачную копию (если она уже использовалась). */
+    fun onBackupPasswordChanged() {
+        val app = getApplication<android.app.Application>()
+        val sameOwner = CloudVault.owner(app).equals(Cloud.email(app), true)
+        if (sameOwner && (CloudVault.auto(app) || CloudVault.lastUpload(app) > 0)) cloudVaultSync(force = true)
+    }
+
+    /** Восстановить все данные из зашифрованной облачной копии. */
+    fun restoreCloudBackup(password: String, onDone: (() -> Unit)? = null) {
+        val app = getApplication<android.app.Application>()
+        val pw = password.trim()
+        if (pw.isEmpty()) { message = "Введите пароль резервной копии"; onDone?.invoke(); return }
+        if (!Cloud.loggedIn(app)) { message = "Сначала войдите в аккаунт zritm.ru"; onDone?.invoke(); return }
+        viewModelScope.launch {
+            try {
+                val json = withContext(Dispatchers.IO) { CloudVault.download(app, pw) }
+                val summary = applyBackupJson(json)
+                CloudVault.setAuto(app, true, Cloud.email(app))
+                Cloud.markDirty(app)
+                message = summary + ". Облачная копия подключена к этому телефону."
+            } catch (e: CloudVault.BadPassword) {
+                message = "Неверный пароль облачной копии"
+            } catch (e: CloudVault.EmptyVault) {
+                message = "В облаке ещё нет сохранённой копии"
+            } catch (e: Exception) {
+                message = "Не удалось восстановить из облака: ${e.message}"
+            } finally {
+                onDone?.invoke()
             }
         }
     }

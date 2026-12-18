@@ -70,6 +70,9 @@ function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_files (
         user_id INT NOT NULL, name VARCHAR(255) NOT NULL, size INT NOT NULL, sha CHAR(40) NOT NULL, mime VARCHAR(100) NOT NULL DEFAULT '',
         updated BIGINT NOT NULL, body $blob NOT NULL, PRIMARY KEY (user_id, name))$eng");
+    // Зашифрованная копия всех данных: на сервере только шифртекст (AES-GCM из приложения)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_vault (
+        user_id INT PRIMARY KEY, version INT NOT NULL, updated BIGINT NOT NULL, body $blob NOT NULL)$eng");
     try { $pdo->query('SELECT quota_mb FROM zr_users LIMIT 1'); }
     catch (Throwable $e) { $pdo->exec('ALTER TABLE zr_users ADD COLUMN quota_mb INT NULL'); }
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_kpcache (url VARCHAR(255) PRIMARY KEY, body " . ($my ? 'MEDIUMTEXT' : 'TEXT') . " NOT NULL, at BIGINT NOT NULL)$eng");

@@ -65,7 +65,8 @@ fun BankCardsView(vm: MainViewModel, extraTick: Int = 0) {
                     }, modifier = Modifier.fillMaxWidth()) { Text("Открыть настройки автозаполнения") }
                 }
                 Text(
-                    "Карты хранятся только на этом телефоне — не синхронизируются с облаком и не попадают в резервные копии. Доступ к разделу закрывается замком «Документы», если он включён.",
+                    "Карты хранятся на телефоне в зашифрованном виде и входят в зашифрованную резервную копию (файл и облако). " +
+                        "В обычную синхронизацию данных они не попадают. Доступ к разделу закрывается замком «Документы», если он включён.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -91,14 +92,18 @@ fun BankCardsView(vm: MainViewModel, extraTick: Int = 0) {
                     }
                     Text(
                         "✕",
-                        modifier = Modifier.padding(start = 4.dp).clickable { app.calstats.BankCards.remove(ctx, c.id); tick++ },
+                        modifier = Modifier.padding(start = 4.dp).clickable {
+                            app.calstats.BankCards.remove(ctx, c.id)
+                            tick++
+                            vm.cloudVaultSync()
+                        },
                         color = MaterialTheme.colorScheme.outline,
                     )
                 }
             }
         }
     }
-    edit?.let { c -> BankCardDialog(vm, c, onDismiss = { edit = null }, onSave = { tick++ }) }
+    edit?.let { c -> BankCardDialog(vm, c, onDismiss = { edit = null }, onSave = { tick++; vm.cloudVaultSync() }) }
 }
 
 /** Карточка банковской карты: добавление и изменение. */
@@ -134,7 +139,7 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                 )
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 Text(
-                    "Хранится только на телефоне. CVV нужен для автозаполнения платёжных форм — если не хотите его хранить, оставьте поле пустым.",
+                    "Хранится на телефоне в зашифрованном виде и входит в зашифрованную резервную копию. CVV нужен для автозаполнения платёжных форм — если не хотите его хранить, оставьте поле пустым.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

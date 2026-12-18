@@ -79,6 +79,11 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
     var askBackupPass by remember { mutableStateOf(false) }
     var passTick by remember { mutableStateOf(0) }
     val backupPassSet = remember(passTick) { app.calstats.Backup.hasPass(ctx) }
+    var vaultTick by remember { mutableStateOf(0) }
+    var cloudRestoreAsk by remember { mutableStateOf(false) }
+    val cloudLogged = remember(vaultTick) { app.calstats.Cloud.loggedIn(ctx) }
+    val cloudIsCloud = remember(vaultTick) { app.calstats.Cloud.isCloud(ctx) }
+    val vaultAuto = remember(vaultTick) { app.calstats.CloudVault.autoFor(ctx, app.calstats.Cloud.email(ctx)) }
     var permTick by remember { mutableStateOf(0) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permTick++
@@ -606,6 +611,39 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                     }
                 }
                 HorizontalDivider()
+                Text("Зашифрованная копия в облаке", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Сервер хранит только шифртекст. В копию входят все модули, настройки, банковские карты, ключи чата и аккаунт (почта, имя, телефон). " +
+                        "Фото и файлы попадают в облако через облачную синхронизацию — для этого включите облачное хранение. " +
+                        "На новом телефоне войдите в аккаунт, откройте этот раздел и нажмите «Восстановить из облака».",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!cloudLogged) {
+                    Text("Сейчас вы не вошли в аккаунт zritm.ru — облачная копия недоступна.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                } else if (!cloudIsCloud) {
+                    Text("Облачное хранение выключено — фото и файлы в облако не уходят. Включите его в настройках аккаунта.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Обновлять автоматически", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "После изменений (карты, задачи, настройки) копия в облаке обновляется сама. Пароль копии должен быть задан.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = vaultAuto, onCheckedChange = { on ->
+                        if (vm.setCloudVault(on)) vaultTick++
+                    })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.cloudVaultSync(manual = true) }, modifier = Modifier.weight(1f)) {
+                        Text("Сохранить в облако")
+                    }
+                    OutlinedButton(onClick = { cloudRestoreAsk = true }, modifier = Modifier.weight(1f)) {
+                        Text("Восстановить из облака")
+                    }
+                }
+                HorizontalDivider()
                 Text(
                     "Выгрузка всех событий с направлениями в таблицу (открывается в Excel и Google Таблицах):",
                     style = MaterialTheme.typography.bodyMedium,
@@ -707,6 +745,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                             app.calstats.Backup.setBackupPass(ctx, p1)
                             passTick++
                             askBackupPass = false
+                            vm.onBackupPasswordChanged()
                         }
                     }
                 }) { Text("Сохранить пароль") }
@@ -755,12 +794,51 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                             app.calstats.Backup.setBackupPass(ctx, p1)
                             passTick++
                             exportPass = null
+                            vm.onBackupPasswordChanged()
                             exportLauncher.launch(vm.backupFileName())
                         }
                     }
                 }) { Text("Сохранить и продолжить") }
             },
             dismissButton = { TextButton(onClick = { askExport = false }) { Text("Отмена") } },
+        )
+    }
+
+    if (cloudRestoreAsk) {
+        var pass by remember { mutableStateOf("") }
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { cloudRestoreAsk = false },
+            title = { Text("Восстановить из облака") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Введите пароль резервной копии, который задали на старом телефоне. " +
+                            "Сервер пришлёт зашифрованную копию, приложение расшифрует её на этом телефоне. " +
+                            "Текущие данные на этом телефоне будут заменены. Фото и файлы подгрузятся из облачной синхронизации; " +
+                            "банковские карты, ключи чата и настройки — из этой копии.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        pass, { pass = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Пароль резервной копии") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pass.length < 8) {
+                        err = "Пароль — не короче 8 символов"
+                    } else {
+                        cloudRestoreAsk = false
+                        vm.restoreCloudBackup(pass) { vaultTick++ }
+                    }
+                }) { Text("Восстановить") }
+            },
+            dismissButton = { TextButton(onClick = { cloudRestoreAsk = false }) { Text("Отмена") } },
         )
     }
 }
