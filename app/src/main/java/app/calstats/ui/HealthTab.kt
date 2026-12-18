@@ -108,6 +108,7 @@ import app.calstats.work.newId
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -128,7 +129,14 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var foodFor by remember { mutableStateOf<Pair<LocalDate, Meal>?>(null) }
     var weightDialog by remember { mutableStateOf(false) }
     var day by remember { mutableStateOf(vm.today) }
-    LaunchedEffect(Unit) { vm.refreshHealth() }
+    LaunchedEffect(Unit) {
+        vm.refreshHealth()
+        // Пока раздел открыт, подтягиваем свежие записи Health Connect примерно раз в минуту.
+        while (true) {
+            delay(61_000)
+            vm.refreshHealth()
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -628,11 +636,34 @@ private fun SourcesCard(vm: MainViewModel) {
             if (vm.healthSources.isEmpty()) {
                 Text("Данных пока нет — разрешите обмен в приложениях-источниках.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            val phoneSteps = vm.healthSources.any {
+                (it.packageName.startsWith("com.android.healthconnect.phone") || it.packageName == "android") && "Шаги" in it.kinds
+            }
+            val samsungSteps = vm.healthSources.any { it.packageName.contains("shealth", true) && "Шаги" in it.kinds }
             vm.healthSources.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("• ${s.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(s.kinds.joinToString(", "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            if (phoneSteps && !samsungSteps) {
+                Text(
+                    "Шаги сейчас приходят из встроенного счётчика Health Connect, а не из Samsung Health. Samsung Health передаёт свои данные в Health Connect с задержкой: " +
+                        "включите Samsung Health → Настройки → Health Connect и разрешите обмен. Пока его записи не появятся в Health Connect, цифры будут отличаться.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+                )
+            } else if (samsungSteps) {
+                Text(
+                    "Samsung Health передаёт шаги в Health Connect с задержкой. Приложение читает то, что уже записано в Health Connect; нажмите «Обновить» позже.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val loaded = vm.health?.loadedAt?.let {
+                java.text.SimpleDateFormat("HH:mm", java.util.Locale("ru")).format(java.util.Date(it))
+            }
+            if (loaded != null) {
+                Text("Прочитано из Health Connect: $loaded. Обновляется при открытии раздела, при возврате в приложение и примерно раз в минуту, пока раздел открыт.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             androidx.compose.material3.HorizontalDivider()
             Text(
