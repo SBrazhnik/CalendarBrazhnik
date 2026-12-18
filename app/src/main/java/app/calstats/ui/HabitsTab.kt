@@ -416,6 +416,13 @@ private fun HabitDetailSheet(vm: MainViewModel, id: String, onEdit: (Habit) -> U
     val isAlcohol = id == ALCOHOL
     val color = if (isAlcohol) SOBER_COLOR else Color(h?.color ?: 0)
     val v = if (h != null) HabitMath.values(w.habitLogs, h.id) else emptyMap()
+    fun toggleDay(d: LocalDate) {
+        if (isAlcohol) vm.setDrink(d, when (vm.drinks[d]) { null -> false; false -> true; true -> null })
+        else if (h != null) {
+            if (h.kind == HabitKind.DO) vm.updateWork { HabitOps.tap(it, h, d) }
+            else vm.updateWork { HabitOps.set(it, h.id, d, when (v[d]) { null -> 0; 0 -> 1; else -> null }) }
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
@@ -471,6 +478,39 @@ private fun HabitDetailSheet(vm: MainViewModel, id: String, onEdit: (Habit) -> U
                     Text("${Fmt.dateNoYear(java.time.LocalDate.parse(n.date))} — ${n.note}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            // Тепловая карта 12 недель: тот же принцип, что и календарь месяца, но видно серию целиком
+            Text("Последние 12 недель", style = MaterialTheme.typography.labelLarge)
+            val weekStart = vm.today.minusDays((vm.today.dayOfWeek.value - 1).toLong()).minusWeeks(11)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                (0..11).forEach { wi ->
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        (0..6).forEach { di ->
+                            val d = weekStart.plusDays((wi * 7 + di).toLong())
+                            val future = d.isAfter(vm.today)
+                            val bg = when {
+                                future -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                isAlcohol || h?.kind == HabitKind.QUIT -> {
+                                    val m = if (isAlcohol) vm.drinks[d] else v[d]?.let { it > 0 }
+                                    when (m) { true -> DRANK_COLOR; false -> color; null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) }
+                                }
+                                else -> {
+                                    val f = if (h == null) 0f else (v[d] ?: 0).toFloat() / h.target.coerceAtLeast(1)
+                                    when { f >= 1f -> color; f > 0f -> color.copy(alpha = 0.4f); else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) }
+                                }
+                            }
+                            Box(
+                                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(5.dp)).background(bg)
+                                    .clickable(enabled = !future) { toggleDay(d) },
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                if (isAlcohol || h?.kind == HabitKind.QUIT) "Клетка = день. Нажмите, чтобы отметить: удержался / сорвался / без отметки."
+                else "Клетка = день. Нажмите, чтобы отметить или снять отметку.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             // Календарь месяца
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { month = month.minusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
@@ -510,13 +550,7 @@ private fun HabitDetailSheet(vm: MainViewModel, id: String, onEdit: (Habit) -> U
                                 .clip(CircleShape)
                                 .background(bg)
                                 .then(if (d == vm.today) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
-                                .clickable(enabled = inMonth && !future) {
-                                    if (isAlcohol) vm.setDrink(d, when (vm.drinks[d]) { null -> false; false -> true; true -> null })
-                                    else if (h != null) {
-                                        if (h.kind == HabitKind.DO) vm.updateWork { HabitOps.tap(it, h, d) }
-                                        else vm.updateWork { HabitOps.set(it, h.id, d, when (v[d]) { null -> 0; 0 -> 1; else -> null }) }
-                                    }
-                                },
+                                .clickable(enabled = inMonth && !future) { toggleDay(d) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(

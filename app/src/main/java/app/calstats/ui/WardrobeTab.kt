@@ -52,12 +52,15 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var view by remember { mutableStateOf(0) }
     var addPerson by remember { mutableStateOf(false) }
     var editPerson by remember { mutableStateOf<PersonSize?>(null) }
+    var selPerson by remember { mutableStateOf<String?>(null) }
+    var selMeasure by remember { mutableStateOf("chest") }
     val fab = if (view == 0) ("Вещь" to { add = true }) else ("Человек" to { addPerson = true })
     ModuleScaffold("Гардероб", snackbar, fab = fab) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = view == 0, onClick = { view = 0 }, label = { Text("Вещи") })
-                FilterChip(selected = view == 1, onClick = { view = 1 }, label = { Text("Люди и размеры") })
+                FilterChip(selected = view == 1, onClick = { view = 1 }, label = { Text("Список") })
+                FilterChip(selected = view == 2, onClick = { view = 2 }, label = { Text("Силуэт") })
             }
         }
         if (view == 0) {
@@ -118,7 +121,7 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             }
         }
-        } else {
+        } else if (view == 1) {
             item {
                 Text(
                     "Размеры людей хранятся на телефоне и в вашей резервной копии. Можно добавить сколько угодно человек: взрослых, детей, родственников.",
@@ -161,6 +164,23 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             if (w.personSizes.isEmpty()) item {
                 Text(
                     "Пока нет людей. Нажмите «+ Человек», укажите размер одежды и обуви, обхваты и длины — при покупке вещей всё будет под рукой.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            val person = w.personSizes.firstOrNull { it.id == selPerson } ?: w.personSizes.firstOrNull()
+            if (w.personSizes.isNotEmpty()) item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    w.personSizes.sortedBy { it.name.lowercase() }.forEach { p ->
+                        FilterChip(selected = person?.id == p.id, onClick = { selPerson = p.id }, label = { Text(p.name) })
+                    }
+                }
+            }
+            if (person != null) item(key = "silhouette_" + person.id) {
+                WardrobeSilhouetteCard(person, selMeasure, onSelect = { selMeasure = it }, onEdit = { editPerson = person })
+            } else item {
+                Text(
+                    "Добавьте человека кнопкой «+ Человек» — появится силуэт с мерками: нажимайте на точки, чтобы увидеть значения.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -481,11 +481,15 @@ private fun BalancesList(
     val paid = book.memberIds.associateWith { id -> real.filter { it.payerId == id }.sumOf { it.amount } }
     val share = book.memberIds.associateWith { id -> real.sumOf { SplitMath.owed(it)[id] ?: 0L } }
     val maxAbs = (net.values.maxOfOrNull { kotlin.math.abs(it) } ?: 1L).coerceAtLeast(1L)
+    var selectedPerson by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (transfers.isNotEmpty()) item(key = "debt_web") {
+            DebtWebCard(w, book.memberIds, transfers, net, selectedPerson) { selectedPerson = it }
+        }
         item { Text("Переводы, чтобы рассчитаться", style = MaterialTheme.typography.titleMedium) }
         if (transfers.isEmpty()) {
             item {
@@ -495,7 +499,8 @@ private fun BalancesList(
             }
         }
         items(transfers, key = { "${it.from}>${it.to}" }) { t ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            val involved = selectedPerson == null || selectedPerson == t.from || selectedPerson == t.to
+            Card(colors = CardDefaults.cardColors(containerColor = if (selectedPerson != null && involved) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(w.person(t.from), 30.dp)
                     Text("  →  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
