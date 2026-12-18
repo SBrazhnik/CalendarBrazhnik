@@ -963,7 +963,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val txs = list.groupBy { accountFor(it, w)!!.id }.flatMap { (accId, items) ->
                 val rows = items.map { BankImport.Row(java.time.LocalDate.parse(it.date), if (it.income) it.amount else -it.amount, it.merchant.ifBlank { it.bank }, "") }
                 BankImport.toTransactions(rows, accId, w.finCategories, "Уведомление банка")
-                    .mapIndexed { idx, tx -> tx.copy(origin = items.getOrNull(idx)?.bank.orEmpty()) }
+                    .mapIndexed { idx, tx ->
+                        val p = items.getOrNull(idx)
+                        tx.copy(origin = p?.bank.orEmpty(), created = p?.at?.takeIf { it > 0 } ?: tx.created)
+                    }
             }.map { tx ->
                 // Автоопределение категории: выученные правила, прошлые операции, словарь и названия категорий
                 val guess = app.calstats.work.FinanceOps.guessCategory(w, tx.type, tx.note)
