@@ -67,12 +67,14 @@ object BankQueue {
         val cur = list(ctx)
         // одна и та же операция часто приходит дважды: обновление уведомления, пуш + SMS, пуш от двух приложений банка
         val now = t.at.takeIf { it > 0 } ?: System.currentTimeMillis()
-        fun twin(a: Long, amount: Long, income: Boolean, bank: String) =
-            amount == t.amount && income == t.income && bank == t.bank && kotlin.math.abs(a - now) < TWIN_MS
+        fun twin(a: Long, amount: Long, income: Boolean, bank: String, window: Long) =
+            amount == t.amount && income == t.income && bank == t.bank && kotlin.math.abs(a - now) < window
         fun isMir(s: String) = app.calstats.work.FinanceOps.isPaymentSource(s)
         fun sameCore(a: PendingTx) = a.amount == t.amount && a.income == t.income && a.date == t.date
-        if (cur.any { it.id == t.id || (it.amount == t.amount && it.merchant == t.merchant && it.date == t.date && it.income == t.income) ||
-                (it.at > 0 && twin(it.at, it.amount, it.income, it.bank)) }) return
+        if (cur.any { it.id == t.id ||
+                (it.amount == t.amount && it.merchant == t.merchant && it.date == t.date && it.income == t.income &&
+                    kotlin.math.abs((it.at.takeIf { a -> a > 0 } ?: now) - now) < SAME_TWIN_MS) ||
+                (it.at > 0 && twin(it.at, it.amount, it.income, it.bank, SAME_TWIN_MS)) }) return
         // Банк и Mir Pay об одном платеже: оставляем одну запись, приоритет — банковской
         val mirTwin = cur.firstOrNull { sameCore(it) && isMir(it.bank) != isMir(t.bank) && kotlin.math.abs((it.at.takeIf { a -> a > 0 } ?: now) - now) < TWIN_MS }
         if (mirTwin != null) {
@@ -82,12 +84,14 @@ object BankQueue {
             return
         }
         // уже принятые в «Финансы» за последние минуты
-        if (recent(ctx).any { r -> twin(r.at, t.amount, t.income, t.bank) ||
+        if (recent(ctx).any { r -> twin(r.at, r.amount, r.income, r.bank, SAME_TWIN_MS) ||
                 (r.amount == t.amount && r.income == t.income && kotlin.math.abs(r.at - now) < TWIN_MS && isMir(r.bank) != isMir(t.bank)) }) return
         p(ctx).edit().putString("q", json.encodeToString((cur + t.copy(at = now)).takeLast(100))).apply()
     }
 
     private const val TWIN_MS = 15 * 60_000L
+    /** Уведомления от одного банка об одной операции (пуш + SMS) приходят почти одновременно; 3 минут достаточно. */
+    private const val SAME_TWIN_MS = 3 * 60_000L
 
     /** Недавно принятые операции — защита от дублей, когда SMS приходит уже после автодобавления пуша. */
     @kotlinx.serialization.Serializable

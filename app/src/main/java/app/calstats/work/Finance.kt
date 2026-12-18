@@ -365,7 +365,9 @@ object FinanceOps {
      */
     fun isDuplicate(w: Workspace, t: Transaction): Boolean = w.transactions.any { e ->
         if (e.id == t.id || e.type != t.type || e.amount != t.amount || e.accountId != t.accountId || e.localDate != t.localDate) return@any false
-        if (sameNote(e.note, t.note)) return@any true
+        // Одно описание — дубль только если уведомления пришли почти одновременно. Два реальных
+        // пополнения или покупки одной суммы в один день не должны пропадать.
+        if (sameNote(e.note, t.note) && kotlin.math.abs(e.created - t.created) <= 3 * 60_000L) return@any true
         val paymentTwin = isPaymentSource(e.origin) != isPaymentSource(t.origin) && (isPaymentSource(e.origin) || isPaymentSource(t.origin))
         paymentTwin && kotlin.math.abs(e.created - t.created) <= 15 * 60_000L
     }

@@ -38,7 +38,11 @@ object BankNotify {
     )
 
     private val EXPENSE = Regex("(?iu)(покупк|оплат|списан|перевод\\s|снят|платеж|платёж|расход)")
-    private val INCOME = Regex("(?iu)(зачислен|пополнен|поступлен|возврат|перевод от|входящий|кэшбэк|cashback)")
+    /** Явные признаки дохода — не отменяются словом «оплата» в том же уведомлении. */
+    private val INCOME_STRONG = Regex("(?iu)(зачислен|пополнен|поступлен|приход(?![а-яё])|внес[её]н|внести|внесли|взнос\\s+наличн|получен)")
+    private val INCOME_WEAK = Regex("(?iu)(возврат|кэшбэк|cashback)")
+    /** Входящий перевод: «Вам перевод», «Перевод 5 000 ₽ от ИВАН», «Перевод на вашу карту». */
+    private val TRANSFER_IN = Regex("(?iu)(входящ[а-яё]*\\s+перевод|(?:вам|мне)\\s+перевод|перевод\\s+(?:вам|мне)|перевод[^\\n]{0,80}(?:на\\s+вашу\\s+карту|(?<![а-яё])от\\s+(?=[A-Za-zА-Яа-яЁё])|входящ|получен|для\\s+вас))")
     // Число целиком: «69388.12», «1 955,00», «2 000» — не с середины («1955» → не «955»)
     private val MONEY = Regex("([+−-]?)\\s?(?<![\\d.,])((?:\\d{1,3}(?:[\\s\\u00A0\\u202F]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?)\\s?(?:₽|р\\b|руб|RUB|RUR)")
     /** Отмена/возврат операции — деньги вернулись. */
@@ -61,7 +65,7 @@ object BankNotify {
     /** Реклама и акции банков: «Плати 50 ₽ — получи 500 ₽», «Кешбэк до 30%», «Оформите карту». */
     private val AD = Regex("(?iu)(получи(те)?(?![а-яё])|получай|кешб[эе]к до|кэшб[эе]к до|скидк|акци[яиюей]|подар|выгод|предложени|успей|розыгрыш|приз(?![а-яё])|промокод|только сегодня|оформи|подключи|участв|реклам|(?<![а-яё])плати(?![а-яё])|выиграй|дарим|жми|переходи|узнайте|попробуйте|приглаша|до\\s?\\d+\\s?%)")
     /** Признаки настоящей операции — с ними даже «рекламные» слова не мешают. */
-    private val REAL = Regex("(?iu)(списан|зачислен|покупка(?![а-яё])|баланс|остаток|доступно|[*•]\\s?\\d{4}|mir-\\d{4}|сч[её]т\\s?[*•]|отмен[аеы]|возврат средств)")
+    private val REAL = Regex("(?iu)(списан|зачислен|покупка(?![а-яё])|внес[её]н|пополнен|баланс|остаток|доступно|[*•]\\s?\\d{4}|mir-\\d{4}|сч[её]т\\s?[*•]|отмен[аеы]|возврат средств)")
 
     private val DATE_TIME = Regex("\\b\\d{1,2}[.:/]\\d{2}(?:[.:/]\\d{2,4})?(?:\\s?г\\.?)?")
     private val NOISE = Regex("(?iu)(баланс|доступно|остаток|комисси)[^\\n]*")
@@ -79,7 +83,9 @@ object BankNotify {
         if (AD.containsMatchIn(full) && !REAL.containsMatchIn(full)) return null
         val refund = REFUND.containsMatchIn(full)
         val bill = !refund && BILL.containsMatchIn(full) && !PAID.containsMatchIn(full)
-        val isIncome = refund || (INCOME.containsMatchIn(full) && !Regex("(?iu)покупк|оплат").containsMatchIn(full))
+        val purchase = Regex("(?iu)покупк|оплат").containsMatchIn(full)
+        val isIncome = refund || INCOME_STRONG.containsMatchIn(full) || TRANSFER_IN.containsMatchIn(full) ||
+            (INCOME_WEAK.containsMatchIn(full) && !purchase)
         val isExpense = EXPENSE.containsMatchIn(full)
         val clean = NOISE.replace(full, " ")
         val m = MONEY.find(clean) ?: return null
@@ -90,7 +96,11 @@ object BankNotify {
         // Получатель/магазин — текст после суммы до конца предложения; даты, время и «огрызки» вроде «07» не годятся
         val after = clean.substring(m.range.last + 1).replace(DATE_TIME, " ").trim().trim('.', ',', ' ', '·', '—', '-')
         val cand = after.split(Regex("(?<=[^\\d])[.!?](?=\\s|$)|\\n")).firstOrNull()?.trim()?.trim('.', ',', ' ', '·', '—', '-')?.take(60).orEmpty()
-        val titleName = title?.trim()?.takeIf { it.isNotBlank() && !EXPENSE.containsMatchIn(it) && !INCOME.containsMatchIn(it) && !it.equals(bank, true) }.orEmpty()
+        val titleName = title?.trim()?.takeIf {
+            it.isNotBlank() && !EXPENSE.containsMatchIn(it) &&
+                !INCOME_STRONG.containsMatchIn(it) && !INCOME_WEAK.containsMatchIn(it) &&
+                !TRANSFER_IN.containsMatchIn(it) && !it.equals(bank, true)
+        }.orEmpty()
         val merchant = when {
             bill && !title.isNullOrBlank() && !title.trim().equals(bank, true) -> title.trim().take(60)
             cand.count { it.isLetter() } >= 3 -> cand
