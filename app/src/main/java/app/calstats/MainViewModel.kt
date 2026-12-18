@@ -1351,7 +1351,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             healthGranted = g
             if (g == 0) return@launch
             healthLoading = true
-            health = runCatching { withContext(Dispatchers.IO) { HealthLink.load(ctx, 60) } }.getOrNull() ?: health
+            health = runCatching { withContext(Dispatchers.IO) { HealthLink.load(ctx, 180) } }.getOrNull() ?: health
             healthSources = runCatching { withContext(Dispatchers.IO) { HealthLink.sources(ctx) } }.getOrDefault(emptyList())
             health?.let { s ->
                 val auto = app.calstats.work.HabitOps.applyAuto(work, s)
