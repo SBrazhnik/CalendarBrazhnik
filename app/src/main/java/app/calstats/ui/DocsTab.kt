@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.calstats.AtRestFiles
 import app.calstats.Fmt
 import app.calstats.MainViewModel
 import app.calstats.Screen
@@ -745,7 +746,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
             if (photos.isNotEmpty()) {
                 OutlinedButton(onClick = {
                     scanning = true
-                    val img = com.google.mlkit.vision.common.InputImage.fromFilePath(ctx, android.net.Uri.fromFile(photoFile(ctx, photos.first())))
+                    val img = com.google.mlkit.vision.common.InputImage.fromFilePath(ctx, android.net.Uri.fromFile(AtRestFiles.materialize(ctx, photoFile(ctx, photos.first()))))
                     com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
                         .process(img)
                         .addOnSuccessListener { t -> scanning = false; found = app.calstats.work.DocScan.parse(t.text) }
@@ -770,7 +771,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
                     }) { Text("Отправить") }
                     IconButton(onClick = {
                         files = files - stored
-                        photoFile(ctx, stored).delete()
+                        AtRestFiles.delete(ctx, photoFile(ctx, stored))
                     }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_close), "Убрать файл") }
                 }
             }
@@ -825,8 +826,8 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
             confirmButton = {
                 TextButton(onClick = {
                     deleted = true
-                    (original?.photos.orEmpty() + photos).distinct().forEach { photoFile(ctx, it).delete() }
-                    (original?.files.orEmpty() + files).distinct().forEach { photoFile(ctx, it).delete() }
+                    (original?.photos.orEmpty() + photos).distinct().forEach { AtRestFiles.delete(ctx, photoFile(ctx, it)) }
+                    (original?.files.orEmpty() + files).distinct().forEach { AtRestFiles.delete(ctx, photoFile(ctx, it)) }
                     vm.updateWork { DocsOps.delete(it, docId) }
                     confirmDelete = false
                     vm.pop()
@@ -850,7 +851,8 @@ private fun copyPhoto(ctx: Context, uri: Uri): String? = runCatching {
     } ?: return null
     val dir = File(ctx.filesDir, "docs").apply { mkdirs() }
     val name = newId() + ".jpg"
-    File(dir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+    val bytes = java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+    AtRestFiles.writeBytes(ctx, File(dir, name), bytes)
     bmp.recycle()
     name
 }.getOrNull()
@@ -859,7 +861,7 @@ private fun copyPhoto(ctx: Context, uri: Uri): String? = runCatching {
 private fun Thumb(ctx: Context, name: String, modifier: Modifier, full: Boolean = false) {
     val bmp by produceState<Bitmap?>(null, name) {
         value = withContext(Dispatchers.IO) {
-            val f = photoFile(ctx, name)
+            val f = AtRestFiles.materialize(ctx, photoFile(ctx, name))
             if (!f.exists()) null
             else BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = if (full) 1 else 4 })
         }
@@ -944,7 +946,7 @@ fun scanReceipt(ctx: Context, vm: MainViewModel) {
 private fun docPdf(ctx: Context, title: String, photos: List<String>): File {
     val doc = android.graphics.pdf.PdfDocument()
     photos.forEachIndexed { i, name ->
-        val bmp = BitmapFactory.decodeFile(photoFile(ctx, name).path) ?: return@forEachIndexed
+        val bmp = BitmapFactory.decodeFile(AtRestFiles.materialize(ctx, photoFile(ctx, name)).path) ?: return@forEachIndexed
         val pw = 595; val ph = 842
         val page = doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(pw, ph, i + 1).create())
         val scale = minOf((pw - 40f) / bmp.width, (ph - 40f) / bmp.height)
@@ -986,34 +988,20 @@ private fun copyAttachment(ctx: Context, uri: Uri): String? {
     val target = photoFile(ctx, stored)
     target.parentFile?.mkdirs()
     val input = resolver.openInputStream(uri) ?: return null
-    try {
-        input.use { i ->
-            target.outputStream().use { o ->
-                val buf = ByteArray(64 * 1024)
-                var total = 0L
-                while (true) {
-                    val n = i.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > 25L * 1024 * 1024) {
-                        target.delete()
-                        return null
-                    }
-                    o.write(buf, 0, n)
-                }
-            }
-        }
+    return try {
+        input.use { AtRestFiles.writeFromStream(ctx, target, it, 25L * 1024 * 1024) }
+        stored
     } catch (e: Exception) {
         target.delete()
-        return null
+        null
     }
-    return stored
 }
 
 /** Отправить один файл (вложение документа) в другое приложение. */
 private fun shareDocFile(ctx: Context, file: File, title: String, mime: String) {
-    if (!file.exists()) return
-    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+    val plain = AtRestFiles.materialize(ctx, file)
+    if (!plain.exists()) return
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", plain)
     val intent = android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime)
         .putExtra(android.content.Intent.EXTRA_STREAM, uri)
         .putExtra(android.content.Intent.EXTRA_SUBJECT, title)
@@ -1027,7 +1015,7 @@ private fun shareDocument(ctx: Context, d: Document) {
     d.files.forEach { stored ->
         val f = photoFile(ctx, stored)
         if (f.exists()) runCatching {
-            uris += androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+            uris += androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", AtRestFiles.materialize(ctx, f))
         }
     }
     if (d.photos.isNotEmpty()) {

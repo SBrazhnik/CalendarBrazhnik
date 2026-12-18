@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.calstats.AtRestFiles
 import java.io.File
 
 /** Файлы аватара: итоговый круг и исходное фото (чтобы можно было поправить позже). */
@@ -83,19 +84,21 @@ object AvatarFiles {
         val b = ctx.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
-        src(ctx).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        val bytes = java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+        AtRestFiles.writeBytes(ctx, src(ctx), bytes)
         b
     }.getOrNull()
 
-    fun loadSrc(ctx: Context): Bitmap? = src(ctx).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+    fun loadSrc(ctx: Context): Bitmap? = src(ctx).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(AtRestFiles.materialize(ctx, it).path) }
 
     fun save(ctx: Context, b: Bitmap) {
-        out(ctx).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        val bytes = java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+        AtRestFiles.writeBytes(ctx, out(ctx), bytes)
     }
 
     fun delete(ctx: Context) {
-        out(ctx).delete()
-        src(ctx).delete()
+        AtRestFiles.delete(ctx, out(ctx))
+        AtRestFiles.delete(ctx, src(ctx))
     }
 }
 

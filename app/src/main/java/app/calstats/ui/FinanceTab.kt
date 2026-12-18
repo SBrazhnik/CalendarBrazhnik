@@ -90,6 +90,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.calstats.AtRestFiles
 import app.calstats.Fmt
 import app.calstats.MainViewModel
 import app.calstats.Tab
@@ -1501,9 +1502,17 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf(t.note) }
     var photo by remember { mutableStateOf(t.photo) }
     val photoFile = remember { java.io.File(ctx.filesDir, "receipts").apply { mkdirs() }.let { java.io.File(it, "${t.id}.jpg") } }
-    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok && photoFile.length() > 0) photo = "receipts/${t.id}.jpg" }
+    val captureFile = remember { java.io.File(ctx.cacheDir, "camera").apply { mkdirs() }.let { java.io.File(it, "receipt-${t.id}.jpg") } }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok && captureFile.length() > 0 && AtRestFiles.encryptPlainInto(ctx, captureFile, photoFile)) {
+            photo = "receipts/${t.id}.jpg"
+        }
+        captureFile.delete()
+    }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) runCatching { ctx.contentResolver.openInputStream(uri)?.use { i -> photoFile.outputStream().use { i.copyTo(it) } }; photo = "receipts/${t.id}.jpg" }
+        if (uri != null) runCatching {
+            if (AtRestFiles.importUri(ctx, uri, photoFile) != null) photo = "receipts/${t.id}.jpg"
+        }
     }
     var done by remember { mutableStateOf(false) }
     var links by remember { mutableStateOf<List<Pair<String, (app.calstats.work.Workspace) -> app.calstats.work.Workspace>>?>(null) }
@@ -1694,16 +1703,23 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
             // Фото чека
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (photo != null) {
-                    val bmp = remember(photo) { runCatching { android.graphics.BitmapFactory.decodeFile(photoFile.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }) }.getOrNull() }
+                    val bmp = remember(photo) { runCatching { android.graphics.BitmapFactory.decodeFile(AtRestFiles.materialize(ctx, photoFile).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }) }.getOrNull() }
                     bmp?.let {
                         androidx.compose.foundation.Image(it.asImageBitmap(), "Чек", Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).clickable {
-                            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", photoFile)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", AtRestFiles.materialize(ctx, photoFile))
                             runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, "image/jpeg").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
                         }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     }
-                    TextButton(onClick = { photo = null; photoFile.delete() }) { Text("Убрать фото") }
+                    TextButton(onClick = { photo = null; AtRestFiles.delete(ctx, photoFile) }) { Text("Убрать фото") }
                 } else {
-                    OutlinedButton(onClick = { runCatching { takePhoto.launch(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", photoFile)) } }) { Text("📷 Фото чека") }
+                    OutlinedButton(onClick = {
+                        runCatching {
+                            captureFile.delete()
+                            captureFile.parentFile?.mkdirs()
+                            captureFile.createNewFile()
+                            takePhoto.launch(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", captureFile))
+                        }
+                    }) { Text("📷 Фото чека") }
                     OutlinedButton(onClick = { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("🖼") }
                 }
             }

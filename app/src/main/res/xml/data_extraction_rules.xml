@@ -39,6 +39,15 @@
         <exclude domain="file" path="work.json.bak" />
         <exclude domain="file" path="work.json.tmp" />
         <exclude domain="file" path="cloud_base.json" />
+        <!-- Фото и документы зашифрованы ключом Android Keystore этого телефона; переносить их напрямую бессмысленно. -->
+        <exclude domain="file" path="docs" />
+        <exclude domain="file" path="receipts" />
+        <exclude domain="file" path="notes" />
+        <exclude domain="file" path="journal" />
+        <exclude domain="file" path="cards" />
+        <exclude domain="file" path="inbox" />
+        <exclude domain="file" path="avatar.jpg" />
+        <exclude domain="file" path="avatar_src.jpg" />
         <!-- Секреты, зашифрованные ключом старого устройства, переносить бессмысленно -->
         <exclude domain="sharedpref" path="cloud.xml" />
         <exclude domain="sharedpref" path="bank_cards.xml" />

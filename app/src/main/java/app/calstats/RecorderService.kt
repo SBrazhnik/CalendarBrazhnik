@@ -70,7 +70,7 @@ class RecorderService : Service() {
             .setOngoing(true).setContentIntent(openPi).addAction(0, "Остановить", stopPi).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(77, n)
         try {
-            val f = File(dir(this, note), "rec-${System.currentTimeMillis()}.m4a")
+            val f = File(File(cacheDir, "camera").apply { mkdirs() }, "rec-${System.currentTimeMillis()}.m4a")
             val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else @Suppress("DEPRECATION") MediaRecorder()
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -95,14 +95,19 @@ class RecorderService : Service() {
         runCatching { r?.stop() }; runCatching { r?.release() }
         if (f != null && note != null && f.length() > 0) {
             val name = "Запись " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.forLanguageTag("ru"))) + ".m4a"
-            val nf = NoteFile(app.calstats.work.newId(), name, "audio/mp4", f.relativeTo(filesDir).path, f.length(), dur)
-            val cb = onSaved
-            if (cb != null) cb(note, nf) else {
-                val store = WorkStore(this)
-                val w = store.load()
-                store.save(w.copy(notes = w.notes.map { if (it.id == note) it.copy(files = it.files + nf, updated = System.currentTimeMillis()) else it }))
+            val target = File(RecorderService.dir(this, note), f.name)
+            val size = f.length()
+            if (AtRestFiles.encryptPlainInto(this, f, target)) {
+                val nf = NoteFile(app.calstats.work.newId(), name, "audio/mp4", target.relativeTo(filesDir).path, size, dur)
+                val cb = onSaved
+                if (cb != null) cb(note, nf) else {
+                    val store = WorkStore(this)
+                    val w = store.load()
+                    store.save(w.copy(notes = w.notes.map { if (it.id == note) it.copy(files = it.files + nf, updated = System.currentTimeMillis()) else it }))
+                }
             }
         }
+        f?.delete()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

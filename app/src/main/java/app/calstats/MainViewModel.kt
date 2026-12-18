@@ -163,6 +163,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val sobrietyStore = SobrietyStore(app)
     private val resolver = app.contentResolver
 
+    init {
+        // Старые открытые фото и документы шифруются при первом запуске (ключ Android Keystore).
+        viewModelScope.launch(Dispatchers.IO) { runCatching { AtRestFiles.migrate(getApplication<Application>()) } }
+    }
+
     val zone: ZoneId get() = ZoneId.systemDefault()
 
     /** Сколько лет истории загружаем для статистики «за всё время». */
@@ -810,9 +815,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val dir = java.io.File(ctx.filesDir, "inbox").apply { mkdirs() }
             val file = java.io.File(dir, "inbox-${System.currentTimeMillis()}.$ext")
-            ctx.contentResolver.openInputStream(uri)?.use { input ->
-                file.outputStream().use { out -> input.copyTo(out) }
-            } ?: return false
+            val input = ctx.contentResolver.openInputStream(uri) ?: return false
+            try {
+                input.use { AtRestFiles.writeFromStream(ctx, file, it) }
+            } catch (e: Exception) {
+                file.delete()
+                return false
+            }
             incomingFile = SharedFile(file.absolutePath, if (mime == "application/pdf") "PDF" else "Фото", mime)
             if (mime.startsWith("image/") && mime != "image/gif") {
                 runCatching {
@@ -840,11 +849,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val src = java.io.File(f.path)
         val dir = java.io.File(ctx.filesDir, "notes").apply { mkdirs() }
         val copy = java.io.File(dir, "note-${System.currentTimeMillis()}.${src.name.substringAfterLast('.', "jpg")}")
-        if (!runCatching { src.copyTo(copy, overwrite = true) }.isSuccess) { message = "Не удалось сохранить файл"; return }
+        val size = AtRestFiles.copyFile(ctx, src, copy)
+        if (size == null) { message = "Не удалось сохранить файл"; return }
         val display = (if (f.mime == "application/pdf") "PDF" else "Фото") + "." + copy.extension
         val nf = app.calstats.work.NoteFile(
             id = app.calstats.work.newId(), name = display, mime = f.mime,
-            path = copy.relativeTo(ctx.filesDir).path, size = copy.length(),
+            path = copy.relativeTo(ctx.filesDir).path, size = size,
         )
         val note = app.calstats.work.Note(
             id = app.calstats.work.newId(), title = if (f.mime == "application/pdf") "PDF" else "Фото",
@@ -874,7 +884,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
         runCatching {
             val dir = java.io.File(getApplication<android.app.Application>().filesDir, "receipts").apply { mkdirs() }
-            java.io.File(f.path).copyTo(java.io.File(dir, "$id.jpg"), overwrite = true)
+            AtRestFiles.copyFile(getApplication<Application>(), java.io.File(f.path), java.io.File(dir, "$id.jpg"))
         }
         pendingTx = tx
         incomingFile = null

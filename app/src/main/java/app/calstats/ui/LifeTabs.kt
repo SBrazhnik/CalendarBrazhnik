@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.calstats.AtRestFiles
 import app.calstats.Fmt
 import kotlin.math.roundToInt
 import app.calstats.MainViewModel
@@ -694,7 +695,8 @@ fun JournalTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             ctx.contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
             var s = 1; while (maxOf(o.outWidth, o.outHeight) / s > 1600) s *= 2
             val bmp = ctx.contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) } ?: return@runCatching null
-            f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+            val bytes = java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+            AtRestFiles.writeBytes(ctx, f, bytes)
             "journal/" + f.name
         }.getOrNull() }
         if (names.isNotEmpty()) { if (changed) save(); updEntry { it.copy(photos = it.photos + names) } }
@@ -755,7 +757,7 @@ fun JournalTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         TextButton(onClick = { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("+ фото") }
                     }
                     if (e?.photos.orEmpty().isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        e!!.photos.forEach { p -> JournalPhoto(p, Modifier.size(110.dp).clip(RoundedCornerShape(12.dp))) { updEntry { x -> x.copy(photos = x.photos - p) }; java.io.File(ctx.filesDir, p).delete() } }
+                        e!!.photos.forEach { p -> JournalPhoto(p, Modifier.size(110.dp).clip(RoundedCornerShape(12.dp))) { updEntry { x -> x.copy(photos = x.photos - p) }; AtRestFiles.delete(ctx, java.io.File(ctx.filesDir, p)) } }
                     }
                 }
             }
@@ -1291,11 +1293,11 @@ private fun JournalPhoto(path: String, modifier: Modifier, onDelete: () -> Unit)
     var ask by remember { mutableStateOf(false) }
     val bmp by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, path) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { android.graphics.BitmapFactory.decodeFile(java.io.File(ctx.filesDir, path).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) }.getOrNull()
+            runCatching { android.graphics.BitmapFactory.decodeFile(AtRestFiles.materialize(ctx, java.io.File(ctx.filesDir, path)).path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) }.getOrNull()
         }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant).combinedClickable(onClick = {
-        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(ctx.filesDir, path))
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", AtRestFiles.materialize(ctx, java.io.File(ctx.filesDir, path)))
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
     }, onLongClick = { ask = true })) {
         bmp?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }

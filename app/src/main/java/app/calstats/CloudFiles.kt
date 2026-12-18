@@ -29,7 +29,7 @@ object CloudFiles {
     private fun localFiles(ctx: Context): Map<String, File> {
         val out = LinkedHashMap<String, File>()
         DIRS.forEach { d ->
-            File(ctx.filesDir, d).walkTopDown().filter { it.isFile && it.length() > 0 }.forEach { f ->
+            File(ctx.filesDir, d).walkTopDown().filter { it.isFile && it.length() > 0 && !it.name.startsWith(".") }.forEach { f ->
                 out[f.relativeTo(ctx.filesDir).path.replace('\\', '/')] = f
             }
         }
@@ -43,7 +43,10 @@ object CloudFiles {
         val stamp = "${f.length()}:${f.lastModified()}:"
         sp(ctx).getString(key, null)?.takeIf { it.startsWith(stamp) }?.let { return it.removePrefix(stamp) }
         val md = MessageDigest.getInstance("SHA-1")
-        f.inputStream().use { i -> val buf = ByteArray(64 * 1024); while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        val plain = AtRestFiles.materialize(ctx, f)
+        try {
+            plain.inputStream().use { i -> val buf = ByteArray(64 * 1024); while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        } finally { if (plain != f) plain.delete() }
         val h = md.digest().joinToString("") { "%02x".format(it) }
         sp(ctx).edit().putString(key, stamp + h).apply()
         return h
@@ -71,18 +74,24 @@ object CloudFiles {
     }
 
     private fun upload(ctx: Context, name: String, f: File) {
-        val c = open(ctx, url("file", name, "&mime=" + URLEncoder.encode(mime(name), "UTF-8") + "&updated=" + f.lastModified()))
+        val plain = AtRestFiles.materialize(ctx, f)
+        var c: HttpURLConnection? = null
         try {
-            c.requestMethod = "POST"; c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/octet-stream")
-            c.setFixedLengthStreamingMode(f.length())
-            c.outputStream.use { o -> f.inputStream().use { it.copyTo(o) } }
-            if (c.responseCode !in 200..299) {
-                val err = c.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            val conn = open(ctx, url("file", name, "&mime=" + URLEncoder.encode(mime(name), "UTF-8") + "&updated=" + f.lastModified()))
+            c = conn
+            conn.requestMethod = "POST"; conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/octet-stream")
+            conn.setFixedLengthStreamingMode(plain.length())
+            conn.outputStream.use { o -> plain.inputStream().use { it.copyTo(o) } }
+            if (conn.responseCode !in 200..299) {
+                val err = conn.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
                 val msg = runCatching { (Cloud.json.parseToJsonElement(err).jsonObject["error"] as JsonPrimitive).content }.getOrNull()
-                throw Cloud.ApiError(c.responseCode, msg ?: "Файл не загрузился (${c.responseCode})")
+                throw Cloud.ApiError(conn.responseCode, msg ?: "Файл не загрузился (${conn.responseCode})")
             }
-        } finally { c.disconnect() }
+        } finally {
+            c?.disconnect()
+            if (plain != f) plain.delete()
+        }
     }
 
     private fun download(ctx: Context, name: String, updated: Long) {
@@ -91,9 +100,7 @@ object CloudFiles {
             if (c.responseCode != 200) throw Cloud.ApiError(c.responseCode, "Файл не скачался (${c.responseCode})")
             val f = File(ctx.filesDir, name)
             f.parentFile?.mkdirs()
-            val tmp = File(f.path + ".part")
-            c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            c.inputStream.use { i -> AtRestFiles.writeFromStream(ctx, f, i) }
             if (updated > 0) f.setLastModified(updated)
         } finally { c.disconnect() }
     }

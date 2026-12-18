@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.calstats.AtRestFiles
 import app.calstats.MainViewModel
 import app.calstats.Screen
 import app.calstats.Tab
@@ -96,7 +97,7 @@ private fun avatarFile(ctx: Context) = File(ctx.filesDir, "avatar.jpg")
 fun Avatar(vm: MainViewModel, size: Dp) {
     val ctx = LocalContext.current
     val bmp by produceState<Bitmap?>(null, vm.avatarVersion) {
-        value = withContext(Dispatchers.IO) { avatarFile(ctx).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } }
+        value = withContext(Dispatchers.IO) { avatarFile(ctx).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(AtRestFiles.materialize(ctx, it).path) } }
     }
     val b = bmp
     if (b != null) {
@@ -123,7 +124,8 @@ private fun saveAvatar(ctx: Context, uri: Uri): Boolean = runCatching {
     } ?: return false
     val side = minOf(src.width, src.height)
     val sq = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
-    avatarFile(ctx).outputStream().use { sq.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+    val bytes = java.io.ByteArrayOutputStream().also { sq.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    AtRestFiles.writeBytes(ctx, avatarFile(ctx), bytes)
     true
 }.getOrDefault(false)
 
@@ -177,7 +179,7 @@ fun ProfileContent(vm: MainViewModel) {
     }
     if (emojiSheet) EmojiAvatarSheet(onDismiss = { emojiSheet = false }) { out ->
         AvatarFiles.save(ctx, out)
-        AvatarFiles.src(ctx).delete()
+        AtRestFiles.delete(ctx, AvatarFiles.src(ctx))
         vm.avatarVersion++
         emojiSheet = false
     }
