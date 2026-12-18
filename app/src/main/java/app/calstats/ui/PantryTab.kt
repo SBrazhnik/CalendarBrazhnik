@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.calstats.Fmt
 import kotlin.math.roundToInt
 import app.calstats.MainViewModel
@@ -65,6 +67,8 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var add by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<StockItem?>(null) }
     var logFood by remember { mutableStateOf<StockItem?>(null) }
+    var shelf by remember { mutableStateOf(false) }
+    var foldedShelves by remember { mutableStateOf(setOf<String>()) }
     fun exp(item: StockItem): LocalDate? = item.expires?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     fun daysLeft(item: StockItem): Long? = exp(item)?.let { ChronoUnit.DAYS.between(today, it) }
 
@@ -99,6 +103,10 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                 vm.message = if (n > 0) "В список покупок добавлено: $n" else "Всё уже есть в списке покупок"
                             }) { Text("В покупки") }
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            FilterChip(selected = !shelf, onClick = { shelf = false }, label = { Text("Список") })
+                            FilterChip(selected = shelf, onClick = { shelf = true }, label = { Text("Полка") })
+                        }
                     }
                 }
             }
@@ -108,6 +116,7 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (!shelf) {
             w.stock.sortedWith(compareBy<StockItem> { it.category }.thenBy { exp(it) ?: LocalDate.MAX }).forEach { s ->
                 item(key = s.id) {
                     val d = daysLeft(s)
@@ -143,11 +152,81 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
+            } else {
+                val cats = (STOCK_CATEGORIES + w.stock.map { it.category }).distinct().filter { c -> w.stock.any { it.category == c } }
+                cats.forEach { cat ->
+                    val items = w.stock.filter { it.category == cat }.sortedBy { exp(it) ?: LocalDate.MAX }
+                    if (items.isNotEmpty()) item(key = "shelf_$cat") {
+                        PantryShelf(cat, items, today, cat in foldedShelves, onFold = {
+                            foldedShelves = if (cat in foldedShelves) foldedShelves - cat else foldedShelves + cat
+                        }) { edit = it }
+                    }
+                }
+            }
         }
     }
     if (add) StockDialog(vm, StockItem(newId(), "")) { add = false }
     edit?.let { s -> StockDialog(vm, s) { edit = null } }
     logFood?.let { s -> LogStockDialog(vm, s) { logFood = null } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PantryShelf(
+    category: String,
+    items: List<StockItem>,
+    today: LocalDate,
+    folded: Boolean,
+    onFold: () -> Unit,
+    onClick: (StockItem) -> Unit,
+) {
+    val emoji = when (category) {
+        "Продукты" -> "🥫"
+        "Бытовая химия" -> "🧴"
+        "Аптека" -> "💊"
+        else -> "📦"
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onFold).padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(emoji, fontSize = 20.sp)
+                Text(category, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(items.size.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(painterResource(if (folded) R.drawable.ic_x_chev_r else R.drawable.ic_x_chev_d), if (folded) "Развернуть полку" else "Свернуть полку")
+            }
+            if (!folded) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items.forEach { s ->
+                        val d = s.expires?.let { e -> runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(e)) }.getOrNull() }
+                        val bg = when {
+                            d != null && d < 0 -> MaterialTheme.colorScheme.errorContainer
+                            d != null && d <= 3 -> MaterialTheme.colorScheme.tertiaryContainer
+                            else -> MaterialTheme.colorScheme.surface
+                        }
+                        Card(onClick = { onClick(s) }, colors = CardDefaults.cardColors(containerColor = bg), modifier = Modifier.width(124.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(s.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                if (s.qty.isNotBlank()) Text(s.qty, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (d != null) Text(
+                                    when {
+                                        d < 0 -> "просрочено"
+                                        d <= 3 -> "осталось $d ${plural(d.toInt())}"
+                                        else -> "годен до " + Fmt.dateNoYear(LocalDate.parse(s.expires!!))
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when { d < 0 -> MaterialTheme.colorScheme.error; d <= 3 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.onSurfaceVariant },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

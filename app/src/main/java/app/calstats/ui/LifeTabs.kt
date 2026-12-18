@@ -867,6 +867,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             }
         }
+        item(key = "car_scheme") { CarServiceCard(vm, car) }
         items(ev, key = { it.id }) { e ->
             Flat(onClick = { event = e }) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

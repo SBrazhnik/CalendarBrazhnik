@@ -150,7 +150,7 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             val female = vm.work.healthProfile?.sex == app.calstats.work.Sex.FEMALE || vm.work.cycles.isNotEmpty()
             SubTabs("health", HView.entries.filter { it != HView.CYCLE || female }.map { it.name to it.title }, view.name, Modifier.padding(horizontal = 16.dp)) { view = HView.valueOf(it) }
             when (view) {
-                HView.TODAY -> TodayView(vm, day, { day = it }, onFood = { foodFor = day to it }, onProfile = { view = HView.PROFILE }, onWeight = { weightDialog = true })
+                HView.TODAY -> TodayView(vm, day, { day = it }, onFood = { foodFor = day to it }, onProfile = { view = HView.PROFILE }, onWeight = { weightDialog = true }, onView = { view = it })
                 HView.FOOD -> FoodView(vm, day, { day = it }) { foodFor = day to it }
                 HView.HABITS -> HabitsBody(vm)
                 // Меню на неделю и рецепты (бывший модуль «Меню»)
@@ -179,7 +179,7 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 // ======================= СЕГОДНЯ =======================
 
 @Composable
-private fun TodayView(vm: MainViewModel, today: LocalDate, onDay: (LocalDate) -> Unit, onFood: (Meal) -> Unit, onProfile: () -> Unit, onWeight: () -> Unit) {
+private fun TodayView(vm: MainViewModel, today: LocalDate, onDay: (LocalDate) -> Unit, onFood: (Meal) -> Unit, onProfile: () -> Unit, onWeight: () -> Unit, onView: (HView) -> Unit) {
     val w = vm.work
     val p = w.healthProfile
     val norms = p?.let { HealthMath.norms(it, today) }
@@ -195,6 +195,7 @@ private fun TodayView(vm: MainViewModel, today: LocalDate, onDay: (LocalDate) ->
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { DayPicker(vm, today, onDay) }
+        item { BodyRhythmCard(vm, today, onWeight = onWeight, onView = onView) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
@@ -273,6 +274,88 @@ private fun TodayView(vm: MainViewModel, today: LocalDate, onDay: (LocalDate) ->
                 }
             }
         }
+    }
+}
+
+/** «Тело и ритм»: силуэт с весом и быстрые кольца воды, шагов, сна и калорий. */
+@Composable
+private fun BodyRhythmCard(vm: MainViewModel, today: LocalDate, onWeight: () -> Unit, onView: (HView) -> Unit) {
+    val w = vm.work
+    val p = w.healthProfile ?: return
+    val norms = HealthMath.norms(p, today)
+    val total = HealthMath.totals(w.foodLog.filter { it.date == today.toString() })
+    val water = HealthOps.water(w, today)
+    val h = vm.health
+    val idx = h?.days?.indexOf(today) ?: -1
+    val steps = if (idx >= 0) h?.steps?.getOrNull(idx) ?: 0 else 0
+    val sleepMin = if (idx >= 0) h?.sleepMin?.getOrNull(idx) ?: 0 else 0
+    val bmi = HealthMath.bmi(p)
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Тело и ритм", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    Modifier.width(96.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onWeight).padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    BodyFigure(Modifier.width(92.dp).height(176.dp))
+                    Text("%.1f кг".format(p.weightKg), style = MaterialTheme.typography.labelLarge)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RhythmRing(
+                            "Вода", "$water", water.toFloat() / norms.waterMl.coerceAtLeast(1), WATER, Modifier.weight(1f),
+                        ) {
+                            vm.updateWork { HealthOps.addWater(it, today, 250) }
+                            vm.message = "💧 Вода +250 мл"
+                        }
+                        RhythmRing(
+                            "Шаги", "$steps", steps.toFloat() / (p.stepsGoal.coerceAtLeast(1)), CARB, Modifier.weight(1f),
+                        ) { onView(HView.BODY) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RhythmRing(
+                            "Сон", if (sleepMin > 0) "${sleepMin / 60}ч" + if (sleepMin % 60 > 0) " ${sleepMin % 60}м" else "" else "—",
+                            sleepMin.toFloat() / (p.sleepGoalMin.coerceAtLeast(1)), SLEEP, Modifier.weight(1f),
+                        ) { onView(HView.SLEEPV) }
+                        RhythmRing(
+                            "Калории", "${total.kcal.roundToInt()}", total.kcal.toFloat() / norms.kcal.coerceAtLeast(1), PROT, Modifier.weight(1f),
+                        ) { onView(HView.FOOD) }
+                    }
+                }
+            }
+            Text(
+                "ИМТ %.1f — %s · рост %d см".format(bmi, HealthMath.bmiText(bmi), p.heightCm),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Нажмите на силуэт, чтобы записать вес; на кольцо — открыть раздел или добавить воду.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RhythmRing(
+    label: String,
+    value: String,
+    fraction: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            RingProgress(fraction.coerceIn(0f, 1f), color, 52)
+            Text(value, fontSize = 10.sp, maxLines = 1)
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
