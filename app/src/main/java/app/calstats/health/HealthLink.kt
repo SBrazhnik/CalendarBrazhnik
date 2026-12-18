@@ -230,10 +230,11 @@ object HealthLink {
     }
 
     fun friendlySource(pkg: String): String = when {
+        pkg.startsWith("com.android.healthconnect.phone") || pkg == "android" -> "Health Connect · шаги телефона"
+        pkg.contains("shealth") -> "Samsung Health"
         pkg.contains("fitness") -> "Google Fit"
         pkg.contains("connectmobile") || pkg.contains("garmin") -> "Garmin Connect"
-        pkg.contains("shealth") -> "Samsung Health"
-        pkg.contains("healthdata") -> "Health Connect"
+        pkg.contains("healthconnect") || pkg.contains("healthdata") -> "Health Connect"
         pkg.contains("fitbit") -> "Fitbit"
         pkg.contains("strava") -> "Strava"
         pkg.contains("huawei") -> "Huawei Health"
