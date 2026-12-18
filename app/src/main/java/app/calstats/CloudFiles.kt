@@ -82,6 +82,9 @@ object CloudFiles {
         var c: HttpURLConnection? = null
         try {
             val private = PrivateCloud.isOn(ctx)
+            if (private && plain.length() > 25L * 1024 * 1024 - 4096) {
+                throw Cloud.ApiError(413, "Файл больше 25 МБ для приватного облака")
+            }
             val bytes = if (private) plain.readBytes() else null
             val encrypted = bytes?.let { PrivateCloud.sealFile(ctx, it) }
             val digest = bytes?.let { PrivateCloud.digestBytes(ctx, it) }
@@ -117,7 +120,10 @@ object CloudFiles {
             f.parentFile?.mkdirs()
             if (PrivateCloud.isOn(ctx)) {
                 val enc = c.inputStream.use { it.readBytes() }
-                val plain = PrivateCloud.openFile(ctx, enc) ?: throw Cloud.ApiError(500, "Файл не расшифровался приватным ключом")
+                // файл мог быть загружен до включения приватного режима — тогда он открытый
+                val plain = if (PrivateCloud.isFileEnvelope(enc)) {
+                    PrivateCloud.openFile(ctx, enc) ?: throw Cloud.ApiError(500, "Файл не расшифровался приватным ключом")
+                } else enc
                 AtRestFiles.writeFromStream(ctx, f, plain.inputStream())
             } else {
                 c.inputStream.use { i -> AtRestFiles.writeFromStream(ctx, f, i) }
