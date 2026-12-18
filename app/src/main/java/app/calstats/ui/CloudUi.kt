@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.calstats.Cloud
 import app.calstats.MainViewModel
+import app.calstats.PrivateCloud
 import kotlinx.coroutines.launch
 
 /** Аккаунт zritm.ru: регистрация, вход, синхронизация, веб-кабинет. */
@@ -105,10 +106,100 @@ fun CloudAccount(vm: MainViewModel) {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Cloud.SITE + "/app/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }) { Text("Веб-кабинет") }
         }
+        if (cloud) PrivateCloudCard(vm)
         PhoneCard(vm)
         AccountExtras(vm)
         DevicesCard(vm)
         TextButton(onClick = { vm.cloudLogout() }) { Text("Выйти из аккаунта") }
+    }
+}
+
+/** Необязательное сквозное шифрование данных и файлов в облаке. */
+@Composable
+private fun PrivateCloudCard(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val on = remember(vm.cloudVer) { PrivateCloud.isOn(ctx) }
+    var askOn by remember { mutableStateOf(false) }
+    var askOff by remember { mutableStateOf(false) }
+    var pass by remember { mutableStateOf("") }
+    var pass2 by remember { mutableStateOf("") }
+    var unlock by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { vm.checkPrivateCloud() }
+    Text("Приватное облако", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+    when {
+        on -> {
+            Text(
+                "Включено: рабочие данные и файлы шифруются на телефоне перед отправкой. Сервер и веб-кабинет видят только шифртекст. " +
+                    "Пароль не хранится на сервере — если забыть его, облачные данные не расшифровать. На новом телефоне пароль нужно ввести вручную.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(enabled = !vm.cloudBusy, onClick = { askOff = true }) { Text("Выключить") }
+        }
+        !vm.cloudPrivateChecked -> Text("Проверяю…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        vm.cloudPrivateLocked -> {
+            Text(
+                "В облаке уже лежат зашифрованные данные. Введите пароль приватного облака, чтобы открыть их на этом телефоне.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                unlock, { unlock = it }, Modifier.fillMaxWidth(), label = { Text("Пароль приватного облака") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+            Button(enabled = !vm.cloudBusy && unlock.length >= 8, onClick = {
+                val p = unlock; unlock = ""; vm.unlockPrivateCloud(p)
+            }) { Text("Открыть") }
+        }
+        else -> {
+            Text(
+                "Можно включить сквозное шифрование: рабочие данные и фото с файлами будут шифроваться на телефоне до отправки, " +
+                    "а сервер будет хранить только шифртекст. Веб-кабинет в этом режиме данные не открывает. " +
+                    "При включении серверная копия заменится текущими данными этого телефона.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(enabled = !vm.cloudBusy, onClick = { askOn = true }) { Text("Включить") }
+        }
+    }
+    if (askOn) {
+        AlertDialog(
+            onDismissRequest = { askOn = false },
+            title = { Text("Приватное облако") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Данные и файлы будут зашифрованы на этом телефоне. Сервер и веб-кабинет не смогут их прочитать. " +
+                            "Пароль нигде не хранится на сервере; без него облачные данные не восстановить. " +
+                            "Серверная копия будет заменена текущими данными с этого телефона.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Пароль (от 8 символов)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    OutlinedTextField(pass2, { pass2 = it }, Modifier.fillMaxWidth(), label = { Text("Повторите пароль") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !vm.cloudBusy && pass.length >= 8 && pass == pass2, onClick = {
+                    val p = pass; askOn = false; pass = ""; pass2 = ""; vm.enablePrivateCloud(p)
+                }) { Text("Включить") }
+            },
+            dismissButton = { TextButton(onClick = { askOn = false }) { Text("Отмена") } },
+        )
+    }
+    if (askOff) {
+        AlertDialog(
+            onDismissRequest = { askOff = false },
+            title = { Text("Выключить приватное облако?") },
+            text = {
+                Text(
+                    "Серверная копия будет заменена текущими данными и файлами этого телефона в открытом виде, и веб-кабинет снова получит к ним доступ. " +
+                        "Если на других устройствах ещё включён приватный режим, обновите их.",
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !vm.cloudBusy, onClick = { askOff = false; vm.disablePrivateCloud() }) { Text("Выключить") }
+            },
+            dismissButton = { TextButton(onClick = { askOff = false }) { Text("Отмена") } },
+        )
     }
 }
 
