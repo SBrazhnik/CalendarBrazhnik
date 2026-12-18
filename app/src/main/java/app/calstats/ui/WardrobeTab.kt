@@ -37,6 +37,7 @@ import app.calstats.MainViewModel
 import app.calstats.work.GARMENT_CATEGORIES
 import app.calstats.work.GARMENT_SEASONS
 import app.calstats.work.Garment
+import app.calstats.work.Outfit
 import app.calstats.work.PersonSize
 import app.calstats.work.SplitMath
 import app.calstats.work.newId
@@ -54,13 +55,20 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var editPerson by remember { mutableStateOf<PersonSize?>(null) }
     var selPerson by remember { mutableStateOf<String?>(null) }
     var selMeasure by remember { mutableStateOf("chest") }
-    val fab = if (view == 0) ("Вещь" to { add = true }) else ("Человек" to { addPerson = true })
+    var addOutfit by remember { mutableStateOf(false) }
+    var editOutfit by remember { mutableStateOf<Outfit?>(null) }
+    val fab = when (view) {
+        0 -> "Вещь" to { add = true }
+        3 -> "Образ" to { addOutfit = true }
+        else -> "Человек" to { addPerson = true }
+    }
     ModuleScaffold("Гардероб", snackbar, fab = fab) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = view == 0, onClick = { view = 0 }, label = { Text("Вещи") })
                 FilterChip(selected = view == 1, onClick = { view = 1 }, label = { Text("Список") })
                 FilterChip(selected = view == 2, onClick = { view = 2 }, label = { Text("Силуэт") })
+                FilterChip(selected = view == 3, onClick = { view = 3 }, label = { Text("Образы") })
             }
         }
         if (view == 0) {
@@ -167,7 +175,7 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        } else {
+        } else if (view == 2) {
             val person = w.personSizes.firstOrNull { it.id == selPerson } ?: w.personSizes.firstOrNull()
             if (w.personSizes.isNotEmpty()) item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -184,12 +192,54 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        } else {
+            val outfits = w.outfits.sortedWith(
+                compareByDescending<Outfit> { it.lastWorn == today.toString() }.thenByDescending { it.created },
+            )
+            if (w.wardrobe.isEmpty()) item {
+                Text(
+                    "Сначала добавьте вещи, потом можно будет собирать из них образы.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (outfits.isEmpty()) item {
+                Text(
+                    "Образ — это набор вещей на один выход. Соберите комплект, примерьте цвета на силуэте и отмечайте «Надеть» — вещи и образ посчитают носки.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            outfits.forEach { o ->
+                item(key = "outfit_" + o.id) {
+                    val items = o.itemIds.mapNotNull { id -> w.wardrobe.firstOrNull { it.id == id } }
+                    OutfitCard(
+                        o, items, today.toString(),
+                        onOpen = { editOutfit = o },
+                        onWear = {
+                            vm.updateWork { ws ->
+                                val now = today.toString()
+                                val ids = items.map { it.id }.toSet()
+                                ws.copy(
+                                    outfits = ws.outfits.map {
+                                        if (it.id == o.id) it.copy(wears = it.wears + 1, lastWorn = now) else it
+                                    },
+                                    wardrobe = ws.wardrobe.map { g ->
+                                        if (g.id in ids) g.copy(wears = g.wears + 1, lastWorn = now) else g
+                                    },
+                                )
+                            }
+                            vm.message = "Образ «${o.name}» надет"
+                        },
+                    )
+                }
+            }
         }
     }
     if (add) GarmentDialog(vm, Garment(newId(), "")) { add = false }
     edit?.let { g -> GarmentDialog(vm, g) { edit = null } }
     if (addPerson) PersonSizeDialog(vm, PersonSize(newId(), "")) { addPerson = false }
     editPerson?.let { p -> PersonSizeDialog(vm, p) { editPerson = null } }
+    if (addOutfit) OutfitDialog(vm, newOutfit()) { addOutfit = false }
+    editOutfit?.let { o -> OutfitDialog(vm, o) { editOutfit = null } }
 }
 
 @Composable
@@ -254,7 +304,12 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
         dismissButton = {
             Row {
                 if (exists) TextButton(onClick = {
-                    vm.updateWork { ws -> ws.copy(wardrobe = ws.wardrobe.filter { it.id != g.id }) }
+                    vm.updateWork { ws ->
+                        ws.copy(
+                            wardrobe = ws.wardrobe.filter { it.id != g.id },
+                            outfits = ws.outfits.map { o -> o.copy(itemIds = o.itemIds - g.id) },
+                        )
+                    }
                     onDismiss()
                 }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = onDismiss) { Text("Отмена") }

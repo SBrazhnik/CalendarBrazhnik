@@ -93,6 +93,7 @@ import app.calstats.health.FoodSearch
 import app.calstats.health.HealthLink
 import app.calstats.work.Activity
 import app.calstats.work.Advice
+import app.calstats.work.BodyMeasure
 import app.calstats.work.FOOD_BASE
 import app.calstats.work.FoodItem
 import app.calstats.work.HealthMath
@@ -100,8 +101,10 @@ import app.calstats.work.HealthOps
 import app.calstats.work.HealthStats
 import app.calstats.work.HealthProfile
 import app.calstats.work.Meal
+import app.calstats.work.MeasureOps
 import app.calstats.work.Sex
 import app.calstats.work.WeightGoal
+import app.calstats.work.newId
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -110,7 +113,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
-internal enum class HView(val title: String) { TODAY("День"), HABITS("Привычки"), FOOD("Питание"), MENU("Меню"), BODY("Шаги"), SLEEPV("Сон"), TRAIN("Тренировки"), WEIGHT("Вес"), VITALS("Давление и анализы"), MEDS("Лекарства"), BREATH("Дыхание"), CYCLE("Цикл"), STATS("Статистика"), PROFILE("Профиль") }
+internal enum class HView(val title: String) { TODAY("День"), HABITS("Привычки"), FOOD("Питание"), MENU("Меню"), BODY("Шаги"), SLEEPV("Сон"), TRAIN("Тренировки"), WEIGHT("Вес"), MEASURE("Замеры"), VITALS("Давление и анализы"), MEDS("Лекарства"), BREATH("Дыхание"), CYCLE("Цикл"), STATS("Статистика"), PROFILE("Профиль") }
 
 private val PROT = Color(0xFF4A6A8A)
 private val FAT = Color(0xFFC9A46A)
@@ -156,6 +159,7 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 // Меню на неделю и рецепты (бывший модуль «Меню»)
                 HView.MENU -> androidx.compose.runtime.CompositionLocalProvider(LocalEmbedded provides true, LocalGroupTitle provides null, LocalModuleHeader provides null) { MealsTab(vm, snackbar) }
                 HView.BODY, HView.SLEEPV, HView.WEIGHT -> BodyView(vm, view) { weightDialog = true }
+                HView.MEASURE -> MeasureView(vm)
                 // Тренировки: модуль «Тренировки» целиком (программы, подходы, веса, рекорды) + сводка Samsung Health сверху
                 HView.TRAIN -> androidx.compose.runtime.CompositionLocalProvider(
                     LocalEmbedded provides true,
@@ -357,6 +361,156 @@ private fun RhythmRing(
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+private fun BodyMeasure.value(key: String): String = when (key) {
+    "chest" -> chest
+    "waist" -> waist
+    "hips" -> hips
+    "neck" -> neck
+    "sleeve" -> sleeve
+    "back" -> back
+    "inseam" -> inseam
+    "foot" -> foot
+    else -> ""
+}
+
+private fun BodyMeasure.number(key: String): Double? = value(key).replace(',', '.').toDoubleOrNull()
+
+/** «Замеры»: обхваты и длины, график выбранной мерки; новые замеры попадают и в гардероб. */
+@Composable
+private fun MeasureView(vm: MainViewModel) {
+    val w = vm.work
+    var metric by rememberSaveable { mutableStateOf("waist") }
+    var add by remember { mutableStateOf(false) }
+    val sorted = w.bodyMeasures.sortedBy { it.date }
+    val latest = sorted.lastOrNull()
+    val zone = BODY_ZONES.firstOrNull { it.key == metric } ?: BODY_ZONES.first()
+    val values = sorted.mapNotNull { it.number(metric) }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        BodyFigure(Modifier.width(96.dp).height(184.dp), highlight = zone)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Замеры тела", style = MaterialTheme.typography.titleMedium)
+                            Text(zone.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                latest?.value(zone.key)?.ifBlank { "—" } ?: "—",
+                                style = MaterialTheme.typography.headlineMedium,
+                            )
+                            Text(
+                                latest?.let { runCatching { "от " + Fmt.dateNoYear(LocalDate.parse(it.date)) }.getOrDefault(it.date) } ?: "Добавьте первый замер",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedButton(onClick = { add = true }) { Text("Добавить замер") }
+                        }
+                    }
+                    Text(
+                        "Замеры сохраняются в истории и обновляют человека «Я» в гардеробе, поэтому силуэт и образы сразу видят новые мерки.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                BODY_ZONES.forEach { z ->
+                    FilterChip(selected = metric == z.key, onClick = { metric = z.key }, label = { Text(z.label) })
+                }
+            }
+        }
+        if (latest == null) item {
+            Text("Замеров пока нет. Нажмите «Добавить замер» — появятся график и история.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (values.isNotEmpty()) item {
+            ChartCard(
+                "Динамика: ${zone.label}",
+                if (values.size < 2) "Добавьте ещё один замер — появится график" else "Измерений: ${values.size} · ${Fmt.dateNoYear(LocalDate.parse(sorted.first { it.number(metric) != null }.date))} — ${Fmt.dateNoYear(LocalDate.parse(latest!!.date))}",
+            ) { WeightLine(values) }
+        }
+        if (latest != null) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Последний замер", style = MaterialTheme.typography.titleMedium)
+                    BODY_ZONES.forEach { z ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(z.label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(latest.value(z.key).ifBlank { "—" } + " см", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (latest.note.isNotBlank()) Text(latest.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    if (add) MeasureDialog(vm) { add = false }
+}
+
+@Composable
+private fun MeasureDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val last = vm.work.bodyMeasures.maxByOrNull { it.date }
+    var date by remember { mutableStateOf(vm.today) }
+    var chest by remember { mutableStateOf(last?.chest.orEmpty()) }
+    var waist by remember { mutableStateOf(last?.waist.orEmpty()) }
+    var hips by remember { mutableStateOf(last?.hips.orEmpty()) }
+    var neck by remember { mutableStateOf(last?.neck.orEmpty()) }
+    var sleeve by remember { mutableStateOf(last?.sleeve.orEmpty()) }
+    var back by remember { mutableStateOf(last?.back.orEmpty()) }
+    var inseam by remember { mutableStateOf(last?.inseam.orEmpty()) }
+    var foot by remember { mutableStateOf(last?.foot.orEmpty()) }
+    var note by remember { mutableStateOf("") }
+    fun num(v: String) = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' || it == '+' || it == ' ' }
+    val anyValue = listOf(chest, waist, hips, neck, sleeve, back, inseam, foot).any { it.isNotBlank() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Замер тела") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickDate(ctx, date) { date = it } }) { Text("Дата: " + Fmt.date(date)) }
+                Text("Обхваты, см", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(chest, { chest = num(it) }, Modifier.weight(1f), label = { Text("Грудь") }, singleLine = true)
+                    OutlinedTextField(waist, { waist = num(it) }, Modifier.weight(1f), label = { Text("Талия") }, singleLine = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(hips, { hips = num(it) }, Modifier.weight(1f), label = { Text("Бёдра") }, singleLine = true)
+                    OutlinedTextField(neck, { neck = num(it) }, Modifier.weight(1f), label = { Text("Шея") }, singleLine = true)
+                }
+                Text("Длины, см", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(sleeve, { sleeve = num(it) }, Modifier.weight(1f), label = { Text("Рукав") }, singleLine = true)
+                    OutlinedTextField(back, { back = num(it) }, Modifier.weight(1f), label = { Text("Спина") }, singleLine = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(inseam, { inseam = num(it) }, Modifier.weight(1f), label = { Text("Шаг. шов") }, singleLine = true)
+                    OutlinedTextField(foot, { foot = num(it) }, Modifier.weight(1f), label = { Text("Стопа") }, singleLine = true)
+                }
+                OutlinedTextField(note, { note = it }, label = { Text("Заметка") })
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = anyValue, onClick = {
+                vm.updateWork { ws ->
+                    MeasureOps.add(
+                        ws,
+                        BodyMeasure(
+                            newId(), date.toString(), chest.trim(), waist.trim(), hips.trim(), neck.trim(),
+                            sleeve.trim(), back.trim(), inseam.trim(), foot.trim(), note.trim(),
+                        ),
+                    )
+                }
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 @Composable
@@ -1025,14 +1179,19 @@ private fun Bars(values: List<Double>, days: List<LocalDate>, color: Color, goal
 
 @Composable
 private fun WeightLine(values: List<Double>) {
+    if (values.isEmpty()) return
     val c = MaterialTheme.colorScheme.primary
     Canvas(Modifier.fillMaxWidth().height(70.dp)) {
-        val mn = values.min() - 0.5
-        val mx = values.max() + 0.5
-        val step = size.width / (values.size - 1)
-        val pts = values.mapIndexed { i, v -> Offset(i * step, (size.height - (v - mn) / (mx - mn) * size.height).toFloat()) }
-        pts.zipWithNext().forEach { (a, b) -> drawLine(c, a, b, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round) }
-        pts.forEach { drawCircle(c, 3.dp.toPx(), it) }
+        if (values.size == 1) {
+            drawCircle(c, 4.dp.toPx(), Offset(size.width / 2f, size.height / 2f))
+        } else {
+            val mn = values.min() - 0.5
+            val mx = values.max() + 0.5
+            val step = size.width / (values.size - 1)
+            val pts = values.mapIndexed { i, v -> Offset(i * step, (size.height - (v - mn) / (mx - mn) * size.height).toFloat()) }
+            pts.zipWithNext().forEach { (a, b) -> drawLine(c, a, b, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round) }
+            pts.forEach { drawCircle(c, 3.dp.toPx(), it) }
+        }
     }
 }
 
