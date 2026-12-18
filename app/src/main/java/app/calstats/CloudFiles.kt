@@ -42,12 +42,16 @@ object CloudFiles {
         val key = "h:$name"
         val stamp = "${f.length()}:${f.lastModified()}:"
         sp(ctx).getString(key, null)?.takeIf { it.startsWith(stamp) }?.let { return it.removePrefix(stamp) }
-        val md = MessageDigest.getInstance("SHA-1")
         val plain = AtRestFiles.materialize(ctx, f)
-        try {
-            plain.inputStream().use { i -> val buf = ByteArray(64 * 1024); while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        val h = try {
+            if (PrivateCloud.isOn(ctx)) {
+                PrivateCloud.fileDigest(ctx, plain)
+            } else {
+                val md = MessageDigest.getInstance("SHA-1")
+                plain.inputStream().use { i -> val buf = ByteArray(64 * 1024); while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+                md.digest().joinToString("") { "%02x".format(it) }
+            }
         } finally { if (plain != f) plain.delete() }
-        val h = md.digest().joinToString("") { "%02x".format(it) }
         sp(ctx).edit().putString(key, stamp + h).apply()
         return h
     }
@@ -77,12 +81,23 @@ object CloudFiles {
         val plain = AtRestFiles.materialize(ctx, f)
         var c: HttpURLConnection? = null
         try {
-            val conn = open(ctx, url("file", name, "&mime=" + URLEncoder.encode(mime(name), "UTF-8") + "&updated=" + f.lastModified()))
+            val private = PrivateCloud.isOn(ctx)
+            val bytes = if (private) plain.readBytes() else null
+            val encrypted = bytes?.let { PrivateCloud.sealFile(ctx, it) }
+            val digest = bytes?.let { PrivateCloud.digestBytes(ctx, it) }
+            val extra = "&mime=" + URLEncoder.encode(mime(name), "UTF-8") + "&updated=" + f.lastModified() +
+                (if (private && digest != null) "&plain_sha=$digest" else "")
+            val conn = open(ctx, url("file", name, extra))
             c = conn
             conn.requestMethod = "POST"; conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/octet-stream")
-            conn.setFixedLengthStreamingMode(plain.length())
-            conn.outputStream.use { o -> plain.inputStream().use { it.copyTo(o) } }
+            if (encrypted != null) {
+                conn.setFixedLengthStreamingMode(encrypted.size)
+                conn.outputStream.use { it.write(encrypted) }
+            } else {
+                conn.setFixedLengthStreamingMode(plain.length())
+                conn.outputStream.use { o -> plain.inputStream().use { it.copyTo(o) } }
+            }
             if (conn.responseCode !in 200..299) {
                 val err = conn.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
                 val msg = runCatching { (Cloud.json.parseToJsonElement(err).jsonObject["error"] as JsonPrimitive).content }.getOrNull()
@@ -100,15 +115,21 @@ object CloudFiles {
             if (c.responseCode != 200) throw Cloud.ApiError(c.responseCode, "Файл не скачался (${c.responseCode})")
             val f = File(ctx.filesDir, name)
             f.parentFile?.mkdirs()
-            c.inputStream.use { i -> AtRestFiles.writeFromStream(ctx, f, i) }
+            if (PrivateCloud.isOn(ctx)) {
+                val enc = c.inputStream.use { it.readBytes() }
+                val plain = PrivateCloud.openFile(ctx, enc) ?: throw Cloud.ApiError(500, "Файл не расшифровался приватным ключом")
+                AtRestFiles.writeFromStream(ctx, f, plain.inputStream())
+            } else {
+                c.inputStream.use { i -> AtRestFiles.writeFromStream(ctx, f, i) }
+            }
             if (updated > 0) f.setLastModified(updated)
         } finally { c.disconnect() }
     }
 
     /** Забыть прошлую синхронизацию файлов (смена аккаунта или места хранения). */
-    fun reset(ctx: Context) = sp(ctx).edit().remove("m").apply()
+    fun reset(ctx: Context) = sp(ctx).edit().clear().apply()
 
-    fun sync(ctx: Context) {
+    fun sync(ctx: Context, forceUploadAll: Boolean = false) {
         if (!Cloud.loggedIn(ctx) || !Cloud.isCloud(ctx)) return
         val o = Cloud.request(ctx, "files")
         val remote = (o["items"] as? JsonArray).orEmpty().map { it.jsonObject }.associate {
@@ -130,7 +151,7 @@ object CloudFiles {
                         val ls = sha(ctx, n, lf)
                         when {
                             ls == r.first -> now[n] = ls
-                            m == ls || (m != r.first && r.second > lf.lastModified()) -> { download(ctx, n, r.second); now[n] = r.first }
+                            m == ls || (!forceUploadAll && m != r.first && r.second > lf.lastModified()) -> { download(ctx, n, r.second); now[n] = r.first }
                             quotaError == null -> { upload(ctx, n, lf); now[n] = ls }
                             else -> now[n] = m ?: ls
                         }

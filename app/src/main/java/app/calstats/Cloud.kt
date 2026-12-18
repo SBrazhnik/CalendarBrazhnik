@@ -134,6 +134,8 @@ object Cloud {
         if (o.str("token") == null) throw ApiError(500, "Сервер не выдал вход")
         val t = o.str("token")
         val u = o["user"]?.jsonObject
+        val incomingEmail = u?.str("email") ?: email
+        if (PrivateCloud.owner(ctx).isNotBlank() && !PrivateCloud.owner(ctx).equals(incomingEmail, true)) PrivateCloud.forget(ctx)
         CloudFiles.reset(ctx); baseFile(ctx).delete()
         val e = sp(ctx).edit().putString("email", u?.str("email") ?: email)
             .putString("name", u?.str("name") ?: name.orEmpty()).putString("phone", u?.str("phone") ?: "")
@@ -169,6 +171,7 @@ object Cloud {
     fun logout(ctx: Context) {
         runCatching { request(ctx, "logout", "{}") }
         sp(ctx).edit().remove("token").putInt("version", 0).apply()
+        PrivateCloud.forget(ctx)
         CloudFiles.reset(ctx); baseFile(ctx).delete()
     }
 
@@ -184,11 +187,13 @@ object Cloud {
      * Синхронизация: если на сервере новее, а на телефоне ничего не менялось — забираем с сервера;
      * если менялось только на телефоне — отправляем; если и там и там — конфликт.
      */
-    fun sync(ctx: Context, w: Workspace, extras: () -> JsonObject, force: Force = Force.NONE): Result {
+    fun sync(ctx: Context, w: Workspace, extras: () -> JsonObject, force: Force = Force.NONE, forceFileUpload: Boolean = false, allowPrivateOff: Boolean = false): Result {
         val me = request(ctx, "me")
         (me["user"] as? JsonObject)?.str("storage")?.let { saveStorage(ctx, it) }
         // Только на телефоне — ничего не отправляем и не забираем
         if (!isCloud(ctx)) { clearDirty(ctx); setError(ctx, null); return Result.Same }
+        val remotePrivate = (me["user"] as? JsonObject)?.int("e2ee") == 1
+        if (remotePrivate && !PrivateCloud.isOn(ctx) && !allowPrivateOff) throw PrivateCloud.Locked()
         (me["user"] as? JsonObject)?.let { u -> sp(ctx).edit().putLong("used", u.long("used") ?: 0).putLong("quota", u.long("quota") ?: -1).apply() }
         var server = (me["data"] as? JsonObject)?.int("version") ?: 0
         val local = version(ctx)
@@ -217,7 +222,7 @@ object Cloud {
                 val v = runCatching { push(ctx, w, extras(), if (force == Force.PUSH) server else local, force == Force.PUSH) }
                 val e = v.exceptionOrNull()
                 // На сервере успели поменять — в следующий раз сольём
-                if (e is ApiError && e.code == 409) return sync(ctx, w, extras, force)
+                if (e is ApiError && e.code == 409) return sync(ctx, w, extras, force, forceFileUpload, allowPrivateOff)
                 if (e != null) throw e
                 result = Result.Pushed(v.getOrThrow())
             }
@@ -225,9 +230,22 @@ object Cloud {
         sp(ctx).edit().putLong("last", System.currentTimeMillis()).apply()
         setError(ctx, null)
         // Фото и файлы — после данных
-        runCatching { CloudFiles.sync(ctx) }.onFailure { setError(ctx, it.message) }
+        runCatching { CloudFiles.sync(ctx, forceUploadAll = forceFileUpload) }.onFailure { setError(ctx, it.message) }
         return result
     }
+
+    /** Флаг приватного облака по данным аккаунта (без скачивания самих данных). */
+    fun remotePrivate(ctx: Context): Boolean {
+        val me = request(ctx, "me")
+        return (me["user"] as? JsonObject)?.int("e2ee") == 1
+    }
+
+    /** Проверить пароль приватного облака на текущей серверной версии. */
+    fun verifyPrivate(ctx: Context, password: String): Boolean = runCatching {
+        val o = request(ctx, "pull")
+        val data = o["data"] as? JsonObject ?: return@runCatching false
+        PrivateCloud.openWithPassword(data, password) != null
+    }.getOrDefault(false)
 
     fun used(ctx: Context) = sp(ctx).getLong("used", 0)
     /** -1 — без лимита. */
@@ -254,7 +272,8 @@ object Cloud {
             extras.forEach { (k, v) -> append(",\"").append(k).append("\":").append(v.toString()) }
             append('}')
         }
-        val body = "{\"base\":$base,\"force\":$force,\"device\":" + JsonPrimitive(device) + ",\"data\":" + data + "}"
+        val dataForSend = if (PrivateCloud.isOn(ctx)) PrivateCloud.sealData(ctx, data).toString() else data
+        val body = "{\"base\":$base,\"force\":$force,\"device\":" + JsonPrimitive(device) + ",\"data\":" + dataForSend + "}"
         val o = request(ctx, "push", body, gzip = true)
         if (o["conflict"] != null) throw ApiError(409, "На сервере есть новые изменения")
         val v = o.int("version") ?: base
@@ -266,14 +285,15 @@ object Cloud {
     /** Версия и данные с сервера без применения. */
     private fun pullRaw(ctx: Context): Pair<Int, JsonElement>? {
         val o = request(ctx, "pull")
-        val data = o["data"] as? JsonObject ?: return null
+        val data = (o["data"] as? JsonObject)?.let { PrivateCloud.openData(ctx, it) } ?: return null
         return (o.int("version") ?: 0) to (data["workspace"] ?: return null)
     }
 
     private fun pull(ctx: Context): Workspace? {
         val o = request(ctx, "pull")
         val v = o.int("version") ?: 0
-        val data = o["data"] as? JsonObject ?: return null
+        val raw = o["data"] as? JsonObject ?: return null
+        val data = PrivateCloud.openData(ctx, raw)
         val ws = data["workspace"] ?: return null
         val w = WorkStore.json.decodeFromJsonElement(Workspace.serializer(), ws)
         // Посылки живут отдельно

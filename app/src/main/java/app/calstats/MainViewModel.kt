@@ -1364,6 +1364,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Аккаунт и синхронизация с zritm.ru ----------
     var cloudBusy by mutableStateOf(false)
         private set
+    var cloudPrivateLocked by mutableStateOf(false)
+        private set
+    var cloudPrivateChecked by mutableStateOf(false)
+        private set
     var cloudConflict by mutableStateOf<Cloud.Result.Conflict?>(null)
     var cloudVer by mutableStateOf(0)
         private set
@@ -1393,35 +1397,154 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         cloudJob = viewModelScope.launch { kotlinx.coroutines.delay(60_000); cloudSync(quiet = true) }
     }
 
-    fun cloudSync(force: Cloud.Force = Cloud.Force.NONE, quiet: Boolean = false) {
+    private fun cloudExtras(ctx: android.app.Application): kotlinx.serialization.json.JsonObject {
+        val now = System.currentTimeMillis()
+        val ids = calendars.filter { it.visible }.map { it.id }.toSet()
+        val evs = runCatching { CalendarRepository(ctx).instances(now - 31L * 86_400_000, now + 92L * 86_400_000) }.getOrDefault(instances)
+            .filter { it.calendarId in ids }.distinctEvents()
+        return Cloud.extras(ctx, evs, calendars, { directionName(it) }, birthdays, uiJson())
+    }
+
+    private suspend fun doCloudSync(
+        ctx: android.app.Application,
+        force: Cloud.Force,
+        quiet: Boolean,
+        forceFileUpload: Boolean,
+        allowPrivateOff: Boolean = false,
+    ) {
+        try {
+            val w = work
+            val r = Cloud.sync(ctx, w, { cloudExtras(ctx) }, force, forceFileUpload, allowPrivateOff)
+            withContext(Dispatchers.Main) {
+                when (r) {
+                    is Cloud.Result.Pulled -> { updateWork { r.w }; Cloud.clearDirty(ctx); cloudJob?.cancel(); if (!quiet) message = "☁ Данные загружены с сервера" }
+                    is Cloud.Result.Pushed -> if (!quiet) message = "☁ Отправлено на сервер"
+                    is Cloud.Result.Conflict -> cloudConflict = r
+                    Cloud.Result.Same -> if (!quiet) message = "☁ Всё уже синхронизировано"
+                }
+                cloudPrivateLocked = false
+                cloudPrivateChecked = true
+                // Автообновление зашифрованной копии (банковские карты, ключи чата, настройки)
+                cloudVaultSync()
+            }
+        } catch (e: Exception) {
+            Cloud.fail(ctx, e)
+            withContext(Dispatchers.Main) {
+                if (e is PrivateCloud.Locked) cloudPrivateLocked = true
+                cloudPrivateChecked = true
+                if (!quiet) message = "☁ " + (e.message ?: "Нет связи с сервером")
+            }
+        } finally {
+            withContext(Dispatchers.Main) { cloudBusy = false; cloudVer++ }
+        }
+    }
+
+    fun cloudSync(force: Cloud.Force = Cloud.Force.NONE, quiet: Boolean = false, forceFileUpload: Boolean = false) {
         val ctx = getApplication<android.app.Application>()
         if (!Cloud.loggedIn(ctx) || cloudBusy) return
         cloudBusy = true
+        viewModelScope.launch(Dispatchers.IO) { doCloudSync(ctx, force, quiet, forceFileUpload) }
+    }
+
+    /** Проверить, включён ли приватный режим на сервере (для карточки настроек). */
+    fun checkPrivateCloud() {
+        val ctx = getApplication<android.app.Application>()
+        if (!Cloud.loggedIn(ctx) || !Cloud.isCloud(ctx) || PrivateCloud.isOn(ctx)) {
+            cloudPrivateLocked = false
+            cloudPrivateChecked = true
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
+            val r = runCatching { Cloud.remotePrivate(ctx) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (r != null) cloudPrivateLocked = r
+                cloudPrivateChecked = true
+            }
+        }
+    }
+
+    /** Включить приватное облако: сначала докачать/выгрузить файлы, затем шифровать всё. */
+    fun enablePrivateCloud(pass: String) {
+        val ctx = getApplication<android.app.Application>()
+        if (cloudBusy) return
+        cloudBusy = true
+        viewModelScope.launch {
             try {
-                val w = work
-                val r = Cloud.sync(ctx, w, {
-                    val now = System.currentTimeMillis()
-                    val ids = calendars.filter { it.visible }.map { it.id }.toSet()
-                    val evs = runCatching { CalendarRepository(ctx).instances(now - 31L * 86_400_000, now + 92L * 86_400_000) }.getOrDefault(instances)
-                        .filter { it.calendarId in ids }.distinctEvents()
-                    Cloud.extras(ctx, evs, calendars, { directionName(it) }, birthdays, uiJson())
-                }, force)
+                if (!Cloud.loggedIn(ctx) || !Cloud.isCloud(ctx)) throw IllegalStateException("Сначала включите облачное хранение")
+                withContext(Dispatchers.IO) {
+                    CloudFiles.sync(ctx)
+                    PrivateCloud.set(ctx, pass)
+                }
+                withContext(Dispatchers.Main) { cloudPrivateLocked = false }
+                doCloudSync(ctx, Cloud.Force.PUSH, quiet = false, forceFileUpload = true)
+            } catch (e: Exception) {
+                Cloud.fail(ctx, e)
                 withContext(Dispatchers.Main) {
-                    when (r) {
-                        is Cloud.Result.Pulled -> { updateWork { r.w }; Cloud.clearDirty(ctx); cloudJob?.cancel(); if (!quiet) message = "☁ Данные загружены с сервера" }
-                        is Cloud.Result.Pushed -> if (!quiet) message = "☁ Отправлено на сервер"
-                        is Cloud.Result.Conflict -> cloudConflict = r
-                        Cloud.Result.Same -> if (!quiet) message = "☁ Всё уже синхронизировано"
-                    }
-                    // Автообновление зашифрованной копии (банковские карты, ключи чата, настройки)
-                    cloudVaultSync()
+                    message = "Не удалось включить приватное облако: ${e.message ?: "ошибка"}"
+                    cloudBusy = false
+                    cloudVer++
+                }
+            }
+        }
+    }
+
+    /** Выключить приватное облако: открытые данные и файлы заменят серверную копию. */
+    fun disablePrivateCloud() {
+        val ctx = getApplication<android.app.Application>()
+        if (cloudBusy) return
+        cloudBusy = true
+        viewModelScope.launch {
+            try {
+                val cloud = Cloud.loggedIn(ctx) && Cloud.isCloud(ctx)
+                withContext(Dispatchers.IO) {
+                    if (cloud) CloudFiles.sync(ctx)
+                    PrivateCloud.clear(ctx)
+                }
+                if (cloud) doCloudSync(ctx, Cloud.Force.PUSH, quiet = false, forceFileUpload = true, allowPrivateOff = true)
+                else withContext(Dispatchers.Main) {
+                    cloudPrivateLocked = false
+                    cloudPrivateChecked = true
+                    cloudBusy = false
+                    cloudVer++
+                    message = "Приватное облако выключено"
                 }
             } catch (e: Exception) {
                 Cloud.fail(ctx, e)
-                if (!quiet) withContext(Dispatchers.Main) { message = "☁ " + (e.message ?: "Нет связи с сервером") }
-            } finally {
-                withContext(Dispatchers.Main) { cloudBusy = false; cloudVer++ }
+                withContext(Dispatchers.Main) {
+                    message = "Не удалось выключить приватное облако: ${e.message ?: "ошибка"}"
+                    cloudBusy = false
+                    cloudVer++
+                }
+            }
+        }
+    }
+
+    /** Ввести пароль приватного облака на новом устройстве. */
+    fun unlockPrivateCloud(pass: String) {
+        val ctx = getApplication<android.app.Application>()
+        if (cloudBusy) return
+        cloudBusy = true
+        viewModelScope.launch {
+            try {
+                val ok = withContext(Dispatchers.IO) { Cloud.verifyPrivate(ctx, pass) }
+                if (!ok) {
+                    withContext(Dispatchers.Main) {
+                        message = "Неверный пароль приватного облака"
+                        cloudBusy = false
+                        cloudVer++
+                    }
+                    return@launch
+                }
+                withContext(Dispatchers.IO) { PrivateCloud.set(ctx, pass) }
+                withContext(Dispatchers.Main) { cloudPrivateLocked = false; cloudBusy = false; cloudPrivateChecked = true; cloudVer++ }
+                cloudSync()
+            } catch (e: Exception) {
+                Cloud.fail(ctx, e)
+                withContext(Dispatchers.Main) {
+                    message = "Не удалось открыть приватное облако: ${e.message ?: "ошибка"}"
+                    cloudBusy = false
+                    cloudVer++
+                }
             }
         }
     }
@@ -1511,7 +1634,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cloudLogout() {
         val ctx = getApplication<android.app.Application>()
-        viewModelScope.launch(Dispatchers.IO) { Cloud.logout(ctx); Installs.reset(ctx); withContext(Dispatchers.Main) { cloudVer++ } }
+        viewModelScope.launch(Dispatchers.IO) {
+            Cloud.logout(ctx); Installs.reset(ctx)
+            withContext(Dispatchers.Main) { cloudPrivateLocked = false; cloudPrivateChecked = false; cloudVer++ }
+        }
     }
 
     fun onResume() {
