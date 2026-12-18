@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.calstats.AtRestFiles
 import app.calstats.MainViewModel
 import app.calstats.work.CardsKit
 import app.calstats.work.LoyaltyCard
@@ -107,7 +108,8 @@ private fun saveImage(ctx: Context, uri: Uri): String? = runCatching {
     while (maxOf(o.outWidth, o.outHeight) / s > 1600) s *= 2
     val b = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = s }) } ?: return null
     val name = newId() + ".jpg"
-    File(cardsDir(ctx), name).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+    val bytes = java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+    AtRestFiles.writeBytes(ctx, File(cardsDir(ctx), name), bytes)
     name
 }.getOrNull()
 
@@ -144,7 +146,7 @@ fun importPkpass(ctx: Context, uri: Uri): LoyaltyCard? = runCatching {
         }
     }
     val card = CardsKit.fromPassJson(json ?: return null, newId()) ?: return null
-    val logoName = logo?.let { b -> (newId() + ".png").also { File(cardsDir(ctx), it).writeBytes(b) } }
+    val logoName = logo?.let { b -> (newId() + ".png").also { AtRestFiles.writeBytes(ctx, File(cardsDir(ctx), it), b) } }
     card.copy(logo = logoName)
 }.getOrNull()
 
@@ -152,7 +154,7 @@ fun importPkpass(ctx: Context, uri: Uri): LoyaltyCard? = runCatching {
 private fun FileImage(name: String?, modifier: Modifier, crop: Boolean = true) {
     val ctx = LocalContext.current
     val bmp by produceState<Bitmap?>(null, name) {
-        value = name?.let { withContext(Dispatchers.IO) { File(cardsDir(ctx), it).takeIf { f -> f.exists() }?.let { f -> BitmapFactory.decodeFile(f.path) } } }
+        value = name?.let { withContext(Dispatchers.IO) { val f = File(cardsDir(ctx), it); f.takeIf { f -> f.exists() }?.let { f -> BitmapFactory.decodeFile(AtRestFiles.materialize(ctx, f).path) } } }
     }
     bmp?.let { Image(it.asImageBitmap(), null, modifier, contentScale = if (crop) ContentScale.Crop else ContentScale.Fit) }
 }

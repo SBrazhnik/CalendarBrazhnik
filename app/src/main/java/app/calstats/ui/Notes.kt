@@ -121,6 +121,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import app.calstats.AtRestFiles
 import app.calstats.Fmt
 import app.calstats.MainViewModel
 import app.calstats.RecorderService
@@ -604,7 +605,8 @@ private fun NoteThumb(vm: MainViewModel, f: NoteFile, modifier: Modifier) {
     val bmp by produceState<android.graphics.Bitmap?>(null, f.path) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val file = File(ctx.filesDir, f.path)
+                val file = AtRestFiles.materialize(ctx, File(ctx.filesDir, f.path))
+                if (!file.isFile) return@runCatching null
                 val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.path, o)
                 var s = 1; while (o.outWidth / s > 600) s *= 2
@@ -690,12 +692,22 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
     var cameraFile by remember { mutableStateOf<File?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = cameraFile ?: return@rememberLauncherForActivityResult
-        if (ok && f.length() > 0) updateNote { it.copy(files = it.files + NoteFile(newId(), "Фото " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HH:mm", RU)) + ".jpg", "image/jpeg", f.relativeTo(ctx.filesDir).path, f.length())) }
-        else f.delete()
+        if (ok && f.length() > 0) {
+            val target = File(RecorderService.dir(ctx, id), f.name)
+            val size = f.length()
+            if (AtRestFiles.encryptPlainInto(ctx, f, target)) {
+                updateNote { it.copy(files = it.files + NoteFile(newId(), "Фото " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HH:mm", RU)) + ".jpg", "image/jpeg", target.relativeTo(ctx.filesDir).path, size)) }
+            }
+        }
+        f.delete()
     }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) RecorderService.start(ctx, id) else vm.message = "Нужен доступ к микрофону" }
     val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) { val f = File(RecorderService.dir(ctx, id), "photo-${System.currentTimeMillis()}.jpg"); cameraFile = f; camera.launch(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)) }
+        if (ok) {
+            val f = File(File(ctx.cacheDir, "camera").apply { mkdirs() }, "photo-${System.currentTimeMillis()}.jpg")
+            cameraFile = f
+            camera.launch(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
+        }
     }
     val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { t ->
@@ -833,7 +845,7 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                 }
                 if (note.files.isNotEmpty()) Attachments(vm, note) { f ->
                     updateNote { it.copy(files = it.files.filter { x -> x.id != f.id }) }
-                    File(ctx.filesDir, f.path).delete()
+                    AtRestFiles.delete(ctx, File(ctx.filesDir, f.path))
                 }
                 if (labels.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { labels.forEach { LabelChip(it) } }
                 Text(
@@ -913,17 +925,19 @@ private fun copyIn(ctx: Context, noteId: String, uri: Uri): NoteFile? = runCatch
     val fid = newId()
     val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").takeLast(80)
     val f = File(RecorderService.dir(ctx, noteId), "$fid-$safe")
-    r.openInputStream(uri)?.use { i -> f.outputStream().use { i.copyTo(it) } } ?: return null
+    val written = try {
+        r.openInputStream(uri)?.use { i -> AtRestFiles.writeFromStream(ctx, f, i, 25L * 1024 * 1024) } ?: return null
+    } catch (e: Exception) { f.delete(); return null }
     var dur = 0L
     if (mime.startsWith("audio/") || mime.startsWith("video/")) dur = runCatching {
         val m = android.media.MediaMetadataRetriever()
-        try { m.setDataSource(f.path); m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } finally { m.release() }
+        try { m.setDataSource(AtRestFiles.materialize(ctx, f).path); m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } finally { m.release() }
     }.getOrDefault(0L)
-    NoteFile(fid, name, mime, f.relativeTo(ctx.filesDir).path, if (size > 0) size else f.length(), dur)
+    NoteFile(fid, name, mime, f.relativeTo(ctx.filesDir).path, if (size > 0) size else written, dur)
 }.getOrNull()
 
 private fun openFile(ctx: Context, f: NoteFile) {
-    val file = File(ctx.filesDir, f.path)
+    val file = AtRestFiles.materialize(ctx, File(ctx.filesDir, f.path))
     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
     try {
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, f.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -982,7 +996,7 @@ private fun Attachments(vm: MainViewModel, n: Note, onDelete: (NoteFile) -> Unit
             dismissButton = {
                 Row {
                     TextButton(onClick = {
-                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(ctx.filesDir, f.path))
+                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", AtRestFiles.materialize(ctx, File(ctx.filesDir, f.path)))
                         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(f.mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name))
                         ask = null
                     }) { Text("Отправить") }
@@ -1009,7 +1023,7 @@ private fun AudioRow(f: NoteFile, onLong: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp).clickable {
                 val p = player ?: MediaPlayer().also { mp ->
-                    runCatching { mp.setDataSource(File(ctx.filesDir, f.path).path); mp.prepare() }.onFailure { return@clickable }
+                    runCatching { mp.setDataSource(AtRestFiles.materialize(ctx, File(ctx.filesDir, f.path)).path); mp.prepare() }.onFailure { return@clickable }
                     mp.setOnCompletionListener { playing = false; posMs = 0 }
                     player = mp
                 }

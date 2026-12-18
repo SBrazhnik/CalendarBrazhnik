@@ -111,7 +111,7 @@ object Backup {
 
     private fun files(ctx: Context): List<File> {
         val base = ctx.filesDir
-        return DIRS.flatMap { d -> File(base, d).walkTopDown().filter { it.isFile }.toList() } +
+        return DIRS.flatMap { d -> File(base, d).walkTopDown().filter { it.isFile && !it.name.startsWith(".") }.toList() } +
             FILES.map { File(base, it) }.filter { it.isFile }
     }
 
@@ -128,7 +128,8 @@ object Backup {
                 z.closeEntry()
                 for (f in list) {
                     z.putNextEntry(ZipEntry("files/" + f.relativeTo(base).invariantSeparatorsPath))
-                    f.inputStream().use { it.copyTo(z) }
+                    val plain = AtRestFiles.materialize(ctx, f)
+                    try { plain.inputStream().use { it.copyTo(z) } } finally { if (plain != f) plain.delete() }
                     z.closeEntry()
                 }
             }
@@ -149,7 +150,7 @@ object Backup {
                 z.closeEntry()
             }
             add("backup.json", data)
-            for (f in list) add("files/" + f.relativeTo(base).invariantSeparatorsPath, f.readBytes())
+            for (f in list) add("files/" + f.relativeTo(base).invariantSeparatorsPath, AtRestFiles.readBytes(ctx, f))
         }
         return list.size
     }
@@ -176,7 +177,7 @@ object Backup {
         if (j.optString("app") != DataStore.APP_MARK) error("это не копия этого приложения")
         // Заменяем папки целиком, только когда архив прочитан полностью
         DIRS.forEach { File(base, it).deleteRecursively() }
-        for ((f, data) in staged) { f.parentFile?.mkdirs(); f.writeBytes(data) }
+        for ((f, data) in staged) { f.parentFile?.mkdirs(); AtRestFiles.writeBytes(ctx, f, data) }
         return j
     }
 
