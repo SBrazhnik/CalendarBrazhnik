@@ -246,6 +246,7 @@ switch ($route) {
         $u = auth();
         $role = role_of($u);
         out(['ok' => true, 'user' => user_out($u) + ['role' => $role, 'roleName' => ROLES[$role], 'admin' => $role === 'admin', 'stats' => can_stats($u),
+                'e2ee' => (int) ($u['e2ee'] ?? 0),
                 'storage' => storage_of((int) $u['id']), 'used' => used_bytes((int) $u['id']), 'quota' => quota_bytes((int) $u['id'])],
             'data' => meta((int) $u['id'])]);
     }
@@ -499,6 +500,9 @@ switch ($route) {
             $pdo->prepare('INSERT INTO zr_data (user_id, version, updated, device, size, body) VALUES (?, ?, ?, ?, ?, ?)')
                 ->execute([$uid, $ver, now(), $dev, strlen($json), $gz]);
         }
+        // Флаг приватного облака ставит приложение: в data лежит шифрованный конверт e2ee=1.
+        $e2ee = (isset($obj->data->e2ee) && (int) $obj->data->e2ee === 1) ? 1 : 0;
+        $pdo->prepare('UPDATE zr_users SET e2ee = ? WHERE id = ?')->execute([$e2ee, $uid]);
         $pdo->commit();
         out(['ok' => true, 'version' => $ver, 'updated' => now()]);
     }
@@ -1053,6 +1057,10 @@ switch ($route) {
             $st->execute([$uid, $name]);
             check_quota($uid, strlen($raw), (int) ($st->fetchColumn() ?: 0));
             $sha = sha1($raw);
+            // Приватное облако присылает HMAC открытого файла: сервер хранит его для сверки,
+            // а сам файл лежит в базе зашифрованным на телефоне.
+            $plainSha = strtolower((string) ($_GET['plain_sha'] ?? ''));
+            if (preg_match('~^[0-9a-f]{40}$~', $plainSha)) $sha = $plainSha;
             $mime = substr(preg_replace('~[^a-z0-9/.+-]~', '', strtolower((string) ($_GET['mime'] ?? 'application/octet-stream'))), 0, 100);
             $upd = (int) ($_GET['updated'] ?? 0) ?: now();
             $pdo->prepare('DELETE FROM zr_files WHERE user_id = ? AND name = ?')->execute([$uid, $name]);
@@ -1087,6 +1095,7 @@ switch ($route) {
         db()->prepare('UPDATE zr_users SET storage = ? WHERE id = ?')->execute([$mode, (int) $u['id']]);
         // Только на телефоне — копию на сервере удаляем
         if ($mode === 'local') foreach (['zr_data', 'zr_history', 'zr_files'] as $t) db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([(int) $u['id']]);
+        if ($mode === 'local') db()->prepare('UPDATE zr_users SET e2ee = 0 WHERE id = ?')->execute([(int) $u['id']]);
         out(['ok' => true, 'storage' => $mode]);
     }
 

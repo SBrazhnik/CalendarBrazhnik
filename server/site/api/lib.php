@@ -124,6 +124,9 @@ function migrate(PDO $pdo): void {
     // Роли доступа: admin — всё и управление доступами, analyst — статистика установок, user — только свои данные
     try { $pdo->query('SELECT role FROM zr_users LIMIT 1'); }
     catch (Throwable $e) { $pdo->exec("ALTER TABLE zr_users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'user'"); }
+    // Приватное облако: флаг ставит приложение, когда данные и файлы шифруются на телефоне (E2EE).
+    try { $pdo->query('SELECT e2ee FROM zr_users LIMIT 1'); }
+    catch (Throwable $e) { $pdo->exec('ALTER TABLE zr_users ADD COLUMN e2ee INT NOT NULL DEFAULT 0'); }
     // Где хранятся данные: local — только на телефоне (по умолчанию), cloud — ещё и на сервере
     try { $pdo->query('SELECT storage FROM zr_users LIMIT 1'); }
     catch (Throwable $e) {
@@ -248,7 +251,7 @@ function auth(): array {
     $t = bearer();
     if (strlen($t) < 32) fail(401, 'Нужно войти');
     $hash = hash('sha256', $t);
-    $st = db()->prepare('SELECT u.id, u.email, u.name, u.phone, t.used FROM zr_tokens t JOIN zr_users u ON u.id = t.user_id WHERE t.hash = ?');
+    $st = db()->prepare('SELECT u.id, u.email, u.name, u.phone, u.e2ee, t.used FROM zr_tokens t JOIN zr_users u ON u.id = t.user_id WHERE t.hash = ?');
     $st->execute([$hash]);
     $u = $st->fetch();
     if (!$u) fail(401, 'Сессия истекла — войдите заново');
