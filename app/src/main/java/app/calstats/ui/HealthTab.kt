@@ -3,6 +3,7 @@
 package app.calstats.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -127,7 +128,7 @@ private val SLEEP = Color(0xFF6C4F7A)
 fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var view by navView(vm, "health", HView.TODAY)
     var foodFor by remember { mutableStateOf<Pair<LocalDate, Meal>?>(null) }
-    var weightDialog by remember { mutableStateOf(false) }
+    var weightDialog by remember { mutableStateOf<LocalDate?>(null) }
     var day by remember { mutableStateOf(vm.today) }
     LaunchedEffect(Unit) {
         vm.refreshHealth()
@@ -161,12 +162,12 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             val female = vm.work.healthProfile?.sex == app.calstats.work.Sex.FEMALE || vm.work.cycles.isNotEmpty()
             SubTabs("health", HView.entries.filter { it != HView.CYCLE || female }.map { it.name to it.title }, view.name, Modifier.padding(horizontal = 16.dp)) { view = HView.valueOf(it) }
             when (view) {
-                HView.TODAY -> TodayView(vm, day, { day = it }, onFood = { foodFor = day to it }, onProfile = { view = HView.PROFILE }, onWeight = { weightDialog = true }, onView = { view = it })
+                HView.TODAY -> TodayView(vm, day, { day = it }, onFood = { foodFor = day to it }, onProfile = { view = HView.PROFILE }, onWeight = { weightDialog = day }, onView = { view = it })
                 HView.FOOD -> FoodView(vm, day, { day = it }) { foodFor = day to it }
                 HView.HABITS -> HabitsBody(vm)
                 // Меню на неделю и рецепты (бывший модуль «Меню»)
                 HView.MENU -> androidx.compose.runtime.CompositionLocalProvider(LocalEmbedded provides true, LocalGroupTitle provides null, LocalModuleHeader provides null) { MealsTab(vm, snackbar) }
-                HView.BODY, HView.SLEEPV, HView.WEIGHT -> BodyView(vm, view) { weightDialog = true }
+                HView.BODY, HView.SLEEPV, HView.WEIGHT -> BodyView(vm, view, day, { day = it }) { weightDialog = day }
                 HView.MEASURE -> MeasureView(vm)
                 // Тренировки: модуль «Тренировки» целиком (программы, подходы, веса, рекорды) + сводка Samsung Health сверху
                 HView.TRAIN -> androidx.compose.runtime.CompositionLocalProvider(
@@ -185,7 +186,7 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     }
 
     foodFor?.let { (d, m) -> FoodSheet(vm, d, m) { foodFor = null } }
-    if (weightDialog) WeightDialog(vm) { weightDialog = false }
+    weightDialog?.let { d -> WeightDialog(vm, d) { weightDialog = null } }
 }
 
 // ======================= СЕГОДНЯ =======================
@@ -676,6 +677,10 @@ private fun SourcesCard(vm: MainViewModel) {
                     try { ctx.startActivity(HealthLink.settingsIntent()) } catch (_: Exception) { vm.message = "Health Connect не найден" }
                 }) { Text("Открыть Health Connect") }
             }
+            val sh = remember { ctx.packageManager.getLaunchIntentForPackage("com.sec.android.app.shealth") }
+            if (sh != null) TextButton(onClick = {
+                runCatching { ctx.startActivity(sh.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) { Text("Открыть Samsung Health") }
         }
     }
 }
@@ -1020,28 +1025,31 @@ private fun CustomFoodDialog(name0: String, onDismiss: () -> Unit, onSave: (Food
 // ======================= АКТИВНОСТЬ =======================
 
 @Composable
-private fun BodyView(vm: MainViewModel, part: HView, onWeight: () -> Unit) {
+private fun BodyView(vm: MainViewModel, part: HView, day: LocalDate, onDay: (LocalDate) -> Unit, onWeight: () -> Unit) {
     val h = vm.health
     val p = vm.work.healthProfile
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { DayPicker(vm, day, onDay) }
         if (part != HView.WEIGHT && (vm.healthGranted == 0 || h == null)) {
             item { ConnectCard(vm) }
         } else if (h != null && part != HView.WEIGHT) {
             if (part == HView.BODY) item {
-                val i = h.days.indexOf(vm.today)
+                val i = h.days.indexOf(day)
                 val st = if (i >= 0) h.steps.getOrElse(i) { 0 } else 0
                 val goal = p?.stepsGoal ?: 8000
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Сегодня", style = MaterialTheme.typography.titleMedium)
+                        Text(if (day == vm.today) "Сегодня" else Fmt.dayTitle(day, vm.today), style = MaterialTheme.typography.titleMedium)
                         Metric("🚶", "$st", "шагов из $goal", Modifier.fillMaxWidth())
                         LinearProgressIndicator(progress = { (st.toFloat() / goal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
                             color = CARB, trackColor = CARB.copy(alpha = 0.18f), drawStopIndicator = {})
-                        Text("За 2 недели: " + h.steps.takeLast(14).sum() + " шагов · дней с целью: " + h.steps.takeLast(14).count { it >= goal },
+                        if (i < 0) Text("За этот день Health Connect не вернул шаги — данные загружены за последние ${h.days.size} дней.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Text("За 2 недели: " + h.steps.takeLast(14).sum() + " шагов · дней с целью: " + h.steps.takeLast(14).count { it >= goal },
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -1050,6 +1058,24 @@ private fun BodyView(vm: MainViewModel, part: HView, onWeight: () -> Unit) {
             if (part == HView.BODY) item {
                 ChartCard("Шаги за 2 недели", "в среднем ${h.steps.dropLast(1).takeLast(7).let { if (it.isEmpty()) 0 else it.average().toLong() }} за неделю") {
                     Bars(h.steps.takeLast(14).map { it.toDouble() }, h.days.takeLast(14), CARB, (p?.stepsGoal ?: 8000).toDouble())
+                }
+            }
+            if (part == HView.SLEEPV) item {
+                val i = h.days.indexOf(day)
+                val sleep = if (i >= 0) h.sleepMin.getOrElse(i) { 0 } else 0
+                val goal = p?.sleepGoalMin ?: 480
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (day == vm.today) "Сегодня" else Fmt.dayTitle(day, vm.today), style = MaterialTheme.typography.titleMedium)
+                        Metric("😴", if (sleep > 0) Fmt.duration(sleep) else "—", "сон за ночь · цель ${Fmt.duration(goal.toLong())}", Modifier.fillMaxWidth())
+                        if (i >= 0) LinearProgressIndicator(
+                            progress = { (sleep.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                            color = SLEEP, trackColor = SLEEP.copy(alpha = 0.18f), drawStopIndicator = {},
+                        )
+                        if (i < 0) Text("За этот день Health Connect не вернул сон — данные загружены за последние ${h.days.size} дней.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             if (part == HView.SLEEPV) item {
@@ -1073,6 +1099,22 @@ private fun BodyView(vm: MainViewModel, part: HView, onWeight: () -> Unit) {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+        if (part == HView.WEIGHT) item {
+            val logged = vm.work.weightLog.lastOrNull { it.date == day.toString() }
+            val kg = logged?.kg ?: if (day == vm.today) h?.weightKg else null
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (day == vm.today) "Сегодня" else Fmt.dayTitle(day, vm.today), style = MaterialTheme.typography.titleMedium)
+                    Metric("⚖", kg?.let { "%.1f".format(it) } ?: "—", "вес, кг", Modifier.fillMaxWidth())
+                    when {
+                        logged != null -> Text("Запись за этот день", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        kg != null -> Text("Последнее значение из Health Connect", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else -> Text("На этот день запись о весе не найдена. Кнопка «Записать» добавит вес за выбранный день.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -1227,13 +1269,13 @@ private fun WeightLine(values: List<Double>) {
 }
 
 @Composable
-private fun WeightDialog(vm: MainViewModel, onDismiss: () -> Unit) {
-    val last = vm.work.weightLog.lastOrNull()?.kg ?: vm.health?.weightKg ?: vm.work.healthProfile?.weightKg
-    var text by remember { mutableStateOf(last?.let { "%.1f".format(it) } ?: "") }
+private fun WeightDialog(vm: MainViewModel, date: LocalDate, onDismiss: () -> Unit) {
+    val last = vm.work.weightLog.lastOrNull { it.date <= date.toString() }?.kg ?: vm.health?.weightKg ?: vm.work.healthProfile?.weightKg
+    var text by remember(date) { mutableStateOf(last?.let { "%.1f".format(it) } ?: "") }
     val kg = text.replace(',', '.').toDoubleOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Вес сегодня") },
+        title = { Text(if (date == vm.today) "Вес сегодня" else "Вес за ${Fmt.dayTitle(date, vm.today)}") },
         text = {
             OutlinedTextField(
                 text, { text = it }, label = { Text("кг") }, singleLine = true,
@@ -1242,7 +1284,7 @@ private fun WeightDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = {
-                vm.updateWork { HealthOps.addWeight(it, vm.today, kg!!) }
+                vm.updateWork { HealthOps.addWeight(it, date, kg!!) }
                 onDismiss()
             }, enabled = kg != null && kg in 25.0..350.0) { Text("Сохранить") }
         },
