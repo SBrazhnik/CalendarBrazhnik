@@ -30,7 +30,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import app.calstats.work.PersonSize
@@ -46,7 +48,7 @@ val BODY_ZONES = listOf(
     BodyZone("back", "Спина", 0.36f, 0.33f),
     BodyZone("sleeve", "Рукав", 0.68f, 0.36f),
     BodyZone("inseam", "Шаг. шов", 0.59f, 0.73f),
-    BodyZone("foot", "Стопа", 0.59f, 0.93f),
+    BodyZone("foot", "Стопа", 0.59f, 0.915f),
 )
 
 fun PersonSize.measure(key: String): String = when (key) {
@@ -71,34 +73,101 @@ fun BodyFigure(
 ) {
     val line = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else color
     val accent = if (highlightColor == Color.Unspecified) MaterialTheme.colorScheme.primary else highlightColor
+    val bodyFill = MaterialTheme.colorScheme.primary.copy(alpha = 0.17f)
     Canvas(modifier) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
-        val stroke = 4.5.dp.toPx()
-        fun seg(a: Offset, b: Offset) = drawLine(line, a, b, strokeWidth = stroke, cap = StrokeCap.Round)
-        // голова и шея
-        drawCircle(line, h * 0.062f, Offset(cx, h * 0.12f), style = Stroke(stroke))
-        seg(Offset(cx, h * 0.185f), Offset(cx, h * 0.235f))
-        // корпус
+        val stroke = 2.4.dp.toPx()
+
+        fun capsule(a: Offset, b: Offset, width: Float, fill: Color = bodyFill) {
+            drawLine(line, a, b, strokeWidth = width + stroke * 1.7f, cap = StrokeCap.Round)
+            drawLine(fill, a, b, strokeWidth = width, cap = StrokeCap.Round)
+        }
+
+        // мягкий фон и тень под ногами
+        drawOval(accent.copy(alpha = 0.055f), Offset(cx - w * 0.43f, h * 0.03f), Size(w * 0.86f, h * 0.90f))
+        drawOval(line.copy(alpha = 0.10f), Offset(cx - w * 0.25f, h * 0.955f), Size(w * 0.50f, h * 0.028f))
+
+        // ноги: два объёмных сегмента с коленом
+        val hipL = Offset(cx - w * 0.075f, h * 0.515f)
+        val kneeL = Offset(cx - w * 0.10f, h * 0.705f)
+        val ankleL = Offset(cx - w * 0.102f, h * 0.885f)
+        val hipR = Offset(cx + w * 0.075f, h * 0.515f)
+        val kneeR = Offset(cx + w * 0.10f, h * 0.705f)
+        val ankleR = Offset(cx + w * 0.102f, h * 0.885f)
+        capsule(hipL, kneeL, w * 0.095f)
+        capsule(kneeL, ankleL, w * 0.074f)
+        capsule(hipR, kneeR, w * 0.095f)
+        capsule(kneeR, ankleR, w * 0.074f)
+
+        fun foot(centerX: Float) {
+            val top = Offset(centerX - w * 0.075f, h * 0.895f)
+            val sz = Size(w * 0.15f, h * 0.036f)
+            drawOval(bodyFill, top, sz)
+            drawOval(line, top, sz, style = Stroke(stroke))
+        }
+        foot(cx - w * 0.115f)
+        foot(cx + w * 0.115f)
+
+        // руки: плечо → локоть → кисть
+        val shoulderL = Offset(cx - w * 0.18f, h * 0.272f)
+        val elbowL = Offset(cx - w * 0.255f, h * 0.405f)
+        val wristL = Offset(cx - w * 0.235f, h * 0.545f)
+        val shoulderR = Offset(cx + w * 0.18f, h * 0.272f)
+        val elbowR = Offset(cx + w * 0.255f, h * 0.405f)
+        val wristR = Offset(cx + w * 0.235f, h * 0.545f)
+        capsule(shoulderL, elbowL, w * 0.064f)
+        capsule(elbowL, wristL, w * 0.054f)
+        capsule(shoulderR, elbowR, w * 0.064f)
+        capsule(elbowR, wristR, w * 0.054f)
+        listOf(wristL, wristR).forEach { c ->
+            drawCircle(bodyFill, w * 0.034f, c)
+            drawCircle(line, w * 0.034f, c, style = Stroke(stroke))
+        }
+
+        // шея
+        drawRoundRect(
+            bodyFill,
+            topLeft = Offset(cx - w * 0.052f, h * 0.178f),
+            size = Size(w * 0.104f, h * 0.09f),
+            cornerRadius = CornerRadius(w * 0.045f, w * 0.045f),
+        )
         drawRoundRect(
             line,
-            topLeft = Offset(cx - w * 0.19f, h * 0.23f),
-            size = Size(w * 0.38f, h * 0.325f),
-            cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+            topLeft = Offset(cx - w * 0.052f, h * 0.178f),
+            size = Size(w * 0.104f, h * 0.09f),
+            cornerRadius = CornerRadius(w * 0.045f, w * 0.045f),
             style = Stroke(stroke),
         )
-        // руки
-        seg(Offset(cx - w * 0.19f, h * 0.27f), Offset(cx - w * 0.33f, h * 0.57f))
-        seg(Offset(cx + w * 0.19f, h * 0.27f), Offset(cx + w * 0.33f, h * 0.57f))
-        // ноги и стопы
-        seg(Offset(cx - w * 0.09f, h * 0.555f), Offset(cx - w * 0.11f, h * 0.89f))
-        seg(Offset(cx + w * 0.09f, h * 0.555f), Offset(cx + w * 0.11f, h * 0.89f))
-        seg(Offset(cx - w * 0.11f, h * 0.89f), Offset(cx - w * 0.16f, h * 0.94f))
-        seg(Offset(cx + w * 0.11f, h * 0.89f), Offset(cx + w * 0.16f, h * 0.94f))
+
+        // плавный корпус с плечами, талией и бёдрами
+        val torso = Path().apply {
+            moveTo(cx - w * 0.18f, h * 0.252f)
+            cubicTo(cx - w * 0.245f, h * 0.252f, cx - w * 0.245f, h * 0.33f, cx - w * 0.165f, h * 0.385f)
+            cubicTo(cx - w * 0.13f, h * 0.415f, cx - w * 0.12f, h * 0.47f, cx - w * 0.145f, h * 0.52f)
+            lineTo(cx + w * 0.145f, h * 0.52f)
+            cubicTo(cx + w * 0.12f, h * 0.47f, cx + w * 0.13f, h * 0.415f, cx + w * 0.165f, h * 0.385f)
+            cubicTo(cx + w * 0.245f, h * 0.33f, cx + w * 0.245f, h * 0.252f, cx + w * 0.18f, h * 0.252f)
+            close()
+        }
+        drawPath(torso, bodyFill)
+        drawPath(torso, line, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+        // голова
+        val head = Offset(cx, h * 0.118f)
+        val headR = h * 0.064f
+        drawCircle(bodyFill, headR, head)
+        drawCircle(line, headR, head, style = Stroke(stroke))
+        drawArc(
+            line.copy(alpha = 0.35f), 205f, 130f, false,
+            topLeft = Offset(head.x - headR, head.y - headR), size = Size(headR * 2, headR * 2),
+            style = Stroke(stroke, cap = StrokeCap.Round),
+        )
+
         highlight?.let { z ->
             val c = Offset(w * z.x, h * z.y)
-            drawCircle(accent.copy(alpha = 0.16f), radius = h * 0.055f, center = c)
+            drawCircle(accent.copy(alpha = 0.18f), radius = h * 0.055f, center = c)
             drawCircle(accent, radius = h * 0.055f, center = c, style = Stroke(2.dp.toPx()))
         }
     }
