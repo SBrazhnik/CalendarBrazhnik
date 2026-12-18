@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -126,6 +127,7 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
     var logDialog by remember { mutableStateOf(false) }
     var estimateDialog by remember { mutableStateOf(false) }
     var labelDialog by remember { mutableStateOf(false) }
+    var depDialog by remember { mutableStateOf(false) }
     var addSub by remember { mutableStateOf(false) }
     var comment by remember { mutableStateOf("") }
     val project = w.project(issue.projectId)
@@ -310,6 +312,14 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                                 }
                             }
                         }
+                    }
+                    FieldRow("Зависит от") {
+                        val deps = issue.blockedBy.mapNotNull { w.issue(it) }
+                        Text(
+                            if (deps.isEmpty()) "Нет" else deps.joinToString(", ") { w.key(it) },
+                            Modifier.clickable { depDialog = true },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     FieldRow("Начало") {
                         DateField(issue.startDate) { d -> save { it.copy(start = d?.toString()) } }
@@ -578,6 +588,51 @@ fun IssueScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
                 }) { Text("Добавить") }
             },
             dismissButton = { TextButton(onClick = { labelDialog = false }) { Text("Отмена") } },
+        )
+    }
+
+    if (depDialog) {
+        var selected by remember(issue.id) { mutableStateOf(issue.blockedBy.toSet()) }
+        val candidates = w.issues.filter { it.projectId == issue.projectId && it.id != issue.id }
+            .sortedWith(compareBy<Issue> { it.status == Status.DONE }.thenBy { it.number })
+        AlertDialog(
+            onDismissRequest = { depDialog = false },
+            title = { Text("Зависит от") },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "Отметьте задачи, которые должны быть готовы раньше этой. В графе стрелка пойдёт от них к этой задаче.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (candidates.isEmpty()) Text("В проекте нет других задач.", style = MaterialTheme.typography.bodySmall)
+                    candidates.forEach { to ->
+                        val cycle = to.id !in selected && WorkOps.dependsOn(w.issues, to.id, issue.id)
+                        Row(
+                            Modifier.fillMaxWidth().clickable(enabled = !cycle) {
+                                selected = if (to.id in selected) selected - to.id else selected + to.id
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = to.id in selected, onCheckedChange = null, enabled = !cycle)
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("${w.key(to)} · ${to.title}", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (cycle) Text("Нельзя выбрать: получится замкнутый круг зависимостей", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    save { it.copy(blockedBy = selected.toList()) }
+                    depDialog = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { depDialog = false }) { Text("Отмена") } },
         )
     }
 

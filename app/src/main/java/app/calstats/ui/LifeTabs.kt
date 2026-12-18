@@ -995,6 +995,7 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         item {
             Hint("Передавайте показания в одном месте: приложение покажет расход за месяц" + if (w.meters.any { it.tariff > 0 }) " и сумму к оплате." else ". Укажите тариф — посчитает и сумму.")
         }
+        item { HomePlanCard(vm) }
         if (w.meters.isEmpty()) {
             item {
                 OutlinedButton(onClick = { vm.updateWork { it.copy(meters = METER_TEMPLATES.take(3).map { m -> m.copy(id = newId()) }) } }, modifier = Modifier.fillMaxWidth()) {

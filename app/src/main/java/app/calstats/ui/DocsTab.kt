@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -110,7 +113,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private enum class DView(val title: String) { DOCS("Документы"), BIZ("Личная визитка"), SUBS("Подписки") }
+private enum class DView(val title: String) { DOCS("Документы"), TIMELINE("Сроки"), BIZ("Личная визитка"), SUBS("Подписки") }
 
 private val OK_C = Color(0xFF4F7A5A)
 private val SOON_C = Color(0xFFC27B44)
@@ -150,12 +153,13 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                     onClick = {
                         when (view) {
                             DView.DOCS -> vm.push(Screen.DocEdit(null))
+                            DView.TIMELINE -> vm.push(Screen.DocEdit(null))
                             DView.BIZ -> addBiz = true
                             else -> addSub = true
                         }
                     },
                     icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
-                    text = { Text(when (view) { DView.DOCS -> "Документ"; DView.BIZ -> "Визитка"; else -> "Подписка" }) },
+                    text = { Text(when (view) { DView.DOCS -> "Документ"; DView.TIMELINE -> "Документ"; DView.BIZ -> "Визитка"; else -> "Подписка" }) },
                 )
             }
         },
@@ -168,6 +172,7 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                 view == DView.SUBS -> SubsView(vm)
                 locked -> LockedView(vm)
                 view == DView.BIZ -> BizCardsView(vm)
+                view == DView.TIMELINE -> DocsTimeline(vm)
                 else -> DocsList(vm)
             }
         }
@@ -228,6 +233,85 @@ private fun LockedView(vm: MainViewModel) {
         Text("Документы защищены", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
         Button(onClick = { unlock(ctx) { vm.docsUnlocked = true } }) { Text("Открыть") }
+    }
+}
+
+// ======================= СРОКИ ДОКУМЕНТОВ =======================
+
+@Composable
+private fun DocsTimeline(vm: MainViewModel) {
+    val today = vm.today
+    val docs = vm.work.documents.filter { !it.archived && it.expiry != null }.sortedBy { it.expiry }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Text("Сроки документов", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        when {
+                            docs.isEmpty() -> "Документов со сроком нет"
+                            DocsMath.attention(docs, today).isEmpty() -> "Всё в порядке"
+                            else -> "${DocsMath.attention(docs, today).size} " + Fmt.plural(DocsMath.attention(docs, today).size.toLong(), "требует", "требуют", "требуют") + " внимания"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(
+                        "Шкала от сегодняшнего дня: сверху — что закончится раньше. Нажмите на документ, чтобы открыть его.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+        if (docs.isEmpty()) item {
+            Text(
+                "Добавьте паспорт, страховку, гарантию или справку и укажите срок действия — документ появится на этой шкале.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        }
+        if (docs.any { it.expiry!!.isBefore(today) }) {
+            item { Text("Просрочено", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+        }
+        items(docs, key = { it.id }) { d ->
+            val date = d.expiry!!
+            val days = DocsMath.daysLeft(d, today) ?: 0
+            val st = DocsMath.state(d, today)
+            val daysText = when {
+                days < 0 -> "просрочено ${-days} ${Fmt.plural(-days, "день", "дня", "дней")} назад"
+                days == 0L -> "сегодня"
+                else -> "через $days ${Fmt.plural(days, "день", "дня", "дней")}"
+            }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
+                Column(Modifier.width(62.dp).padding(top = 2.dp), horizontalAlignment = Alignment.End) {
+                    Text(Fmt.dateNoYear(date), style = MaterialTheme.typography.labelLarge)
+                    Text(date.year.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Box(Modifier.width(26.dp).fillMaxHeight()) {
+                    Box(Modifier.width(2.dp).fillMaxHeight().align(Alignment.TopCenter).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)))
+                    Box(Modifier.size(11.dp).align(Alignment.TopCenter).clip(CircleShape).background(stateColor(st)))
+                }
+                Card(
+                    onClick = { vm.push(Screen.DocEdit(d.id)) },
+                    modifier = Modifier.weight(1f).padding(bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(d.kind.emoji, fontSize = 22.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (d.owner.isNotBlank()) Text(d.owner, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (d.remindDays > 0) Text("Напомню за ${d.remindDays} дн.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(daysText, style = MaterialTheme.typography.labelMedium, color = stateColor(st))
+                    }
+                }
+            }
+        }
     }
 }
 

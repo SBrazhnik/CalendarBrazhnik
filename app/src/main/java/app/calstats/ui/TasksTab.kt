@@ -3,7 +3,9 @@
 package app.calstats.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,7 +71,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -93,8 +101,11 @@ import app.calstats.work.newId
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
-private val TASK_VIEWS = listOf("ALL" to "Все задачи", "BOARD" to "Доска", "TREE" to "Дерево", "BACKLOG" to "Бэклог", "TIMELINE" to "Таймлайн", "TIME" to "Время", "MATRIX" to "Матрица")
+private val TASK_VIEWS = listOf("ALL" to "Все задачи", "BOARD" to "Доска", "TREE" to "Дерево", "DEPS" to "Граф", "BACKLOG" to "Бэклог", "TIMELINE" to "Таймлайн", "TIME" to "Время", "MATRIX" to "Матрица")
 
 /** Вкладка «Задачи» — таск-трекер в духе Jira. */
 @Composable
@@ -219,6 +230,7 @@ fun TasksTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             when (vm.taskView) {
                 "ALL" -> AllIssuesView(vm)
                 "TREE" -> ProjectTreeView(vm)
+                "DEPS" -> DependencyGraphView(vm)
                 "BACKLOG" -> BacklogView(vm)
                 "TIMELINE" -> GanttView(vm)
                 "TIME" -> TimeView(vm)
@@ -398,6 +410,155 @@ private fun ProjectTreeView(vm: MainViewModel) {
 }
 
 // ======================= ДОСКА =======================
+
+/** Живой граф зависимостей проекта: узлы — задачи, стрелки — «от чего зависит». */
+@Composable
+private fun DependencyGraphView(vm: MainViewModel) {
+    val w = vm.work
+    val pid = vm.currentProjectId
+    if (pid == null) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text("Выберите проект вверху — покажу граф зависимостей.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    val projectIssues = w.issues.filter { it.projectId == pid }.associateBy { it.id }
+    val nodeIds = LinkedHashSet<String>()
+    visibleIssues(vm).forEach { i ->
+        val blockers = i.blockedBy.filter { projectIssues.containsKey(it) }
+        if (blockers.isNotEmpty()) {
+            nodeIds += i.id
+            nodeIds += blockers
+        }
+    }
+    if (nodeIds.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "Пока нет зависимостей. Откройте задачу → «Зависит от» и отметьте, что должно быть готово раньше, — появится граф.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    val levelCache = HashMap<String, Int>()
+    fun levelOf(id: String, visiting: Set<String>): Int {
+        levelCache[id]?.let { return it }
+        if (id in visiting) return 0
+        val issue = projectIssues[id] ?: return 0
+        val blockers = issue.blockedBy.filter { it in nodeIds }
+        val level = if (blockers.isEmpty()) 0 else 1 + blockers.maxOf { levelOf(it, visiting + id) }
+        levelCache[id] = level
+        return level
+    }
+    nodeIds.forEach { levelOf(it, emptySet()) }
+    val groups = nodeIds.groupBy { levelCache[it] ?: 0 }.toSortedMap()
+    val rowOf = HashMap<String, Int>()
+    groups.forEach { (_, list) ->
+        list.sortedWith(
+            compareBy<String> { projectIssues[it]?.status == Status.DONE }
+                .thenBy { projectIssues[it]?.number ?: 0 },
+        ).forEachIndexed { idx, id -> rowOf[id] = idx }
+    }
+    val maxRows = (groups.values.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1)
+    val maxLevel = (levelCache.values.maxOrNull() ?: 0).coerceAtLeast(0)
+    val nodeW = 166.dp
+    val nodeH = 62.dp
+    val colStep = 224.dp
+    val rowStep = 82.dp
+    val pad = 16.dp
+    val graphW = pad * 2f + colStep * maxLevel.toFloat() + nodeW
+    val graphH = pad * 2f + rowStep * (maxRows - 1).toFloat() + nodeH
+    val density = LocalDensity.current
+    val centers = nodeIds.associateWith { id ->
+        val level = levelCache[id] ?: 0
+        val row = rowOf[id] ?: 0
+        Offset(
+            with(density) { (pad + colStep * level.toFloat() + nodeW / 2f).toPx() },
+            with(density) { (pad + rowStep * row.toFloat() + nodeH / 2f).toPx() },
+        )
+    }
+    val arrowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Text(
+                "Граф зависимостей проекта: стрелка идёт от задачи-условия к задаче, которая от неё зависит. Нажмите на задачу, чтобы открыть её.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        item {
+            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                Box(Modifier.width(graphW).height(graphH)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val half = nodeW.toPx() / 2f
+                        val curve = 20.dp.toPx()
+                        val head = 8.dp.toPx()
+                        nodeIds.forEach { id ->
+                            val issue = projectIssues[id] ?: return@forEach
+                            val target = centers[id] ?: return@forEach
+                            issue.blockedBy.filter { it in nodeIds }.forEach { blockerId ->
+                                val blocker = centers[blockerId] ?: return@forEach
+                                val dir = if (target.x >= blocker.x) 1f else -1f
+                                val start = Offset(blocker.x + dir * half, blocker.y)
+                                val end = Offset(target.x - dir * half, target.y)
+                                val ctrl = Offset((start.x + end.x) / 2f, (start.y + end.y) / 2f - curve)
+                                val path = Path().apply {
+                                    moveTo(start.x, start.y)
+                                    quadraticTo(ctrl.x, ctrl.y, end.x, end.y)
+                                }
+                                drawPath(path, arrowColor, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                                val ang = atan2((end.y - ctrl.y).toDouble(), (end.x - ctrl.x).toDouble())
+                                drawLine(
+                                    arrowColor, end,
+                                    Offset(end.x - head * cos(ang - 0.45).toFloat(), end.y - head * sin(ang - 0.45).toFloat()),
+                                    strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
+                                )
+                                drawLine(
+                                    arrowColor, end,
+                                    Offset(end.x - head * cos(ang + 0.45).toFloat(), end.y - head * sin(ang + 0.45).toFloat()),
+                                    strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
+                                )
+                            }
+                        }
+                    }
+                    nodeIds.forEach { id ->
+                        val issue = projectIssues[id] ?: return@forEach
+                        val c = centers[id] ?: return@forEach
+                        val x = with(density) { c.x.toDp() } - nodeW / 2f
+                        val y = with(density) { c.y.toDp() } - nodeH / 2f
+                        val border = when (issue.status) {
+                            Status.TODO -> MaterialTheme.colorScheme.outline
+                            Status.IN_PROGRESS -> MaterialTheme.colorScheme.primary
+                            Status.REVIEW -> MaterialTheme.colorScheme.tertiary
+                            Status.DONE -> MaterialTheme.colorScheme.secondary
+                        }
+                        Box(
+                            Modifier.offset(x = x, y = y).width(nodeW).height(nodeH)
+                                .clip(RoundedCornerShape(10.dp)).background(surfaceColor)
+                                .border(1.5.dp, border, RoundedCornerShape(10.dp))
+                                .clickable { vm.push(Screen.IssueDetail(issue.id)) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TypeIcon(issue.type, 14.dp)
+                                    Text(w.key(issue), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (issue.status == Status.DONE) Text("✓", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                                }
+                                Text(issue.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun BoardView(vm: MainViewModel) {
