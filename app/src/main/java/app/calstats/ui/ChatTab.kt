@@ -244,6 +244,8 @@ private fun ChatContent(vm: MainViewModel, snackbar: SnackbarHostState) {
             inbox = withContext(Dispatchers.IO) { Messenger.inbox(ctx) }
             loggedIn = true
             error = null
+            // ключи чата могли создаться только что — пусть попадут в облачную копию
+            vm.cloudVaultSync()
         } catch (e: Exception) {
             if (inbox == null) error = e.message ?: "Нет связи с сервером"
         }
