@@ -736,6 +736,12 @@ fun ReadingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 OutlinedButton(onClick = { openBook.launch(arrayOf("application/epub+zip", "application/x-fictionbook+xml", "application/zip", "text/plain", "application/octet-stream")) }, Modifier.weight(1f)) { Text("📂 Открыть файл") }
             }
         }
+        item {
+            BookShelf(
+                vm,
+                w.readBooks.sortedWith(compareBy<Book> { it.status == BookStatus.DONE }.thenByDescending { it.created }),
+            ) { b -> if (b.isEbook) vm.push(app.calstats.Screen.Reader(b.id)) else edit = b }
+        }
         if (w.readBooks.isEmpty()) item { Tip("Добавьте книгу или курс. Отмечайте, сколько прочитали, — приложение посчитает прогресс, серию дней и цель на год.") }
         BookStatus.entries.forEach { st ->
             val list = w.readBooks.filter { it.status == st }.let { l -> if (st == BookStatus.DONE) l.sortedByDescending { it.finished } else l.sortedByDescending { it.created } }

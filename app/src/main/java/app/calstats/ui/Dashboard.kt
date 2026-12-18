@@ -169,6 +169,7 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
                 item { NowCard(vm) }
+                item { DayRhythmCard(vm) }
                 item { MyDayCard(vm) }
             item { WeatherCard(vm) }
             }
