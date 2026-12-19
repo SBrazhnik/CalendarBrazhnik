@@ -59,6 +59,11 @@ object Changelog {
     data class Entry(val build: Int, val date: String, val title: String, val items: List<String>)
 
     val entries = listOf(
+        Entry(238, "19.12.2026", "Здоровье: полная загрузка сна и подсказки Health Connect", listOf(
+            "Сон, тренировки, вес и пульс покоя теперь читаются постранично — не теряются записи, если Health Connect отдаёт больше 1000 записей",
+            "В источниках данных появится подсказка, если сон не приходит ни из одного источника или Samsung Health не передаёт сон",
+            "В выбранном дне видно, если Health Connect не вернул сон за эту дату",
+        )),
         Entry(237, "19.12.2026", "Здоровье: Samsung Health, часы и Health Connect", listOf(
             "В «Источниках данных» прямо сказано: приложение не имеет доступа к аккаунту Samsung Health и читает только Health Connect",
             "Для Galaxy Watch: Samsung Health сначала должен получить данные с часов, а затем передать их в Health Connect; в Health Connect → Данные → Шаги видно, какие устройства реально прислали записи",
