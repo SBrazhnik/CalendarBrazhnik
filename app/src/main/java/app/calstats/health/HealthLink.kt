@@ -9,6 +9,7 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -62,6 +63,27 @@ object HealthLink {
 
     fun settingsIntent(): Intent = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** Читает все страницы: по умолчанию Health Connect отдаёт максимум 1000 записей за раз. */
+    private suspend fun <T : Record> readAll(
+        client: HealthConnectClient,
+        recordType: kotlin.reflect.KClass<T>,
+        timeRangeFilter: TimeRangeFilter,
+        pageSize: Int = 1000,
+    ): List<T> {
+        val out = ArrayList<T>()
+        var token: String? = null
+        var pages = 0
+        do {
+            val resp = client.readRecords(
+                ReadRecordsRequest(recordType = recordType, timeRangeFilter = timeRangeFilter, pageSize = pageSize, pageToken = token),
+            )
+            out += resp.records
+            token = resp.pageToken
+            pages++
+        } while (token != null && pages < 50)
+        return out
+    }
+
     /** Данные за последние [days] дней (включая сегодня). Каждый блок читается отдельно — нет разрешения, нет и блока. */
     suspend fun load(ctx: Context, days: Int = 14): HealthSnapshot {
         val client = HealthConnectClient.getOrCreate(ctx)
@@ -107,12 +129,7 @@ object HealthLink {
         val sleep = LongArray(days)
         if (has(SleepSessionRecord::class)) runCatching {
             val from = first.minusDays(1).atStartOfDay(zone).toInstant()
-            client.readRecords(
-                ReadRecordsRequest(
-                    recordType = SleepSessionRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(from, Instant.now()),
-                ),
-            ).records.forEach { s ->
+            readAll(client, SleepSessionRecord::class, TimeRangeFilter.between(from, Instant.now())).forEach { s ->
                 val wake = s.endTime.atZone(zone).toLocalDate()
                 val i = (wake.toEpochDay() - first.toEpochDay()).toInt()
                 val awake = s.stages.filter { it.stage == SleepSessionRecord.STAGE_TYPE_AWAKE || it.stage == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED }
@@ -123,12 +140,10 @@ object HealthLink {
 
         var resting: Int? = null
         if (has(RestingHeartRateRecord::class)) runCatching {
-            resting = client.readRecords(
-                ReadRecordsRequest(
-                    recordType = RestingHeartRateRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(today.minusDays(7).atStartOfDay(zone).toInstant(), Instant.now()),
-                ),
-            ).records.maxByOrNull { it.time }?.beatsPerMinute?.toInt()
+            resting = readAll(
+                client, RestingHeartRateRecord::class,
+                TimeRangeFilter.between(today.minusDays(7).atStartOfDay(zone).toInstant(), Instant.now()),
+            ).maxByOrNull { it.time }?.beatsPerMinute?.toInt()
         }
         var avg: Int? = null
         if (has(HeartRateRecord::class)) runCatching {
@@ -141,21 +156,17 @@ object HealthLink {
         }
         var weight: Double? = null
         if (has(WeightRecord::class)) runCatching {
-            weight = client.readRecords(
-                ReadRecordsRequest(
-                    recordType = WeightRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(today.minusDays(60).atStartOfDay(zone).toInstant(), Instant.now()),
-                ),
-            ).records.maxByOrNull { it.time }?.weight?.inKilograms
+            weight = readAll(
+                client, WeightRecord::class,
+                TimeRangeFilter.between(today.minusDays(60).atStartOfDay(zone).toInstant(), Instant.now()),
+            ).maxByOrNull { it.time }?.weight?.inKilograms
         }
         val workouts = ArrayList<Workout>()
         if (has(ExerciseSessionRecord::class)) runCatching {
-            client.readRecords(
-                ReadRecordsRequest(
-                    recordType = ExerciseSessionRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(first.atStartOfDay(zone).toInstant(), Instant.now()),
-                ),
-            ).records.sortedByDescending { it.startTime }.forEach { e ->
+            readAll(
+                client, ExerciseSessionRecord::class,
+                TimeRangeFilter.between(first.atStartOfDay(zone).toInstant(), Instant.now()),
+            ).sortedByDescending { it.startTime }.forEach { e ->
                 workouts += Workout(
                     e.title?.takeIf { it.isNotBlank() } ?: exerciseName(e.exerciseType),
                     e.startTime.atZone(zone).toLocalDate(),
