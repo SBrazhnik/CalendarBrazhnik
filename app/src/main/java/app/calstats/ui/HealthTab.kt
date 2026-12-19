@@ -661,6 +661,20 @@ private fun SourcesCard(vm: MainViewModel) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val sleepKinds = vm.healthSources.filter { "Сон" in it.kinds }
+            val samsungPresent = vm.healthSources.any { it.packageName.contains("shealth", true) }
+            if (vm.healthGranted > 0 && sleepKinds.isEmpty()) {
+                Text(
+                    "Сон пока не пришёл ни из одного источника. Проверьте разрешение на сон: Health Connect → Доступ к данным → Samsung Health → сон, " +
+                        "и что Samsung Health → Настройки → Health Connect включён. Часы должны сначала передать сон в Samsung Health, а Samsung Health — в Health Connect.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+                )
+            } else if (samsungPresent && sleepKinds.none { it.packageName.contains("shealth", true) }) {
+                Text(
+                    "Samsung Health в Health Connect есть, но сна от него нет. Проверьте разрешение на сон в Samsung Health и Health Connect; данные с часов должны сначала попасть в Samsung Health.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
             val loaded = vm.health?.loadedAt?.let {
                 java.text.SimpleDateFormat("HH:mm", java.util.Locale("ru")).format(java.util.Date(it))
             }
@@ -1076,6 +1090,8 @@ private fun BodyView(vm: MainViewModel, part: HView, day: LocalDate, onDay: (Loc
                             color = SLEEP, trackColor = SLEEP.copy(alpha = 0.18f), drawStopIndicator = {},
                         )
                         if (i < 0) Text("За этот день Health Connect не вернул сон — данные загружены за последние ${h.days.size} дней.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else if (sleep == 0L) Text("Health Connect не вернул сон за эту дату. Проверьте, что Samsung Health передаёт сон в Health Connect.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
