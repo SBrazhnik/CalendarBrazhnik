@@ -59,6 +59,11 @@ object Changelog {
     data class Entry(val build: Int, val date: String, val title: String, val items: List<String>)
 
     val entries = listOf(
+        Entry(237, "19.12.2026", "Здоровье: Samsung Health, часы и Health Connect", listOf(
+            "В «Источниках данных» прямо сказано: приложение не имеет доступа к аккаунту Samsung Health и читает только Health Connect",
+            "Для Galaxy Watch: Samsung Health сначала должен получить данные с часов, а затем передать их в Health Connect; в Health Connect → Данные → Шаги видно, какие устройства реально прислали записи",
+            "Подсказка перечисляет, где включить обмен: Samsung Health → Настройки → Health Connect и Health Connect → Доступ → Samsung Health → шаги/сон/тренировки",
+        )),
         Entry(236, "19.12.2026", "Здоровье: шаги, сон и вес по датам", listOf(
             "Вкладки «Шаги», «Сон» и «Вес» получили такой же выбор даты, как «День» и «Питание»",
             "Health Connect читается за последние 180 дней, чтобы можно было открыть прошлые даты",
