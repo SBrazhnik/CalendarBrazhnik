@@ -631,7 +631,8 @@ private fun SourcesCard(vm: MainViewModel) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Источники данных", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Health Connect — общий мост: в него пишут Samsung Health, Google Fit, Garmin Connect и другие приложения, а «Зелёный ритм» читает данные оттуда.",
+                "Health Connect — общий мост: в него пишут Samsung Health, Google Fit, Garmin Connect и другие приложения, а «Зелёный ритм» читает данные оттуда. " +
+                    "Напрямую в аккаунт Samsung Health приложение зайти не может: Android не даёт сторонним приложениям такой доступ.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (vm.healthSources.isEmpty()) {
@@ -649,8 +650,9 @@ private fun SourcesCard(vm: MainViewModel) {
             }
             if (phoneSteps && !samsungSteps) {
                 Text(
-                    "Шаги сейчас приходят из встроенного счётчика Health Connect, а не из Samsung Health. Samsung Health передаёт свои данные в Health Connect с задержкой: " +
-                        "включите Samsung Health → Настройки → Health Connect и разрешите обмен. Пока его записи не появятся в Health Connect, цифры будут отличаться.",
+                    "Шаги сейчас приходят из встроенного счётчика Health Connect, а не из Samsung Health. Samsung Health должен сам получить данные с часов и передать их в Health Connect: " +
+                        "Samsung Health → Настройки → Health Connect и Health Connect → Доступ к данным → Samsung Health → шаги, сон, тренировки. " +
+                        "В Health Connect → Данные → Шаги видно, какие устройства реально прислали записи; если там только телефон, часы в Health Connect ещё не попали.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
                 )
             } else if (samsungSteps) {
