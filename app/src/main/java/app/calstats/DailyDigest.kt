@@ -28,8 +28,11 @@ object DailyDigest {
         val st = bot.state()
         val today = LocalDate.now()
         if (st.connected) {
-            if (st.daily) bot.send(text(ctx, today))
-            else if (st.reminders) DocsReminder.lines(ctx, today).takeIf { it.isNotEmpty() }?.let { bot.send("🔔 " + it.joinToString("\n")) }
+            val duplicateOfLocalMorning = st.dedupDaily && Notify.morningWillCover(ctx, today) && DrinkReminder.canNotify(ctx)
+            if (!duplicateOfLocalMorning) {
+                if (st.daily) bot.send(text(ctx, today))
+                else if (st.reminders) DocsReminder.lines(ctx, today).takeIf { it.isNotEmpty() }?.let { bot.send("🔔 " + it.joinToString("\n")) }
+            }
         }
         val prefs = ctx.getSharedPreferences("calstats_ui", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("auto_update", true)) return

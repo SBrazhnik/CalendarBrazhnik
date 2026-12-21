@@ -442,7 +442,21 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                     TimePickerDialog(ctx, { _, h, m -> eTime = LocalTime.of(h, m); ns.eveningTime = eTime; apply() }, eTime.hour, eTime.minute, true).show()
                 }, modifier = Modifier.fillMaxWidth()) { Text("Вечером в " + Fmt.time(eTime)) }
                 Toggle("Итог недели", "В воскресенье в 19:00: события, задачи, траты, привычки", weekly) { weekly = it; ns.weekly = it }
-                TextButton(onClick = { app.calstats.Notify.handle(ctx, android.content.Intent(app.calstats.Notify.ACTION_MORNING)) }) { Text("Показать утреннюю сводку сейчас") }
+                TextButton(onClick = { app.calstats.Notify.handle(ctx, android.content.Intent(app.calstats.Notify.ACTION_MORNING).putExtra("force", true)) }) { Text("Показать утреннюю сводку сейчас") }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !app.calstats.Notify.exactAllowed(ctx)) {
+                    Text(
+                        "Точные напоминания отключены: Android может доставить уведомление с задержкой (иногда на следующий день).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Button(onClick = {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName)),
+                            )
+                        }
+                    }) { Text("Разрешить точные напоминания") }
+                }
                 Text(
                     "Если события дублируются с календарём Samsung или Google, выключите напоминания там или здесь.",
                     style = MaterialTheme.typography.bodySmall,

@@ -57,7 +57,7 @@ object DrinkReminder {
         val now = ZonedDateTime.now()
         var at = now.toLocalDate().atTime(store.reminderTime).atZone(now.zone)
         if (!at.isAfter(now)) at = at.plusDays(1)
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), pi)
+        Notify.exact(am, at.toInstant().toEpochMilli(), pi)
     }
 
     fun canNotify(ctx: Context): Boolean =

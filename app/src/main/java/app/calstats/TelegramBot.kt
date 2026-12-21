@@ -34,6 +34,7 @@ class TelegramBot(ctx: Context) {
         val updates: Boolean,
         val inbox: Boolean,
         val shared: Boolean = false,
+        val dedupDaily: Boolean = true,
     ) {
         val hasToken get() = token.isNotBlank() || shared
         val connected get() = hasToken && chatId != 0L
@@ -54,6 +55,7 @@ class TelegramBot(ctx: Context) {
         prefs.getBoolean("updates", true),
         prefs.getBoolean("inbox", true),
         prefs.getBoolean("shared", false),
+        prefs.getBoolean("dedup_daily", true),
     )
     private val app = ctx.applicationContext
     private val shared get() = prefs.getBoolean("shared", false)
