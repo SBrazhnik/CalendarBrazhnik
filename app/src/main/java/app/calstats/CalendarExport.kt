@@ -32,6 +32,7 @@ object CalendarExport {
         FIN_GOALS("Финансовые цели", "срок накопления", false),
         WISHES("Поводы для подарков", "дата повода в списке желаний", true),
         METERS("Счётчики", "окончание поверки", true),
+        SERVICES("Плановые работы", "осмотры, ремонт, расходники", false),
         VACCIN("Прививки и осмотры детей", "срок прививки или осмотра", false),
     }
 
@@ -152,6 +153,20 @@ object CalendarExport {
         if (s.on(Source.METERS)) w.meters.filter { it.verifyUntil != null }.forEach { m ->
             val d = runCatching { LocalDate.parse(m.verifyUntil) }.getOrNull() ?: return@forEach
             out += Item(Source.METERS, "meter:" + m.id, d, "${m.emoji} Поверка счётчика: ${m.name}", m.serial.takeIf { it.isNotBlank() }?.let { "№ $it" }.orEmpty(), listOf(30, 7))
+        }
+        if (s.on(Source.SERVICES)) w.services.forEach { sv ->
+            val d = sv.nextDue(today)
+            val prop = w.property.firstOrNull { it.id == sv.propertyId }?.name
+            val desc = listOfNotNull(
+                prop?.let { "Вещь: $it" },
+                sv.place.takeIf { it.isNotBlank() },
+                sv.note.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            out += Item(
+                Source.SERVICES, "service:" + sv.id, d,
+                "🔧 ${sv.kind}: ${sv.title}" + (prop?.let { " — $it" } ?: ""),
+                desc, listOf(7, 1),
+            )
         }
         return out.filter { !(it.endDate ?: it.date).isBefore(today.minusDays(30)) }
     }
