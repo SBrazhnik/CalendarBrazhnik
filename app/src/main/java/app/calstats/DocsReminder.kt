@@ -38,13 +38,17 @@ object DocsReminder {
         val now = ZonedDateTime.now()
         var at = now.toLocalDate().atTime(AT).atZone(now.zone)
         if (!at.isAfter(now)) at = at.plusDays(1)
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), pi)
+        Notify.exact(am, at.toInstant().toEpochMilli(), pi)
     }
 
     /** Список строк для сегодняшнего уведомления (пустой — ничего не присылаем). */
     fun lines(ctx: Context, today: LocalDate): List<String> {
         val w = WorkStore(ctx).load()
         val out = ArrayList<String>()
+        if (today.dayOfMonth in 20..25 && w.meters.isNotEmpty() &&
+            w.meters.any { m -> w.meterReadings.none { it.meterId == m.id && it.date.startsWith(today.toString().take(7)) } }) {
+            out += "💧 Передайте показания счётчиков"
+        }
         w.documents.filter { DocsMath.remindToday(it, today) }.forEach { d ->
             val left = DocsMath.daysLeft(d, today) ?: return@forEach
             val owner = d.owner.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
@@ -78,7 +82,10 @@ object DocsReminder {
 
     fun fire(ctx: Context) {
         // Если включена утренняя сводка — сроки документов уже в ней.
-        if (Notify.Settings(ctx).morning) return
+        if (Notify.morningWillCover(ctx, LocalDate.now())) return
+        // Telegram-сводка уже доставит те же строки; не дублируем локальное уведомление.
+        val tg = TelegramBot(ctx).state()
+        if (tg.connected && tg.dedupDaily && (tg.daily || tg.reminders) && DrinkReminder.canNotify(ctx)) return
         val lines = lines(ctx, LocalDate.now())
         if (lines.isEmpty() || !DrinkReminder.canNotify(ctx)) return
         if (Build.VERSION.SDK_INT >= 26) {
@@ -117,6 +124,11 @@ object DocsReminder {
 class DocsReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != DocsReminder.ACTION) return
+        // Если утренний будильник не сработал, в 10:00 догоняем утреннюю сводку.
+        val today = LocalDate.now()
+        if (Notify.Settings(ctx).morning && !Notify.morningDelivered(ctx, today) && !Notify.morningWillCover(ctx, today)) {
+            Notify.handle(ctx, Intent(ctx, NotifyReceiver::class.java).setAction(Notify.ACTION_MORNING))
+        }
         DocsReminder.fire(ctx)
         DocsReminder.schedule(ctx)
         // Telegram-сводка и проверка обновлений — в фоне, до 25 секунд.

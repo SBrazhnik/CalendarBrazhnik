@@ -115,7 +115,7 @@ object Notify {
             val p = pi(ctx, ACTION_HABIT, code) { it.putExtra("habit", h.id) }
             am.cancel(p)
             val t = h.remind?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
-            if (t != null && !h.archived) at(am, nextAt(t), p)
+            if (t != null && !h.archived) exact(am, nextAt(t), p)
         }
     }
 
@@ -128,7 +128,7 @@ object Notify {
                 val p = pi(ctx, ACTION_MED, code) { it.putExtra("med", m.id).putExtra("time", t) }
                 am.cancel(p)
                 val lt = runCatching { LocalTime.parse(t) }.getOrNull()
-                if (m.active && lt != null) at(am, nextAt(lt), p)
+                if (m.active && lt != null) exact(am, nextAt(lt), p)
             }
         }
     }
@@ -149,7 +149,24 @@ object Notify {
         p.edit().putStringSet("ids", want.map { it.id }.toSet()).apply()
     }
 
-    private fun exact(am: AlarmManager, time: Long, p: PendingIntent) {
+    /** Можно ли ставить точные будильники (Android 12+ требует отдельного разрешения). */
+    fun exactAllowed(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return true
+        return ctx.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    }
+
+    fun morningDelivered(ctx: Context, date: LocalDate): Boolean =
+        ctx.getSharedPreferences("notify_state", Context.MODE_PRIVATE).getString("delivered_morning", "") == date.toString()
+
+    /** Утренняя сводка уже показана или ещё впереди. Если время прошло, а сводки не было — сработает запасной путь в 10:00. */
+    fun morningWillCover(ctx: Context, date: LocalDate): Boolean {
+        val s = Settings(ctx)
+        if (!s.morning) return false
+        if (morningDelivered(ctx, date)) return true
+        return LocalTime.now().isBefore(s.morningTime)
+    }
+
+    fun exact(am: AlarmManager, time: Long, p: PendingIntent) {
         val can = android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
         if (can) runCatching { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, p) }.onFailure { at(am, time, p) } else at(am, time, p)
     }
@@ -159,7 +176,7 @@ object Notify {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val p = pi(ctx, ACTION_FOCUS, 504) { it.putExtra("title", title) }
         am.cancel(p)
-        if (at != null) at(am, at, p)
+        if (at != null) exact(am, at, p)
     }
 
     /** Переставить все будильники (запуск приложения, перезагрузка, смена настроек). */
@@ -171,15 +188,15 @@ object Notify {
         am.cancel(m)
         am.cancel(e)
         runCatching { scheduleNotes(ctx) }
-        if (s.morning) at(am, nextAt(s.morningTime), m)
-        if (s.evening) at(am, nextAt(s.eveningTime), e)
+        if (s.morning) exact(am, nextAt(s.morningTime), m)
+        if (s.evening) exact(am, nextAt(s.eveningTime), e)
         val wk = pi(ctx, ACTION_WEEKLY, 503)
         am.cancel(wk)
         if (s.weekly) {
             val now = ZonedDateTime.now()
             var z = now.toLocalDate().plusDays((7L - now.dayOfWeek.value) % 7).atTime(19, 0).atZone(now.zone)
             if (!z.isAfter(now)) z = z.plusWeeks(1)
-            at(am, z.toInstant().toEpochMilli(), wk)
+            exact(am, z.toInstant().toEpochMilli(), wk)
         }
         // Раз в 3 часа пересматриваем события — чтобы поймать добавленные в Google Календаре.
         am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + 3 * 3600_000L, 3 * 3600_000L, pi(ctx, ACTION_RESCAN, 502))
@@ -203,7 +220,7 @@ object Notify {
             val fire = ev.begin - s.before * 60_000L
             if (fire <= now) return@forEach
             val code = 10_000 + ((ev.eventId * 31 + ev.begin / 60_000) % 1_000_000).toInt()
-            at(am, fire, pi(ctx, ACTION_EVENT, code) {
+            exact(am, fire, pi(ctx, ACTION_EVENT, code) {
                 it.putExtra("id", ev.eventId).putExtra("begin", ev.begin).putExtra("title", ev.title).putExtra("end", ev.end)
             })
         }
@@ -297,8 +314,6 @@ object Notify {
                 if ((n.daysLeft ?: 99) in 0..7 || (n.kmLeft ?: 9999) in 0..500) out += "🔧 ${c.name}: пора на ТО"
             }
         }
-        if (today.dayOfMonth in 20..25 && w.meters.isNotEmpty() &&
-            w.meters.any { m -> w.meterReadings.none { it.meterId == m.id && it.date.startsWith(today.toString().take(7)) } }) out += "💧 Передайте показания счётчиков"
         out += DocsReminder.lines(ctx, today)
         app.calstats.work.Children.vaccinationAlerts(w, today).forEach { out += it }
         w.cards.forEach { c ->
@@ -388,19 +403,36 @@ object Notify {
         when (intent.action) {
             ACTION_MORNING -> {
                 if (VacationMode.active(ctx)) { scheduleAll(ctx); return }
+                val state = ctx.getSharedPreferences("notify_state", Context.MODE_PRIVATE)
+                val force = intent.getBooleanExtra("force", false)
+                if (!force && state.getString("delivered_morning", "") == today.toString()) {
+                    scheduleAll(ctx)
+                    return
+                }
                 val lines = morningLines(ctx, today)
                 if (lines.isNotEmpty()) post(ctx, CH_DAY, 4501, "☀ План на ${Fmt.dayTitle(today, today).lowercase()}", lines, Tab.HOME, quick = "morning")
                 if (today.dayOfMonth == 1 && runCatching { app.calstats.work.WorkStore(ctx).load().cashback.isNotEmpty() }.getOrDefault(false)) {
                     post(ctx, CH_DAY, 4510, "💳 Новый месяц — кешбэк", listOf("Выберите категории кешбэка в банках и отметьте их в приложении"), Tab.CARDS, quick = "cashback")
                 }
+                if (!force) state.edit().putString("delivered_morning", today.toString()).apply()
                 scheduleAll(ctx)
             }
             ACTION_EVENING -> {
                 if (VacationMode.active(ctx)) { scheduleAll(ctx); return }
+                val state = ctx.getSharedPreferences("notify_state", Context.MODE_PRIVATE)
+                val force = intent.getBooleanExtra("force", false)
+                if (!force && state.getString("delivered_evening", "") == today.toString()) {
+                    scheduleAll(ctx)
+                    return
+                }
                 // «Итог дня»: приходит всегда — за минуту отметить настроение, привычки, траты и запись в дневник.
                 val lines = listOf("Нажмите — итог дня за минуту: настроение, привычки, траты, дневник") + eveningLines(ctx, today)
                 post(ctx, CH_DAY, 4502, "🌙 Итог дня", lines, Tab.HOME, quick = "checkin")
-                TelegramPush.send(ctx, "🌙 Итог дня\n\n" + eveningLines(ctx, today).joinToString("\n").ifBlank { "Всё отмечено — спокойной ночи" }, "daily")
+                val tg = TelegramBot(ctx).state()
+                if (!(tg.dedupDaily && Settings(ctx).evening && DrinkReminder.canNotify(ctx))) {
+                    TelegramPush.send(ctx, "🌙 Итог дня\n\n" + eveningLines(ctx, today).joinToString("\n").ifBlank { "Всё отмечено — спокойной ночи" }, "daily")
+                }
+                if (!force) state.edit().putString("delivered_evening", today.toString()).apply()
                 scheduleAll(ctx)
             }
             ACTION_RESCAN -> scheduleEvents(ctx)

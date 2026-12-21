@@ -443,8 +443,9 @@ fun TelegramCard(vm: MainViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = if (err != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                SwitchRow("Утренняя сводка", "Каждый день в 10:00: задачи, сроки, списания", st.daily) { vm.telegram.setFlag("daily", it); vm.refreshTelegram() }
-                SwitchRow("Напоминания", "Документы, подписки, пробные периоды", st.reminders) { vm.telegram.setFlag("reminders", it); vm.refreshTelegram() }
+            SwitchRow("Сводка в Telegram", "Утренняя в 10:00 и вечерняя в 21:00 — без дублей с локальными", st.daily) { vm.telegram.setFlag("daily", it); vm.refreshTelegram() }
+            SwitchRow("Не дублировать сводки", "Если утренняя или вечерняя сводка включена в приложении, не присылать её же в Telegram", st.dedupDaily) { vm.telegram.setFlag("dedup_daily", it); vm.refreshTelegram() }
+            SwitchRow("Напоминания", "Документы, подписки, пробные периоды", st.reminders) { vm.telegram.setFlag("reminders", it); vm.refreshTelegram() }
                 SwitchRow("Новые версии", "Сообщить о выходе обновления", st.updates) { vm.telegram.setFlag("updates", it); vm.refreshTelegram() }
                 SwitchRow("Принимать сообщения", "Кнопки меню, вопросы («сколько потратил?»), записи («кофе 250», «купить хлеб»)", st.inbox) { vm.telegram.setFlag("inbox", it); vm.refreshTelegram() }
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
