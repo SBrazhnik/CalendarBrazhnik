@@ -122,6 +122,18 @@ private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "MAP" to "Карта"
 
 private fun money(k: Long) = SplitMath.money(k)
 
+/** Сколько уйдёт на регулярные расходы за ближайшие [days] дней. */
+private fun forecastTotal(w: Workspace, today: LocalDate, days: Int): Long =
+    w.recurrings.filter { it.active && it.type == TxType.EXPENSE }.sumOf { r ->
+        r.amount * r.occurrences(today, today.plusDays(days - 1L)).size
+    }
+
+/** Ближайшие списания подписок за период: платёж и дата. */
+private fun upcomingSubscriptions(w: Workspace, today: LocalDate, days: Int): List<Pair<Recurring, LocalDate>> =
+    w.recurrings.filter { it.active && it.subscription && it.type == TxType.EXPENSE }
+        .mapNotNull { r -> r.occurrences(today, today.plusDays(days - 1L)).firstOrNull()?.let { r to it } }
+        .sortedBy { it.second }
+
 /** Модуль «Финансы» — с замком раздела (пароль/отпечаток). */
 @Composable
 fun FinanceTab(vm: MainViewModel, snackbar: SnackbarHostState) {
@@ -400,13 +412,39 @@ private fun LazyListScope.overview(vm: MainViewModel, month: YearMonth, onTx: (T
             }
         }
     }
+    val forecast7 = forecastTotal(w, vm.today, 7)
+    val forecast30 = forecastTotal(w, vm.today, 30)
+    val subs30 = upcomingSubscriptions(w, vm.today, 30)
     val upcoming = w.recurrings.filter { it.active && !it.next.isAfter(vm.today.plusDays(14)) }.sortedBy { it.next }
-    if (upcoming.isNotEmpty()) {
+    if (upcoming.isNotEmpty() || forecast30 > 0) {
         item(key = "upcoming") {
             Card(onClick = { onView("PAYMENTS") }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Ближайшие платежи", style = MaterialTheme.typography.titleSmall)
-                    upcoming.take(4).forEach { r -> PaymentLine(vm, r) }
+                    Text("Прогноз платежей", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Column {
+                            Text("7 дней", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(money(forecast7), style = MaterialTheme.typography.titleMedium)
+                        }
+                        Column {
+                            Text("30 дней", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(money(forecast30), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    if (subs30.isNotEmpty()) {
+                        Text("Подписки скоро спишутся", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        subs30.take(3).forEach { (r, d) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(r.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                Text("${Fmt.dateNoYear(d)} · ${money(r.amount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    val bills = upcoming.filter { !it.subscription }.take(3)
+                    if (bills.isNotEmpty()) {
+                        Text("Ближайшие платежи", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        bills.forEach { r -> PaymentLine(vm, r) }
+                    }
                 }
             }
         }
@@ -764,6 +802,10 @@ private fun LazyListScope.payments(vm: MainViewModel) {
                 Text("${money(list.filter { it.active && it.type == TxType.EXPENSE }.sumOf { it.monthly })} в месяц", style = MaterialTheme.typography.headlineSmall)
                 Text(
                     "${money(list.filter { it.active && it.type == TxType.EXPENSE }.sumOf { it.monthly } * 12)} в год",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Ближайшие 7 дней: ${money(forecastTotal(w, vm.today, 7))} · 30 дней: ${money(forecastTotal(w, vm.today, 30))}",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(10.dp))
