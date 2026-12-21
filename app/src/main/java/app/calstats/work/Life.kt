@@ -299,7 +299,16 @@ object CarMath {
 
 // ---------- Дом ----------
 @Serializable
-data class Meter(val id: String, val name: String, val emoji: String = "💧", val unit: String = "м³", val tariff: Long = 0, val serial: String = "", val verifyUntil: String? = null)
+data class Meter(
+    val id: String,
+    val name: String,
+    val emoji: String = "💧",
+    val unit: String = "м³",
+    val tariff: Long = 0,
+    val serial: String = "",
+    val verifyUntil: String? = null,
+    val homeId: String = "",
+)
 
 @Serializable
 data class MeterReading(val meterId: String, val date: String, val value: Double)

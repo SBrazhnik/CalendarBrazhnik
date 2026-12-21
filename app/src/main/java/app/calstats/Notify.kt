@@ -352,10 +352,12 @@ object Notify {
         w.services.forEach { s ->
             val next = s.nextDue(today)
             val l = java.time.temporal.ChronoUnit.DAYS.between(today, next)
+            val prop = w.property.firstOrNull { it.id == s.propertyId }?.name
+            val suffix = if (prop != null) " · $prop" else ""
             when {
-                l < 0L -> out += "🔧 Просрочено обслуживание: ${s.title}"
-                l == 0L -> out += "🔧 Сегодня обслуживание: ${s.title}"
-                l in 1..7 -> out += "🔧 Через $l дн. обслуживание: ${s.title}"
+                l < 0L -> out += "🔧 Просрочено обслуживание (${s.kind.lowercase()}): ${s.title}$suffix"
+                l == 0L -> out += "🔧 Сегодня обслуживание (${s.kind.lowercase()}): ${s.title}$suffix"
+                l in 1..7 -> out += "🔧 Через $l дн. обслуживание (${s.kind.lowercase()}): ${s.title}$suffix"
             }
         }
         w.people.forEach { p ->

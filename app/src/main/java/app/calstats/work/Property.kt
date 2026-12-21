@@ -31,9 +31,18 @@ data class ServiceItem(
     val cost: Long = 0,
     val note: String = "",
     val created: Long = System.currentTimeMillis(),
+    /** Осмотр, ремонт, замена расходника или другое. */
+    val kind: String = "Другое",
+    /** К какой вещи относится обслуживание; пусто — общее по дому. */
+    val propertyId: String = "",
+    /** Явная следующая дата; пусто — считается от периодичности и последнего выполнения. */
+    val nextDate: String? = null,
+    /** Даты выполненных работ. */
+    val history: List<String> = emptyList(),
 ) {
     /** Следующее обслуживание: от последнего выполнения или от даты создания карточки. */
     fun nextDue(today: java.time.LocalDate): java.time.LocalDate {
+        nextDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.let { return it }
         val last = lastDone?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
         val base = last ?: java.time.Instant.ofEpochMilli(created).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
         return base.plusDays(everyDays.toLong())
@@ -42,3 +51,4 @@ data class ServiceItem(
     fun overdue(today: java.time.LocalDate): Boolean = nextDue(today).isBefore(today)
 }
 
+val SERVICE_KINDS = listOf("Осмотр", "Ремонт", "Расходник", "Другое")

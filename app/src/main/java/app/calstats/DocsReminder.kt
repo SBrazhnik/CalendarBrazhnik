@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.calstats.work.DocsMath
+import app.calstats.work.Homes
 import app.calstats.work.SplitMath
 import app.calstats.work.WorkStore
 import java.time.LocalDate
@@ -45,9 +46,13 @@ object DocsReminder {
     fun lines(ctx: Context, today: LocalDate): List<String> {
         val w = WorkStore(ctx).load()
         val out = ArrayList<String>()
-        if (today.dayOfMonth in 20..25 && w.meters.isNotEmpty() &&
-            w.meters.any { m -> w.meterReadings.none { it.meterId == m.id && it.date.startsWith(today.toString().take(7)) } }) {
-            out += "💧 Передайте показания счётчиков"
+        val missingMeters = w.meters.filter { m ->
+            w.meterReadings.none { it.meterId == m.id && it.date.startsWith(today.toString().take(7)) }
+        }
+        if (today.dayOfMonth in 20..25 && missingMeters.isNotEmpty()) {
+            val where = missingMeters.map { Homes.name(w, it.homeId) }.distinct()
+            val suffix = if (w.homes.isNotEmpty()) " (" + where.take(3).joinToString(", ") + (if (where.size > 3) " и ещё ${where.size - 3}" else "") + ")" else ""
+            out += "💧 Передайте показания счётчиков$suffix"
         }
         w.documents.filter { DocsMath.remindToday(it, today) }.forEach { d ->
             val left = DocsMath.daysLeft(d, today) ?: return@forEach
