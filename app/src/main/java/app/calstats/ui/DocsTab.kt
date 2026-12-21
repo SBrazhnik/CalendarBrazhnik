@@ -579,7 +579,11 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
         onDispose {
             if (!deleted) {
                 val d = build()
-                val empty = d.title.isEmpty() && d.number.isEmpty() && d.expires == null && d.photos.isEmpty() && d.files.isEmpty() && d.note.isEmpty() && original == null
+                val empty = original == null &&
+                    d.title.isEmpty() && d.owner.isEmpty() && d.number.isEmpty() && d.issuer.isEmpty() &&
+                    d.issued == null && d.expires == null && d.photos.isEmpty() && d.files.isEmpty() &&
+                    d.note.isEmpty() && !d.archived && d.kind == DocKind.PASSPORT &&
+                    d.remindDays == DocKind.PASSPORT.remindDays.coerceAtLeast(7)
                 if (!empty && d != original) vm.updateWork { DocsOps.upsert(it, d) }
             }
         }
