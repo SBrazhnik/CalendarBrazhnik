@@ -71,4 +71,19 @@ class FinanceTest {
         assertEquals("2026-12-20", w2.recurrings.single().nextDate)
         assertTrue(FinanceMath.balance(w2.accounts.single(), w2.transactions) == -29900L)
     }
+
+    @Test fun emptyAccountCreatedTodayCountsEarlierIncomeAfterMigration() {
+        val today = LocalDate.now()
+        val card = Account(
+            id = "c", name = "Card", startBalance = 0, balanceDate = today.toString(),
+            created = System.currentTimeMillis(),
+        )
+        val income = Transaction("i", TxType.INCOME, 50000, "c", date = today.minusDays(1).toString())
+        val workspace = Workspace(accounts = listOf(card), transactions = listOf(income))
+        assertEquals(0L, FinanceMath.balance(card, workspace.transactions))
+
+        val migrated = FinanceOps.ensureDefaults(workspace)
+        assertEquals(null, migrated.accounts.single().balanceDate)
+        assertEquals(50000L, FinanceMath.balance(migrated.accounts.single(), migrated.transactions))
+    }
 }

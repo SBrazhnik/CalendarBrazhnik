@@ -322,6 +322,16 @@ object FinanceOps {
             }
         }
         if (fixed != out.finCategories) out = out.copy(finCategories = fixed)
+        // Старые счета, созданные через «Карта», получали дату остатка = день создания
+        // даже при пустом начальном остатке. Из-за этого более ранние операции не попадали в баланс.
+        val fixedAccounts = out.accounts.map { a ->
+            val madeOn = java.time.Instant.ofEpochMilli(a.created)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+            if (a.startBalance == 0L && a.balanceDate != null && a.balanceDate == madeOn) {
+                a.copy(balanceDate = null)
+            } else a
+        }
+        if (fixedAccounts != out.accounts) out = out.copy(accounts = fixedAccounts)
         return out
     }
 
