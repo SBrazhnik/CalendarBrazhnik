@@ -160,6 +160,9 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     TextButton(onClick = { addService = true }) { Text("+ Добавить") }
                 }
             }
+            item(key = "services_cal") {
+                CalendarExportCard(vm, app.calstats.CalendarExport.Source.SERVICES)
+            }
             if (w.services.isEmpty()) item {
                 Text(
                     "Осмотры, ремонты и замена расходников (например, фильтров) — добавляйте сюда, выбирайте вещь и дату. Приложение напомнит заранее.",
