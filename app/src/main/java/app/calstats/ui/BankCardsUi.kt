@@ -26,10 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.calstats.MainViewModel
 
@@ -114,9 +116,9 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
     val ctx = LocalContext.current
     var bank by remember { mutableStateOf(c.bank) }
     var label by remember { mutableStateOf(c.label) }
-    var number by remember { mutableStateOf(TextFieldValue(app.calstats.BankCards.pretty(c.number))) }
+    var number by remember { mutableStateOf(app.calstats.BankCards.digitsOf(c.number).take(19)) }
     var holder by remember { mutableStateOf(c.holder) }
-    var expiry by remember { mutableStateOf(TextFieldValue(app.calstats.BankCards.formatExpiryWhileTyping(c.expiry))) }
+    var expiry by remember { mutableStateOf(app.calstats.BankCards.digitsOf(c.expiry).take(4)) }
     var cvv by remember { mutableStateOf(c.cvv) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
@@ -127,14 +129,16 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                 OutlinedTextField(bank, { bank = it }, label = { Text("Банк") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                 OutlinedTextField(label, { label = it }, label = { Text("Название: зарплатная, кредитка…") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                 OutlinedTextField(
-                    number, { v -> number = cardField(v) { app.calstats.BankCards.pretty(app.calstats.BankCards.digitsOf(it).take(19)) } },
+                    number, { v -> number = v.filter(Char::isDigit).take(19) },
                     label = { Text("Номер карты") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = GroupedTransformation(4, ' '),
                 )
                 OutlinedTextField(holder, { holder = it }, label = { Text("Имя держателя (как на карте)") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
                 OutlinedTextField(
-                    expiry, { v -> expiry = cardField(v) { app.calstats.BankCards.formatExpiryWhileTyping(it) } },
+                    expiry, { v -> expiry = v.filter(Char::isDigit).take(4) },
                     label = { Text("Срок ММ/ГГ") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = GroupedTransformation(2, '/'),
                 )
                 OutlinedTextField(
                     cvv, { v -> cvv = v.filter(Char::isDigit).take(4) }, label = { Text("CVV/CVC (необязательно)") }, singleLine = true,
@@ -149,7 +153,7 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
         },
         confirmButton = {
             TextButton(onClick = {
-                val d = app.calstats.BankCards.digitsOf(number.text)
+                val d = app.calstats.BankCards.digitsOf(number)
                 if (d.length < 12) {
                     error = "Номер карты слишком короткий"
                 } else {
@@ -157,7 +161,7 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                         ctx,
                         c.copy(
                             bank = bank.trim(), label = label.trim(), number = d, holder = holder.trim(),
-                            expiry = app.calstats.BankCards.formatExpiryWhileTyping(expiry.text), cvv = cvv.trim(),
+                            expiry = app.calstats.BankCards.formatExpiryWhileTyping(expiry), cvv = cvv.trim(),
                         ),
                     )
                     onSave()
@@ -180,22 +184,25 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
     )
 }
 
-/** Форматирует текст и возвращает каретку на то же место по количеству введённых цифр. */
-private fun cardField(value: TextFieldValue, format: (String) -> String): TextFieldValue {
-    val formatted = format(value.text)
-    val cursor = value.selection.end.coerceIn(0, value.text.length)
-    val digitsBefore = value.text.substring(0, cursor).count { it.isDigit() }
-    return TextFieldValue(formatted, TextRange(cursorForDigits(formatted, digitsBefore)))
-}
+/** Группирует цифры при отображении, не меняя хранимый номер: 1234 5678… */
+private class GroupedTransformation(
+    private val groupSize: Int,
+    private val separator: Char,
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        val grouped = raw.chunked(groupSize).joinToString(separator.toString())
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                if (offset <= 0) return 0
+                return (offset + (offset - 1) / groupSize).coerceAtMost(grouped.length)
+            }
 
-private fun cursorForDigits(text: String, digitsBefore: Int): Int {
-    var seen = 0
-    text.forEachIndexed { i, ch ->
-        if (ch.isDigit()) {
-            if (seen == digitsBefore) return i
-            seen++
-            if (seen == digitsBefore) return i + 1
+            override fun transformedToOriginal(offset: Int): Int {
+                if (offset <= 0) return 0
+                return (offset - offset / (groupSize + 1)).coerceAtMost(raw.length)
+            }
         }
+        return TransformedText(AnnotatedString(grouped), mapping)
     }
-    return text.length
 }
