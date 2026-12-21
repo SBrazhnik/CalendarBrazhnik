@@ -697,6 +697,7 @@ private fun SourcesCard(vm: MainViewModel) {
             if (sh != null) TextButton(onClick = {
                 runCatching { ctx.startActivity(sh.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }) { Text("Открыть Samsung Health") }
+            TextButton(onClick = { vm.push(app.calstats.Screen.HealthDiag) }) { Text("Диагностика данных →") }
         }
     }
 }

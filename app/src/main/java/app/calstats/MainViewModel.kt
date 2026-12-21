@@ -132,6 +132,7 @@ sealed interface Screen {
     data class ExpenseEdit(val bookId: String, val expenseId: String?) : Screen
     data class Settings(val tab: Int = 1) : Screen
     data object NotifCenter : Screen
+    data object HealthDiag : Screen
     /** Инструменты администратора — вкладка объединённого экрана «Профиль и настройки». */
     data object AdminTools : Screen
     data object Search : Screen

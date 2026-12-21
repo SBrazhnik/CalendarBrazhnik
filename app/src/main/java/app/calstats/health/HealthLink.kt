@@ -203,11 +203,61 @@ object HealthLink {
     /** Приложение-источник данных в Health Connect (Samsung Health, Google Fit, Garmin Connect…). */
     data class Source(val packageName: String, val label: String, val kinds: List<String>)
 
+    data class Diagnostics(
+        val title: String,
+        val permissionGranted: Boolean,
+        val lastAt: Instant? = null,
+        val source: String? = null,
+        val packageName: String? = null,
+        val device: String? = null,
+    )
+
+    /** Последняя запись по каждому типу — для диагностики Health Connect. */
+    suspend fun diagnostics(ctx: Context): List<Diagnostics> {
+        val client = HealthConnectClient.getOrCreate(ctx)
+        val granted = granted(ctx)
+        val from = Instant.now().minusSeconds(365L * 24 * 3600)
+        val to = Instant.now()
+        suspend fun <T : Record> latest(
+            k: kotlin.reflect.KClass<T>,
+            title: String,
+            timeOf: (T) -> Instant,
+        ): Diagnostics {
+            if (HealthPermission.getReadPermission(k) !in granted) return Diagnostics(title, false)
+            val rec = runCatching {
+                client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = k,
+                        timeRangeFilter = TimeRangeFilter.between(from, to),
+                        ascendingOrder = false,
+                        pageSize = 1,
+                    ),
+                ).records.firstOrNull()
+            }.getOrNull() ?: return Diagnostics(title, true)
+            val pkg = rec.metadata.dataOrigin.packageName
+            val device = rec.metadata.device?.let { d ->
+                listOfNotNull(
+                    d.manufacturer?.takeIf { it.isNotBlank() },
+                    d.model?.takeIf { it.isNotBlank() },
+                ).joinToString(" ").ifBlank { null }
+            }
+            return Diagnostics(title, true, timeOf(rec), sourceLabel(ctx, pkg), pkg, device)
+        }
+        return listOf(
+            latest(StepsRecord::class, "Шаги") { it.endTime },
+            latest(SleepSessionRecord::class, "Сон") { it.endTime },
+            latest(HeartRateRecord::class, "Пульс") { it.endTime },
+            latest(RestingHeartRateRecord::class, "Пульс в покое") { it.time },
+            latest(WeightRecord::class, "Вес") { it.time },
+            latest(ExerciseSessionRecord::class, "Тренировки") { it.endTime },
+            latest(ActiveCaloriesBurnedRecord::class, "Активные калории") { it.endTime },
+        )
+    }
+
     /** Откуда пришли данные за последние дни: читаем метаданные записей Health Connect. */
     suspend fun sources(ctx: Context, days: Int = 14): List<Source> {
         val client = HealthConnectClient.getOrCreate(ctx)
         val granted = granted(ctx)
-        val pm = ctx.packageManager
         val from = LocalDate.now().minusDays(days - 1L).atStartOfDay()
         val to = LocalDate.now().plusDays(1).atStartOfDay()
         val filter = TimeRangeFilter.between(from, to)
@@ -234,10 +284,14 @@ object HealthLink {
         scan("Тренировки", ExerciseSessionRecord::class)
         scan("Калории", ActiveCaloriesBurnedRecord::class)
         return map.map { (pkg, kinds) ->
-            val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }
-                .getOrNull()?.takeIf { it.isNotBlank() } ?: friendlySource(pkg)
-            Source(pkg, label, kinds.toList())
+            Source(pkg, sourceLabel(ctx, pkg), kinds.toList())
         }.sortedBy { it.label }
+    }
+
+    private fun sourceLabel(ctx: Context, pkg: String): String {
+        val pm = ctx.packageManager
+        return runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: friendlySource(pkg)
     }
 
     fun friendlySource(pkg: String): String = when {
