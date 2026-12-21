@@ -412,6 +412,8 @@ data class Workspace(
     val journal: List<JournalEntry> = emptyList(),
     val cars: List<Car> = emptyList(),
     val carEvents: List<CarEvent> = emptyList(),
+    /** Дома и квартиры, к которым привязаны счётчики. */
+    val homes: List<Home> = emptyList(),
     val meters: List<Meter> = emptyList(),
     val meterReadings: List<MeterReading> = emptyList(),
     val pets: List<Pet> = emptyList(),

@@ -573,7 +573,7 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
             "Обслуживание" -> w.services.map { s ->
                 Triple(
                     s.title,
-                    listOfNotNull(s.place.takeIf { it.isNotBlank() }, "каждые ${s.everyDays} дн.", app.calstats.Fmt.dateNoYear(s.nextDue(vm.today))).joinToString(" · "),
+                    listOfNotNull(s.kind, s.place.takeIf { it.isNotBlank() }, "каждые ${s.everyDays} дн.", app.calstats.Fmt.dateNoYear(s.nextDue(vm.today))).joinToString(" · "),
                     "service:${s.id}",
                 )
             }

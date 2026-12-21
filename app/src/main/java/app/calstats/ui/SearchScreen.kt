@@ -141,7 +141,8 @@ object SearchIndex {
                 out += Hit("Имущество", "🏠", p.name, listOf(p.place, p.category, p.serial).filter { it.isNotBlank() }.joinToString(" · "), p.created / 86_400_000) { go(Tab.PROPERTY) }
             }
             w.services.filter { m(it.title, it.place, it.note) }.forEach { s ->
-                out += Hit("Обслуживание", "🔧", s.title, listOf(s.place, "каждые ${s.everyDays} дн.", Fmt.dateNoYear(s.nextDue(LocalDate.now()))).filter { it.isNotBlank() }.joinToString(" · "), 0) { go(Tab.PROPERTY) }
+                val prop = w.property.firstOrNull { it.id == s.propertyId }?.name
+                out += Hit("Обслуживание", "🔧", s.title, listOfNotNull(s.kind, prop, s.place.takeIf { it.isNotBlank() }, "каждые ${s.everyDays} дн.", Fmt.dateNoYear(s.nextDue(LocalDate.now()))).joinToString(" · "), 0) { go(Tab.PROPERTY) }
             }
         }
         if (vm.isEnabled(Tab.PANTRY)) w.stock.filter { m(it.name, it.category) }.forEach { s ->

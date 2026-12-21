@@ -49,6 +49,7 @@ import app.calstats.Fmt
 import app.calstats.MainViewModel
 import app.calstats.R
 import app.calstats.work.PROPERTY_CATEGORIES
+import app.calstats.work.SERVICE_KINDS
 import app.calstats.work.PropertyItem
 import app.calstats.work.ServiceItem
 import app.calstats.work.SplitMath
@@ -65,6 +66,7 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var renamePlace by remember { mutableStateOf<String?>(null) }
     var addService by remember { mutableStateOf(false) }
     var editService by remember { mutableStateOf<ServiceItem?>(null) }
+    var newServiceFor by remember { mutableStateOf<PropertyItem?>(null) }
     ModuleScaffold("Имущество", snackbar, fab = "Вещь" to { add = true }) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -109,54 +111,92 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
                 items(list.sortedByDescending { it.created }, key = { it.id }) { p ->
-                    Card(onClick = { edit = p }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                                Text(SplitMath.money(p.price), style = MaterialTheme.typography.titleSmall)
+                    val linked = w.services.filter { it.propertyId == p.id }.sortedBy { it.nextDue(vm.today) }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Card(onClick = { edit = p }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                    Text(SplitMath.money(p.price), style = MaterialTheme.typography.titleSmall)
+                                }
+                                Text(
+                                    listOfNotNull(
+                                        p.category,
+                                        p.bought?.let { "куплено " + Fmt.dateNoYear(LocalDate.parse(it)) },
+                                        p.warrantyUntil?.let { "гарантия до " + Fmt.dateNoYear(LocalDate.parse(it)) },
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (p.serial.isNotBlank()) Text("Серийный: ${p.serial}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                linked.take(2).forEach { s ->
+                                    val d = s.nextDue(vm.today)
+                                    val left = java.time.temporal.ChronoUnit.DAYS.between(vm.today, d)
+                                    Text(
+                                        "${serviceIcon(s.kind)} ${s.kind}: ${s.title} · ${Fmt.dateNoYear(d)}" +
+                                            when { left < 0 -> " · просрочено"; left == 0L -> " · сегодня"; else -> "" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (linked.size > 2) {
+                                    Text("и ещё ${linked.size - 2}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                            Text(
-                                listOfNotNull(
-                                    p.category,
-                                    p.bought?.let { "куплено " + Fmt.dateNoYear(LocalDate.parse(it)) },
-                                    p.warrantyUntil?.let { "гарантия до " + Fmt.dateNoYear(LocalDate.parse(it)) },
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (p.serial.isNotBlank()) Text("Серийный: ${p.serial}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (linked.isNotEmpty()) {
+                                Text("Плановые работы: ${linked.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                            TextButton(onClick = { newServiceFor = p }) { Text("+ Плановая работа") }
                         }
                     }
                 }
             }
             item(key = "services") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Обслуживание", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text("Плановые работы", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = { addService = true }) { Text("+ Добавить") }
                 }
             }
             if (w.services.isEmpty()) item {
                 Text(
-                    "Фильтр воды, ТО техники, замена батарей — добавляйте сюда с периодом, и приложение напомнит в утренней сводке заранее.",
+                    "Осмотры, ремонты и замена расходников (например, фильтров) — добавляйте сюда, выбирайте вещь и дату. Приложение напомнит заранее.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             items(w.services.sortedBy { it.nextDue(vm.today) }, key = { "s:" + it.id }) { s ->
                 val next = s.nextDue(vm.today)
                 val left = java.time.temporal.ChronoUnit.DAYS.between(vm.today, next)
+                val prop = w.property.firstOrNull { it.id == s.propertyId }
                 Card(onClick = { editService = s }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            Text("${serviceIcon(s.kind)} ${s.title}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                             TextButton(onClick = {
-                                vm.updateWork { ws -> ws.copy(services = ws.services.map { if (it.id == s.id) it.copy(lastDone = vm.today.toString()) else it }) }
+                                vm.updateWork { ws ->
+                                    ws.copy(services = ws.services.map {
+                                        if (it.id == s.id) {
+                                            val done = vm.today.toString()
+                                            it.copy(
+                                                lastDone = done,
+                                                nextDate = null,
+                                                history = (it.history + listOfNotNull(it.lastDone) + done).distinct().sorted(),
+                                            )
+                                        } else it
+                                    })
+                                }
                                 vm.message = "Отмечено: ${s.title}"
                             }) { Text("Выполнено") }
                         }
                         Text(
                             buildString {
+                                append(s.kind).append(" · ")
                                 append("следующее: ").append(Fmt.dateNoYear(next))
                                 append(if (left < 0) " · просрочено" else if (left == 0L) " · сегодня" else " · через $left дн.")
                                 append(" · каждые ${s.everyDays} дн.")
+                                if (prop != null) append(" · ").append(prop.name)
                                 if (s.place.isNotBlank()) append(" · ${s.place}")
                                 if (s.lastDone != null) append(" · выполнялось ").append(Fmt.dateNoYear(LocalDate.parse(s.lastDone)))
                                 if (s.cost > 0) append(" · ").append(SplitMath.money(s.cost))
@@ -173,6 +213,9 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     renamePlace?.let { place -> RenamePlaceDialog(vm, place) { renamePlace = null } }
     if (addService) ServiceDialog(vm, ServiceItem(newId(), "")) { addService = false }
     editService?.let { s -> ServiceDialog(vm, s) { editService = null } }
+    newServiceFor?.let { p ->
+        ServiceDialog(vm, ServiceItem(newId(), "").copy(propertyId = p.id, place = p.place)) { newServiceFor = null }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -181,17 +224,34 @@ private fun ServiceDialog(vm: MainViewModel, s: ServiceItem, onDismiss: () -> Un
     val ctx = LocalContext.current
     val exists = vm.work.services.any { it.id == s.id }
     var title by remember { mutableStateOf(s.title) }
+    var kind by remember { mutableStateOf(s.kind) }
+    var propertyId by remember { mutableStateOf(s.propertyId) }
     var every by remember { mutableStateOf(s.everyDays) }
     var last by remember { mutableStateOf(s.lastDone?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
+    var next by remember { mutableStateOf(s.nextDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
     var place by remember { mutableStateOf(s.place) }
     var cost by remember { mutableStateOf(if (s.cost > 0) SplitMath.plain(s.cost) else "") }
     var note by remember { mutableStateOf(s.note) }
     val presets = listOf(30 to "Месяц", 90 to "3 месяца", 180 to "Полгода", 365 to "Год", 730 to "2 года")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (exists) "Обслуживание" else "Новое обслуживание") },
+        title = { Text(if (exists) "Плановая работа" else "Новая плановая работа") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val props = vm.work.property
+                if (props.isNotEmpty()) {
+                    Text("Вещь", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = propertyId.isBlank(), onClick = { propertyId = "" }, label = { Text("Без вещи") })
+                        props.forEach { p ->
+                            FilterChip(selected = propertyId == p.id, onClick = { propertyId = p.id }, label = { Text(p.name) })
+                        }
+                    }
+                }
+                Text("Тип работы", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SERVICE_KINDS.forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) }) }
+                }
                 OutlinedTextField(title, { title = it }, label = { Text("Что: фильтр воды, ТО кондиционера…") }, singleLine = true)
                 Text("Как часто", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -204,6 +264,17 @@ private fun ServiceDialog(vm: MainViewModel, s: ServiceItem, onDismiss: () -> Un
                     }) { Text(last?.let { "Выполнялось " + Fmt.dateNoYear(it) } ?: "Когда выполнялось") }
                     if (last != null) TextButton(onClick = { last = null }) { Text("✕") }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = {
+                        val d = next ?: vm.today
+                        android.app.DatePickerDialog(ctx, { _, y, m, dd -> next = LocalDate.of(y, m + 1, dd) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+                    }) { Text(next?.let { "Следующая дата " + Fmt.dateNoYear(it) } ?: "Следующая дата (необязательно)") }
+                    if (next != null) TextButton(onClick = { next = null }) { Text("✕") }
+                }
+                Text(
+                    "Если следующая дата задана, она заменит расчёт по периодичности. После «Выполнено» дата сбросится, следующая посчитается от сегодня.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedTextField(place, { place = it }, label = { Text("Где: кухня, дача, квартира…") }, singleLine = true)
                 val places = remember(vm.work.property, vm.work.services) {
                     (vm.work.property.map { it.place.trim() } + vm.work.services.map { it.place.trim() }).filter { it.isNotBlank() }.distinct()
@@ -219,6 +290,13 @@ private fun ServiceDialog(vm: MainViewModel, s: ServiceItem, onDismiss: () -> Un
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("Заметка: какой фильтр, мастер…") })
+                val history = (s.history + listOfNotNull(s.lastDone)).distinct().sorted()
+                if (history.isNotEmpty()) {
+                    Text(
+                        "Даты выполнения: " + history.joinToString(", ") { Fmt.dateNoYear(LocalDate.parse(it)) },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (exists) {
                     Text(
                         "Следующее: " + Fmt.dateNoYear(s.nextDue(vm.today)),
@@ -230,9 +308,14 @@ private fun ServiceDialog(vm: MainViewModel, s: ServiceItem, onDismiss: () -> Un
         confirmButton = {
             TextButton(enabled = title.isNotBlank(), onClick = {
                 vm.updateWork { w ->
+                    val linked = w.property.firstOrNull { it.id == propertyId }
+                    val done = last?.toString()
+                    val hist = (s.history + listOfNotNull(done) + listOfNotNull(s.lastDone)).distinct().sorted()
                     val item = s.copy(
-                        title = title.trim(), everyDays = every, lastDone = last?.toString(),
-                        place = place.trim(), cost = SplitMath.parse(cost) ?: 0, note = note.trim(),
+                        title = title.trim(), kind = kind, propertyId = propertyId, everyDays = every,
+                        lastDone = done, nextDate = next?.toString(), history = hist,
+                        place = place.trim().ifBlank { linked?.place.orEmpty() },
+                        cost = SplitMath.parse(cost) ?: 0, note = note.trim(),
                     )
                     if (w.services.any { it.id == item.id }) w.copy(services = w.services.map { if (it.id == item.id) item else it })
                     else w.copy(services = w.services + item)
@@ -250,6 +333,13 @@ private fun ServiceDialog(vm: MainViewModel, s: ServiceItem, onDismiss: () -> Un
             }
         },
     )
+}
+
+private fun serviceIcon(kind: String): String = when (kind) {
+    "Осмотр" -> "👁"
+    "Ремонт" -> "🛠"
+    "Расходник" -> "🧴"
+    else -> "🔧"
 }
 
 @Composable

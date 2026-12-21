@@ -63,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +98,8 @@ import app.calstats.work.CarEventType
 import app.calstats.work.CarMath
 import app.calstats.work.GOAL_AREAS
 import app.calstats.work.GoalStep
+import app.calstats.work.Home
+import app.calstats.work.Homes
 import app.calstats.work.Journal
 import app.calstats.work.JournalEntry
 import app.calstats.work.LifeGoal
@@ -993,51 +996,82 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
     var reading by remember { mutableStateOf<Meter?>(null) }
     var addMeter by remember { mutableStateOf(false) }
-    ModuleScaffold("Дом", snackbar, fab = "Счётчик" to { addMeter = true }) {
+    var addHome by remember { mutableStateOf(false) }
+    var editHome by remember { mutableStateOf<Home?>(null) }
+    var homeFilter by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(w.homes, w.meters) {
+        val fixed = Homes.ensureDefaults(w)
+        if (fixed != w) vm.updateWork { Homes.ensureDefaults(it) }
+    }
+
+    val homes = w.homes
+    val selectedHomeId = homes.firstOrNull { it.id == homeFilter }?.id.orEmpty()
+    val currentHome = homes.firstOrNull { it.id == selectedHomeId }
+    val targetHomeId = selectedHomeId.ifBlank { homes.firstOrNull()?.id.orEmpty() }
+    val targetHomeName = homes.firstOrNull { it.id == targetHomeId }?.name ?: "дом"
+    val visibleMeters = if (selectedHomeId.isBlank()) w.meters else w.meters.filter { it.homeId == selectedHomeId }
+    val homeIndex = homes.mapIndexed { i, h -> h.id to i }.toMap()
+    val sortedMeters = visibleMeters.sortedWith(
+        compareBy({ homeIndex[it.homeId] ?: Int.MAX_VALUE }, { it.name.lowercase() }),
+    )
+
+    ModuleScaffold("Коммуналка", snackbar, fab = "Счётчик" to {
+        if (homes.isEmpty()) addHome = true else addMeter = true
+    }) {
         item {
-            Hint("Передавайте показания в одном месте: приложение покажет расход за месяц" + if (w.meters.any { it.tariff > 0 }) " и сумму к оплате." else ". Укажите тариф — посчитает и сумму.")
+            Hint("Показания счётчиков по домам и квартирам. Расход считается между последними показаниями.")
         }
-        item { HomePlanCard(vm) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(selected = selectedHomeId.isBlank(), onClick = { homeFilter = "" }, label = { Text("Все дома") })
+                    homes.forEach { h ->
+                        FilterChip(selected = selectedHomeId == h.id, onClick = { homeFilter = h.id }, label = { Text(h.name) })
+                    }
+                    FilterChip(selected = false, onClick = { addHome = true }, label = { Text("＋ Дом") })
+                }
+                currentHome?.let { h ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Дом: ${h.name}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { editHome = h }) { Text("Изменить") }
+                    }
+                }
+            }
+        }
         if (w.meters.isEmpty()) {
             item {
-                OutlinedButton(onClick = { vm.updateWork { it.copy(meters = METER_TEMPLATES.take(3).map { m -> m.copy(id = newId()) }) } }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = {
+                    val home = targetHomeId.ifBlank { newId() }
+                    vm.updateWork { ws ->
+                        val hs = if (ws.homes.any { it.id == home }) ws.homes else ws.homes + Home(home, "Основное жильё")
+                        ws.copy(
+                            homes = hs,
+                            meters = ws.meters + METER_TEMPLATES.take(3).map { m -> m.copy(id = newId(), homeId = home) },
+                        )
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
                     Text("Добавить воду и электричество")
                 }
             }
         }
-        if (w.meters.isNotEmpty()) item {
-            val hctx = LocalContext.current
-            val sp = remember { hctx.getSharedPreferences("home_util", android.content.Context.MODE_PRIVATE) }
-            var addr by remember { mutableStateOf(sp.getString("addr", "").orEmpty()) }
-            var account by remember { mutableStateOf(sp.getString("acc", "").orEmpty()) }
-            var open by remember { mutableStateOf(false) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    if (addr.isBlank()) { open = true; return@Button }
-                    val lines = w.meters.mapNotNull { m ->
-                        w.meterReadings.filter { it.meterId == m.id }.maxByOrNull { it.date }?.let { r ->
-                            "${m.name}" + (if (m.serial.isNotBlank()) " (№ ${m.serial})" else "") + ": " + "%.3f".format(r.value).trimEnd('0').trimEnd(',', '.') + " ${m.unit}"
-                        }
-                    }
-                    val text = "Показания счётчиков на ${Fmt.date(vm.today)}\nАдрес: $addr" + (if (account.isNotBlank()) "\nЛицевой счёт: $account" else "") + "\n\n" + lines.joinToString("\n")
-                    hctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Показания счётчиков, $addr").putExtra(Intent.EXTRA_TEXT, text), "Отправить в УК"))
-                }) { Text("📤 Отправить показания в УК") }
-                TextButton(onClick = { open = true }) { Text("Адрес") }
-            }
-            if (open) AlertDialog(
-                onDismissRequest = { open = false }, title = { Text("Для письма в УК") },
-                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(addr, { addr = it }, label = { Text("Адрес, квартира") }, singleLine = true)
-                    OutlinedTextField(account, { account = it }, label = { Text("Лицевой счёт (необязательно)") }, singleLine = true)
-                } },
-                confirmButton = { TextButton(onClick = { sp.edit().putString("addr", addr.trim()).putString("acc", account.trim()).apply(); open = false }) { Text("Сохранить") } },
+        if (w.meters.isNotEmpty() && sortedMeters.isEmpty()) item {
+            Text(
+                "В этом доме пока нет счётчиков — добавьте счётчик кнопкой «Счётчик».",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        items(w.meters, key = { it.id }) { m ->
+        items(sortedMeters, key = { it.id }) { m ->
             val rs = w.meterReadings.filter { it.meterId == m.id }.sortedByDescending { it.date }
             val use = Meters.lastUse(w.meterReadings, m.id)
             Flat(onClick = { reading = m }) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (selectedHomeId.isBlank()) {
+                        Text("🏠 " + Homes.name(w, m.homeId), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${m.emoji} ${m.name}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Text(rs.firstOrNull()?.let { "%.2f".format(it.value).trimEnd('0').trimEnd(',', '.') + " ${m.unit}" } ?: "нет показаний", style = MaterialTheme.typography.labelLarge)
@@ -1061,20 +1095,33 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         }
     }
     reading?.let { m ->
-        var v by remember { mutableStateOf("") }
-        var tariff by remember { mutableStateOf(if (m.tariff > 0) (m.tariff / 100.0).toString() else "") }
-        var serial by remember { mutableStateOf(m.serial) }
-        var verify by remember { mutableStateOf(m.verifyUntil?.let { LocalDate.parse(it) }) }
+        var v by remember(m.id) { mutableStateOf("") }
+        var tariff by remember(m.id) { mutableStateOf(if (m.tariff > 0) (m.tariff / 100.0).toString() else "") }
+        var serial by remember(m.id) { mutableStateOf(m.serial) }
+        var verify by remember(m.id) { mutableStateOf(m.verifyUntil?.let { LocalDate.parse(it) }) }
+        var homeId by remember(m.id) { mutableStateOf(m.homeId.ifBlank { homes.firstOrNull()?.id.orEmpty() }) }
+        var more by remember(m.id) { mutableStateOf(false) }
         val mctx = LocalContext.current
         AlertDialog(
             onDismissRequest = { reading = null },
             title = { Text("${m.emoji} ${m.name}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (homes.isNotEmpty()) {
+                        Text("Дом или квартира", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            homes.forEach { h ->
+                                FilterChip(selected = homeId == h.id, onClick = { homeId = h.id }, label = { Text(h.name) })
+                            }
+                        }
+                    }
                     OutlinedTextField(v, { v = it }, label = { Text("Показание, ${m.unit}") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(tariff, { tariff = it }, label = { Text("Тариф, ₽ за ${m.unit}") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(serial, { serial = it }, label = { Text("Номер счётчика") }, singleLine = true)
-                    OutlinedButton(onClick = { pickDate(mctx, verify ?: vm.today.plusYears(4)) { verify = it } }) { Text("Поверка до: " + (verify?.let { Fmt.date(it) } ?: "не указано")) }
+                    TextButton(onClick = { more = !more }) { Text(if (more) "Скрыть реквизиты" else "Тариф, номер и поверка") }
+                    if (more) {
+                        OutlinedTextField(tariff, { tariff = it }, label = { Text("Тариф, ₽ за ${m.unit}") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(serial, { serial = it }, label = { Text("Номер счётчика") }, singleLine = true)
+                        OutlinedButton(onClick = { pickDate(mctx, verify ?: vm.today.plusYears(4)) { verify = it } }) { Text("Поверка до: " + (verify?.let { Fmt.date(it) } ?: "не указано")) }
+                    }
                     w.meterReadings.filter { it.meterId == m.id }.sortedByDescending { it.date }.take(6).forEach { r ->
                         Text("${Fmt.date(LocalDate.parse(r.date))} — ${r.value}", style = MaterialTheme.typography.bodySmall)
                     }
@@ -1089,7 +1136,11 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     val t = BankImport.parseAmount(tariff) ?: 0
                     vm.updateWork { w0 ->
                         w0.copy(
-                            meters = w0.meters.map { if (it.id == m.id) it.copy(tariff = t, serial = serial.trim(), verifyUntil = verify?.toString()) else it },
+                            meters = w0.meters.map {
+                                if (it.id == m.id) it.copy(
+                                    tariff = t, serial = serial.trim(), verifyUntil = verify?.toString(), homeId = homeId,
+                                ) else it
+                            },
                             meterReadings = if (value != null) w0.meterReadings.filter { !(it.meterId == m.id && it.date == vm.today.toString()) } + MeterReading(m.id, vm.today.toString(), value) else w0.meterReadings,
                         )
                     }
@@ -1104,10 +1155,15 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             onDismissRequest = { addMeter = false },
             title = { Text("Какой счётчик") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Дом: $targetHomeName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     METER_TEMPLATES.forEach { t ->
                         Text("${t.emoji} ${t.name}", Modifier.fillMaxWidth().clickable {
-                            vm.updateWork { it.copy(meters = it.meters + t.copy(id = newId())) }
+                            vm.updateWork { ws ->
+                                val home = targetHomeId.ifBlank { ws.homes.firstOrNull()?.id ?: newId() }
+                                val hs = if (ws.homes.any { it.id == home }) ws.homes else ws.homes + Home(home, "Основное жильё")
+                                ws.copy(homes = hs, meters = ws.meters + t.copy(id = newId(), homeId = home))
+                            }
                             addMeter = false
                         }.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
                     }
@@ -1116,6 +1172,50 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             confirmButton = { TextButton(onClick = { addMeter = false }) { Text("Закрыть") } },
         )
     }
+    if (addHome) HomeDialog(vm, null) { addHome = false }
+    editHome?.let { h -> HomeDialog(vm, h) { editHome = null } }
+}
+
+@Composable
+private fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
+    val exists = home != null && vm.work.homes.any { it.id == home.id }
+    var name by remember { mutableStateOf(home?.name ?: "") }
+    val meterCount = if (home != null) vm.work.meters.count { it.homeId == home.id } else 0
+    val canDelete = exists && vm.work.homes.size > 1 && meterCount == 0
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (exists) "Дом или квартира" else "Новый дом или квартира") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Название: квартира, дача, дом…") }, singleLine = true)
+                if (exists && meterCount > 0) {
+                    Text("В этом доме счётчиков: $meterCount. Сначала перенесите их в другой дом.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (exists && vm.work.homes.size == 1) {
+                    Text("Это единственный дом — его нельзя удалить.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                val n = name.trim()
+                vm.updateWork { ws ->
+                    if (home != null && ws.homes.any { it.id == home.id }) ws.copy(homes = ws.homes.map { if (it.id == home.id) it.copy(name = n) else it })
+                    else ws.copy(homes = ws.homes + Home(newId(), n))
+                }
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                if (exists) TextButton(enabled = canDelete, onClick = {
+                    vm.updateWork { ws -> ws.copy(homes = ws.homes.filter { it.id != home?.id }) }
+                    onDismiss()
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
+    )
 }
 
 // ======================= ПИТОМЦЫ =======================
@@ -1345,4 +1445,3 @@ private fun numText(v: Double): String = when {
 }
 
 private fun parseNum(s: String): Double = s.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
-

@@ -910,6 +910,7 @@ fun ChoresTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
     val today = vm.today
     ModuleScaffold("Дела по дому", snackbar, fab = "Дело" to { edit = Chore(newId(), "") }) {
+        item { HomePlanCard(vm) }
         if (w.chores.isEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tip("Регулярные дела: уборка, фильтры, сезонное. Отметили «Сделано» — следующий раз посчитается сам. Можно поставить очередь: тогда дело по кругу переходит к следующему в семье.")
@@ -1346,4 +1347,3 @@ private fun numText(v: Double): String = when {
     v == Math.floor(v) -> v.toInt().toString()
     else -> v.toString().replace('.', ',')
 }
-
