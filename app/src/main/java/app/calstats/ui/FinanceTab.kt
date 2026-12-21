@@ -1379,7 +1379,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
     var start by remember { mutableStateOf(if (a.startBalance != 0L) SplitMath.plain(a.startBalance) else "") }
     var bank by remember { mutableStateOf(a.bank.takeIf { it != "?" }.orEmpty()) }
     val newBank = a.bank == "?"
-    var balDate by remember { mutableStateOf(a.balanceDate?.let { LocalDate.parse(it) } ?: if (exists) null else vm.today) }
+    var balDate by remember { mutableStateOf(a.balanceDate?.let { LocalDate.parse(it) }) }
     val ctx = LocalContext.current
     var inTotal by remember { mutableStateOf(a.includeInTotal) }
     var exclude by remember { mutableStateOf(a.excludeFromSpend) }
@@ -1706,6 +1706,20 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
             Text(if (type == TxType.TRANSFER) "Откуда" else "Счёт", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 accounts.forEach { a -> FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text("${a.type.emoji} ${a.name}") }) }
+            }
+            val selectedAcc = accounts.firstOrNull { it.id == account }
+            val cutoff = selectedAcc?.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            if (cutoff != null && date.isBefore(cutoff)) {
+                Text(
+                    "Дата операции раньше даты остатка (${Fmt.dateNoYear(cutoff)}) — на остаток этого счёта она не повлияет. Измените дату или дату остатка в настройках счёта.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (selectedAcc?.includeInTotal == false) {
+                Text(
+                    "Этот счёт отключён от общего баланса — операция не изменит «Все счета».",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
             }
             if (type == TxType.TRANSFER) {
                 Text("Куда", style = MaterialTheme.typography.titleSmall)
