@@ -25,6 +25,7 @@ import app.calstats.work.Status
 import app.calstats.work.WorkStore
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -107,6 +108,64 @@ object Notify {
         return z.toInstant().toEpochMilli()
     }
 
+    private fun nextAtZ(t: LocalTime): ZonedDateTime {
+        val now = ZonedDateTime.now()
+        var z = now.toLocalDate().atTime(t).atZone(now.zone)
+        if (!z.isAfter(now)) z = z.plusDays(1)
+        return z
+    }
+
+    private fun nextWeeklyZ(): ZonedDateTime {
+        val now = ZonedDateTime.now()
+        var z = now.toLocalDate().plusDays((7L - now.dayOfWeek.value) % 7).atTime(19, 0).atZone(now.zone)
+        if (!z.isAfter(now)) z = z.plusWeeks(1)
+        return z
+    }
+
+    data class Upcoming(val at: LocalDateTime, val title: String)
+
+    /** Ближайшие запланированные напоминания — для центра уведомлений. */
+    fun upcoming(ctx: Context, limit: Int = 8): List<Upcoming> {
+        val now = ZonedDateTime.now()
+        val s = Settings(ctx)
+        val out = ArrayList<Upcoming>()
+        fun add(z: ZonedDateTime, title: String) {
+            if (z.isAfter(now)) out += Upcoming(z.toLocalDateTime(), title)
+        }
+        if (s.morning) add(nextAtZ(s.morningTime), "☀ Утренняя сводка")
+        if (s.evening) add(nextAtZ(s.eveningTime), "🌙 Вечерний итог")
+        if (s.weekly) add(nextWeeklyZ(), "📊 Итог недели")
+        add(nextAtZ(LocalTime.of(10, 0)), "📄 Документы, подписки и показания")
+        val w = WorkStore(ctx).load()
+        w.habits.filter { !it.archived }.forEach { h ->
+            h.remind?.let { runCatching { LocalTime.parse(it) }.getOrNull() }?.let { add(nextAtZ(it), "✅ Привычка: ${h.name}") }
+        }
+        w.meds.filter { it.active }.forEach { m ->
+            m.times.forEach { t ->
+                runCatching { LocalTime.parse(t) }.getOrNull()?.let { add(nextAtZ(it), "💊 Лекарство: ${m.name}") }
+            }
+        }
+        w.notes.filter { !it.archived && !it.remindDone && it.remindAt != null }.forEach { n ->
+            val ms = n.remindAt ?: return@forEach
+            if (ms > now.toInstant().toEpochMilli()) {
+                add(Instant.ofEpochMilli(ms).atZone(now.zone), "⏰ Заметка: " + n.title.ifBlank { n.body.lineSequence().firstOrNull().orEmpty().take(40) })
+            }
+        }
+        if (s.events && hasCalendar(ctx)) {
+            val to = now.plusHours(26).toInstant().toEpochMilli()
+            runCatching { CalendarRepository(ctx).instances(now.toInstant().toEpochMilli(), to) }.getOrDefault(emptyList())
+                .filter { !it.allDay }
+                .distinctBy { it.eventId to it.begin }
+                .forEach { e ->
+                    val fire = e.begin - s.before * 60_000L
+                    if (fire > now.toInstant().toEpochMilli()) {
+                        out += Upcoming(Instant.ofEpochMilli(fire).atZone(now.zone).toLocalDateTime(), "📅 Календарь: ${e.title}")
+                    }
+                }
+        }
+        return out.sortedBy { it.at }.take(limit)
+    }
+
     /** Напоминания по привычкам: каждая — свой будильник на ближайшее время. */
     fun scheduleHabits(ctx: Context, w: app.calstats.work.Workspace = WorkStore(ctx).load()) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
@@ -153,6 +212,15 @@ object Notify {
     fun exactAllowed(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT < 31) return true
         return ctx.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    }
+
+    /** Включён ли конкретный канал уведомлений (не только общее разрешение). */
+    fun channelEnabled(ctx: Context, channel: String): Boolean {
+        if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT < 26) return true
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return true
+        val ch = nm.getNotificationChannel(channel) ?: return true
+        return ch.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     fun morningDelivered(ctx: Context, date: LocalDate): Boolean =
