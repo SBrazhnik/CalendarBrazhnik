@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import app.calstats.MainViewModel
 
@@ -112,9 +114,9 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
     val ctx = LocalContext.current
     var bank by remember { mutableStateOf(c.bank) }
     var label by remember { mutableStateOf(c.label) }
-    var number by remember { mutableStateOf(c.number) }
+    var number by remember { mutableStateOf(TextFieldValue(app.calstats.BankCards.pretty(c.number))) }
     var holder by remember { mutableStateOf(c.holder) }
-    var expiry by remember { mutableStateOf(c.expiry) }
+    var expiry by remember { mutableStateOf(TextFieldValue(app.calstats.BankCards.formatExpiryWhileTyping(c.expiry))) }
     var cvv by remember { mutableStateOf(c.cvv) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
@@ -125,12 +127,13 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                 OutlinedTextField(bank, { bank = it }, label = { Text("Банк") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                 OutlinedTextField(label, { label = it }, label = { Text("Название: зарплатная, кредитка…") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                 OutlinedTextField(
-                    number, { v -> number = app.calstats.BankCards.pretty(v.take(23)) }, label = { Text("Номер карты") }, singleLine = true,
+                    number, { v -> number = cardField(v) { app.calstats.BankCards.pretty(app.calstats.BankCards.digitsOf(it).take(19)) } },
+                    label = { Text("Номер карты") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 OutlinedTextField(holder, { holder = it }, label = { Text("Имя держателя (как на карте)") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
                 OutlinedTextField(
-                    expiry, { v -> expiry = app.calstats.BankCards.formatExpiryWhileTyping(v) },
+                    expiry, { v -> expiry = cardField(v) { app.calstats.BankCards.formatExpiryWhileTyping(it) } },
                     label = { Text("Срок ММ/ГГ") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 OutlinedTextField(
@@ -146,7 +149,7 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
         },
         confirmButton = {
             TextButton(onClick = {
-                val d = app.calstats.BankCards.digitsOf(number)
+                val d = app.calstats.BankCards.digitsOf(number.text)
                 if (d.length < 12) {
                     error = "Номер карты слишком короткий"
                 } else {
@@ -154,7 +157,7 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                         ctx,
                         c.copy(
                             bank = bank.trim(), label = label.trim(), number = d, holder = holder.trim(),
-                            expiry = app.calstats.BankCards.formatExpiryWhileTyping(expiry), cvv = cvv.trim(),
+                            expiry = app.calstats.BankCards.formatExpiryWhileTyping(expiry.text), cvv = cvv.trim(),
                         ),
                     )
                     onSave()
@@ -175,4 +178,24 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
             }
         },
     )
+}
+
+/** Форматирует текст и возвращает каретку на то же место по количеству введённых цифр. */
+private fun cardField(value: TextFieldValue, format: (String) -> String): TextFieldValue {
+    val formatted = format(value.text)
+    val cursor = value.selection.end.coerceIn(0, value.text.length)
+    val digitsBefore = value.text.substring(0, cursor).count { it.isDigit() }
+    return TextFieldValue(formatted, TextRange(cursorForDigits(formatted, digitsBefore)))
+}
+
+private fun cursorForDigits(text: String, digitsBefore: Int): Int {
+    var seen = 0
+    text.forEachIndexed { i, ch ->
+        if (ch.isDigit()) {
+            if (seen == digitsBefore) return i
+            seen++
+            if (seen == digitsBefore) return i + 1
+        }
+    }
+    return text.length
 }
