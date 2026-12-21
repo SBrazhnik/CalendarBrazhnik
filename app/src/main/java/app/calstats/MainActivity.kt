@@ -295,6 +295,7 @@ fun App(vm: MainViewModel) {
         Screen.CalendarTrash -> app.calstats.ui.CalendarTrashScreen(vm, snackbar)
         is Screen.Settings -> SettingsScreen(vm, snackbar, startTab = screen.tab)
         Screen.NotifCenter -> app.calstats.ui.NotificationCenterScreen(vm, snackbar)
+        Screen.HealthDiag -> app.calstats.ui.HealthDiagnosticsScreen(vm, snackbar)
         Screen.AdminTools -> SettingsScreen(vm, snackbar, startTab = 5)
         is Screen.IssueDetail -> app.calstats.ui.IssueScreen(vm, screen.id, snackbar)
         Screen.People -> app.calstats.ui.PeopleScreen(vm, snackbar)
