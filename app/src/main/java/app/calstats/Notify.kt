@@ -294,7 +294,16 @@ object Notify {
         }
     }
 
-    private fun post(ctx: Context, channel: String, id: Int, title: String, lines: List<String>, tab: Tab? = null, quick: String? = null) {
+    private fun post(
+        ctx: Context,
+        channel: String,
+        id: Int,
+        title: String,
+        lines: List<String>,
+        tab: Tab? = null,
+        quick: String? = null,
+        actions: List<Pair<String, PendingIntent>> = emptyList(),
+    ) {
         if (!DrinkReminder.canNotify(ctx)) return
         channels(ctx)
         val open = PendingIntent.getActivity(
@@ -303,7 +312,7 @@ object Notify {
                 .also { i -> tab?.let { i.putExtra(MainActivity.EXTRA_TAB, it.name) }; quick?.let { i.putExtra(MainActivity.EXTRA_QUICK, it) } },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = NotificationCompat.Builder(ctx, channel)
+        val b = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFF1F3A2B.toInt())
             .setContentTitle(app.calstats.ui.Emo.plain(title))
@@ -311,13 +320,22 @@ object Notify {
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n") { app.calstats.ui.Emo.plain(it) }))
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build()
+        actions.forEach { (label, pi) -> b.addAction(0, label, pi) }
+        val n = b.build()
         try {
             @Suppress("MissingPermission")
             NotificationManagerCompat.from(ctx).notify(id, n)
         } catch (_: SecurityException) {
         }
     }
+
+    fun quickIntent(ctx: Context, code: Int, quick: String): PendingIntent =
+        PendingIntent.getActivity(
+            ctx, code,
+            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_QUICK, quick),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     private fun time(ms: Long) = Fmt.time(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalTime())
 
@@ -480,7 +498,20 @@ object Notify {
                     return
                 }
                 val lines = morningLines(ctx, today)
-                if (lines.isNotEmpty()) post(ctx, CH_DAY, 4501, "☀ План на ${Fmt.dayTitle(today, today).lowercase()}", lines, Tab.HOME, quick = "morning")
+                val w = WorkStore(ctx).load()
+                val actions = ArrayList<Pair<String, PendingIntent>>()
+                val month = today.toString().take(7)
+                if (w.meters.any { m -> w.meterReadings.none { it.meterId == m.id && it.date.startsWith(month) } }) {
+                    actions += "Показания" to quickIntent(ctx, 7101, "meters")
+                }
+                if (actions.size < 3 && w.habits.any { !it.archived && it.kind == HabitKind.DO && it.scheduled(today) }) {
+                    actions += "Привычки" to quickIntent(ctx, 7102, "checkin")
+                }
+                if (actions.size < 3 && w.services.any { !it.nextDue(today).isAfter(today.plusDays(7)) }) {
+                    actions += "Работы" to quickIntent(ctx, 7103, "checkin")
+                }
+                if (actions.isEmpty()) actions += "Трата" to quickIntent(ctx, 7104, "checkin")
+                if (lines.isNotEmpty()) post(ctx, CH_DAY, 4501, "☀ План на ${Fmt.dayTitle(today, today).lowercase()}", lines, Tab.HOME, quick = "morning", actions = actions)
                 if (today.dayOfMonth == 1 && runCatching { app.calstats.work.WorkStore(ctx).load().cashback.isNotEmpty() }.getOrDefault(false)) {
                     post(ctx, CH_DAY, 4510, "💳 Новый месяц — кешбэк", listOf("Выберите категории кешбэка в банках и отметьте их в приложении"), Tab.CARDS, quick = "cashback")
                 }
@@ -497,7 +528,8 @@ object Notify {
                 }
                 // «Итог дня»: приходит всегда — за минуту отметить настроение, привычки, траты и запись в дневник.
                 val lines = listOf("Нажмите — итог дня за минуту: настроение, привычки, траты, дневник") + eveningLines(ctx, today)
-                post(ctx, CH_DAY, 4502, "🌙 Итог дня", lines, Tab.HOME, quick = "checkin")
+                post(ctx, CH_DAY, 4502, "🌙 Итог дня", lines, Tab.HOME, quick = "checkin",
+                    actions = listOf("Трата" to quickIntent(ctx, 7104, "checkin")))
                 val tg = TelegramBot(ctx).state()
                 if (!(tg.dedupDaily && Settings(ctx).evening && DrinkReminder.canNotify(ctx))) {
                     TelegramPush.send(ctx, "🌙 Итог дня\n\n" + eveningLines(ctx, today).joinToString("\n").ifBlank { "Всё отмечено — спокойной ночи" }, "daily")

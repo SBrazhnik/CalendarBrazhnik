@@ -172,6 +172,14 @@ class MainActivity : ComponentActivity() {
                 "inbox" -> vm.push(Screen.Feedback(news = true))
                 "morning" -> vm.morning = true
                 "water" -> vm.message = "✓ " + vm.applySmart(app.calstats.work.SmartInput.Result(app.calstats.work.SmartInput.Kind.WATER, "250 мл", ml = 250))
+                "meters" -> {
+                    if (!vm.isEnabled(Tab.HOME_UTIL)) vm.setModuleEnabled(Tab.HOME_UTIL, true)
+                    vm.tab = Tab.HOME_UTIL
+                    val month = vm.today.toString().take(7)
+                    vm.quickMeterId = vm.work.meters.firstOrNull { m ->
+                        vm.work.meterReadings.none { it.meterId == m.id && it.date.startsWith(month) }
+                    }?.id ?: vm.work.meters.firstOrNull()?.id
+                }
                 "cashback" -> { vm.subViews["cards"] = "CASHBACK"; vm.tab = Tab.CARDS }
                 "cards" -> { if (!vm.isEnabled(Tab.CARDS)) vm.setModuleEnabled(Tab.CARDS, true); vm.tab = Tab.CARDS }
             }

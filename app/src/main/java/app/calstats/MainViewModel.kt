@@ -743,6 +743,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var quickEvent by mutableStateOf(false)
     /** Быстрая запись: null — закрыта, false — текстом, true — сразу голосом. */
     var quickInput by mutableStateOf<Boolean?>(null)
+    /** Счётчик, для которого нужно сразу открыть окно показания из уведомления. */
+    var quickMeterId by mutableStateOf<String?>(null)
     /** Операция к подтверждению (например, из QR-кода чека). */
     var pendingTx by mutableStateOf<app.calstats.work.Transaction?>(null)
 
