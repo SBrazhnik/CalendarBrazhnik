@@ -37,7 +37,7 @@ val TILE_VARIANTS: Map<Tab, List<Pair<String, String>>> = mapOf(
     ),
     Tab.CALENDAR to listOf("today" to "События сегодня", "next" to "Следующее событие", "week" to "События за неделю"),
     Tab.TASKS to listOf("open" to "Открытые задачи", "today" to "Задачи на сегодня", "overdue" to "Просроченные"),
-    Tab.HEALTH to listOf("kcal" to "Калории", "water" to "Вода", "steps" to "Шаги", "sleep" to "Сон"),
+    Tab.HEALTH to listOf("health" to "Шаги, сон и пульс", "kcal" to "Калории", "water" to "Вода", "steps" to "Шаги", "sleep" to "Сон"),
 )
 
 /** Блоки большой карточки «Финансы». */

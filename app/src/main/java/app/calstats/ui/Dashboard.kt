@@ -487,7 +487,17 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
             val kcal = w.foodLog.filter { it.date == today.toString() }.sumOf { it.kcal }.toInt()
             val steps = vm.health?.todaySteps?.takeIf { vm.healthGranted > 0 }
             val water = app.calstats.work.HealthOps.water(w, today)
-            when (vm.tileVariant(t)) {
+            when (vm.tileVariant(t) ?: "health") {
+                "health" -> {
+                    val sl = vm.health?.lastSleep?.takeIf { vm.healthGranted > 0 && it > 0 }
+                    val hr = vm.health?.restingHr ?: vm.health?.avgHr
+                    TileInfo(
+                        steps?.toString() ?: "—", "шагов",
+                        if (vm.healthGranted == 0) "подключите Samsung Health"
+                        else "😴 ${sl?.let { Fmt.hours(it) } ?: "—"} · ❤ ${hr ?: "—"}",
+                        steps?.let { s -> s.toFloat() / (w.healthProfile?.stepsGoal ?: 8000) },
+                    )
+                }
                 "water" -> TileInfo("$water", "мл воды", "🍽 $kcal ккал", norms?.let { water.toFloat() / it.waterMl })
                 "steps" -> TileInfo(steps?.toString() ?: "—", "шагов", if (steps == null) "подключите Samsung Health" else "🍽 $kcal ккал",
                     steps?.let { s -> s.toFloat() / (w.healthProfile?.stepsGoal ?: 8000) })
