@@ -403,6 +403,10 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
 
             Section("Уведомления") {
                 val ns = remember { app.calstats.Notify.Settings(ctx) }
+                OutlinedButton(
+                    onClick = { vm.push(app.calstats.Screen.NotifCenter) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Центр уведомлений и проверка разрешений") }
                 var morning by remember { mutableStateOf(ns.morning) }
                 var mTime by remember { mutableStateOf(ns.morningTime) }
                 var evening by remember { mutableStateOf(ns.evening) }
