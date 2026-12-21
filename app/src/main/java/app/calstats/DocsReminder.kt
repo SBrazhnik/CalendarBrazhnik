@@ -109,7 +109,7 @@ object DocsReminder {
                 .putExtra(MainActivity.EXTRA_TAB, Tab.DOCS.name),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
+        val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFF1F3A2B.toInt())
             .setContentTitle(if (lines.size == 1) "Напоминание" else "Напоминания: ${lines.size}")
@@ -117,7 +117,10 @@ object DocsReminder {
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n") { app.calstats.ui.Emo.plain(it) }))
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build()
+        if (lines.any { it.contains("счётчик", ignoreCase = true) }) {
+            b.addAction(0, "Показания", Notify.quickIntent(ctx, 7101, "meters"))
+        }
+        val n = b.build()
         try {
             @Suppress("MissingPermission")
             NotificationManagerCompat.from(ctx).notify(4301, n)

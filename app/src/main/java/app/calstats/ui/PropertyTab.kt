@@ -180,14 +180,7 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             TextButton(onClick = {
                                 vm.updateWork { ws ->
                                     ws.copy(services = ws.services.map {
-                                        if (it.id == s.id) {
-                                            val done = vm.today.toString()
-                                            it.copy(
-                                                lastDone = done,
-                                                nextDate = null,
-                                                history = (it.history + listOfNotNull(it.lastDone) + done).distinct().sorted(),
-                                            )
-                                        } else it
+                                        if (it.id == s.id) it.done(vm.today) else it
                                     })
                                 }
                                 vm.message = "Отмечено: ${s.title}"

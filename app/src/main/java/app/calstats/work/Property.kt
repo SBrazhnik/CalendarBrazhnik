@@ -49,6 +49,16 @@ data class ServiceItem(
     }
 
     fun overdue(today: java.time.LocalDate): Boolean = nextDue(today).isBefore(today)
+
+    /** Отметить выполнение сегодня: дата попадёт в историю, следующая посчитается заново. */
+    fun done(today: java.time.LocalDate): ServiceItem {
+        val d = today.toString()
+        return copy(
+            lastDone = d,
+            nextDate = null,
+            history = (history + listOfNotNull(lastDone) + d).distinct().sorted(),
+        )
+    }
 }
 
 val SERVICE_KINDS = listOf("Осмотр", "Ремонт", "Расходник", "Другое")

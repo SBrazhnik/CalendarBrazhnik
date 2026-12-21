@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -82,6 +83,32 @@ fun CheckInSheet(vm: MainViewModel) {
                     ) {
                         Checkbox(ok, { c -> vm.updateWork { HabitOps.set(it, h.id, day, if (c) h.target else null) } })
                         Text("${h.emoji} ${h.name}", style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+
+            val servicesSoon = w.services.filter { !it.nextDue(day).isAfter(day.plusDays(7)) }.sortedBy { it.nextDue(day) }
+            if (vm.isEnabled(Tab.PROPERTY) && servicesSoon.isNotEmpty()) Block("Плановые работы") {
+                servicesSoon.forEach { s ->
+                    val next = s.nextDue(day)
+                    val left = java.time.temporal.ChronoUnit.DAYS.between(day, next)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${s.kind}: ${s.title}", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                when {
+                                    left < 0 -> "просрочено"
+                                    left == 0L -> "сегодня"
+                                    else -> "через $left дн."
+                                } + (w.property.firstOrNull { it.id == s.propertyId }?.name?.let { " · $it" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = {
+                            vm.updateWork { ws -> ws.copy(services = ws.services.map { if (it.id == s.id) it.done(day) else it }) }
+                            vm.message = "✓ ${s.title}"
+                        }) { Text("Выполнено") }
                     }
                 }
             }

@@ -1004,6 +1004,11 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         val fixed = Homes.ensureDefaults(w)
         if (fixed != w) vm.updateWork { Homes.ensureDefaults(it) }
     }
+    LaunchedEffect(vm.quickMeterId, w.meters) {
+        val id = vm.quickMeterId ?: return@LaunchedEffect
+        reading = w.meters.firstOrNull { it.id == id }
+        vm.quickMeterId = null
+    }
 
     val homes = w.homes
     val selectedHomeId = homes.firstOrNull { it.id == homeFilter }?.id.orEmpty()
