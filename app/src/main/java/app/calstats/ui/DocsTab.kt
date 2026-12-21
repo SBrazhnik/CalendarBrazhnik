@@ -590,12 +590,51 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
     }
 
     // Сканер документов Google: обрезка по краям, выравнивание, несколько страниц
+    fun recognize(fileName: String? = null, auto: Boolean = false) {
+        if (scanning) return
+        val name = fileName ?: photos.firstOrNull()
+        if (name == null) {
+            if (!auto) vm.message = "Сначала добавьте фото документа"
+            return
+        }
+        scanning = true
+        runCatching {
+            val img = com.google.mlkit.vision.common.InputImage.fromFilePath(ctx, android.net.Uri.fromFile(AtRestFiles.materialize(ctx, photoFile(ctx, name))))
+            com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS).process(img)
+        }.onFailure {
+            scanning = false
+            vm.message = "Не удалось запустить распознавание"
+        }.onSuccess { task ->
+            task.addOnSuccessListener { t ->
+                scanning = false
+                val f = app.calstats.work.DocScan.parse(t.text)
+                if (f.numbers.isNotEmpty() && number.isBlank()) {
+                    number = f.numbers.first()
+                    showNumber = true
+                }
+                if (issued == null) f.issued(vm.today)?.let { issued = it }
+                if (expires == null) f.expires(vm.today)?.let { expires = it }
+                if (f.numbers.isEmpty() && f.dates.isEmpty()) {
+                    if (!auto) found = f else vm.message = "На фото не удалось распознать даты и номер"
+                } else {
+                    found = f
+                }
+            }.addOnFailureListener {
+                scanning = false
+                vm.message = "Не удалось распознать: нужны сервисы Google Play"
+            }
+        }
+    }
+
     val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         vm.keepDocsUnlocked = false
         val r = com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.fromActivityResultIntent(res.data) ?: return@rememberLauncherForActivityResult
         val added = r.pages.orEmpty().mapNotNull { copyPhoto(ctx, it.imageUri) }
         photos = photos + added
-        if (added.isNotEmpty()) vm.message = "Отсканировано страниц: ${added.size}"
+        if (added.isNotEmpty()) {
+            vm.message = "Отсканировано страниц: ${added.size}"
+            if (number.isBlank() || expires == null || issued == null) recognize(added.first(), auto = true)
+        }
     }
     fun scan() {
         val act = ctx as? android.app.Activity ?: return
@@ -614,6 +653,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
         val added = uris.mapNotNull { copyPhoto(ctx, it) }
         photos = photos + added
         if (added.size < uris.size) vm.message = "Часть фото не удалось сохранить"
+        if (added.isNotEmpty() && (number.isBlank() || expires == null || issued == null)) recognize(added.first(), auto = true)
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -749,14 +789,13 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
             }) { Text("📤 Отправить PDF (${photos.size} стр.)") }
             if (photos.isNotEmpty()) {
                 OutlinedButton(onClick = {
-                    scanning = true
-                    val img = com.google.mlkit.vision.common.InputImage.fromFilePath(ctx, android.net.Uri.fromFile(AtRestFiles.materialize(ctx, photoFile(ctx, photos.first()))))
-                    com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
-                        .process(img)
-                        .addOnSuccessListener { t -> scanning = false; found = app.calstats.work.DocScan.parse(t.text) }
-                        .addOnFailureListener { scanning = false; vm.message = "Не удалось распознать: нужны сервисы Google Play" }
+                    recognize()
                 }, enabled = !scanning) { Text(if (scanning) "Распознаю…" else "🔍 Распознать номер и даты с фото") }
             }
+            Text(
+                "После добавления фото приложение само попробует распознать срок действия и номер — проверьте поля.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 "Сфотографируйте разворот камерой телефона и выберите снимок. Фото и файлы хранятся внутри приложения и не попадают в облачную копию.",
                 style = MaterialTheme.typography.bodySmall,

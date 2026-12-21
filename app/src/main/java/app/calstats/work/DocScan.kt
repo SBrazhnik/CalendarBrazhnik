@@ -8,7 +8,7 @@ object DocScan {
     data class Found(val numbers: List<String>, val dates: List<LocalDate>) {
         /** Дата выдачи — самая ранняя, срок — самая поздняя из будущих. */
         fun issued(today: LocalDate) = dates.filter { !it.isAfter(today) }.maxOrNull()
-        fun expires(today: LocalDate) = dates.filter { it.isAfter(today) }.maxOrNull()
+        fun expires(today: LocalDate) = dates.filter { !it.isBefore(today) }.maxOrNull()
     }
 
     private val DATE = Regex("""\b(\d{2})[.\-/](\d{2})[.\-/](\d{4})\b""")
