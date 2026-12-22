@@ -20,6 +20,10 @@ data class Med(
     val days: List<Int> = (1..7).toList(),
     val until: String? = null,
     val active: Boolean = true,
+    /** Остаток лекарства в единицах (таблетки/капли). 0 — не отслеживается. */
+    val stock: Int = 0,
+    /** Сколько единиц расходуется за один приём. */
+    val perDose: Int = 1,
 )
 
 @Serializable
@@ -92,6 +96,45 @@ object HealthMore {
     fun medsOn(w: Workspace, d: LocalDate): List<Pair<Med, String>> = w.meds
         .filter { m -> m.active && d.dayOfWeek.value in m.days && (m.until == null || !d.isAfter(LocalDate.parse(m.until))) }
         .flatMap { m -> m.times.sorted().map { m to it } }
+
+    /** Последний день, на который хватает текущего запаса по расписанию. */
+    fun medSupplyUntil(m: Med, today: LocalDate): LocalDate? {
+        if (!m.active || m.stock <= 0 || m.times.isEmpty()) return null
+        val perDay = m.times.size * m.perDose.coerceAtLeast(1)
+        if (perDay <= 0) return null
+        val untilDate = m.until?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        var left = m.stock
+        var d = today
+        var last: LocalDate? = null
+        var guard = 0
+        while (left >= perDay && guard < 730) {
+            val scheduled = d.dayOfWeek.value in m.days && (untilDate == null || !d.isAfter(untilDate))
+            if (scheduled) {
+                left -= perDay
+                last = d
+            }
+            d = d.plusDays(1)
+            guard++
+        }
+        return last
+    }
+
+    /** Принято / запланировано приёмов за последние 30 дней. */
+    fun medAdherence(w: Workspace, m: Med, today: LocalDate): Pair<Int, Int> {
+        if (!m.active || m.times.isEmpty()) return 0 to 0
+        val from = today.minusDays(29)
+        val untilDate = m.until?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        var scheduled = 0
+        for (i in 0..29) {
+            val d = from.plusDays(i.toLong())
+            if (d.dayOfWeek.value in m.days && (untilDate == null || !d.isAfter(untilDate))) scheduled += m.times.size
+        }
+        val taken = w.medLogs.count { l ->
+            l.medId == m.id && l.taken && l.time in m.times &&
+                runCatching { LocalDate.parse(l.date).let { !it.isBefore(from) && !it.isAfter(today) } }.getOrDefault(false)
+        }
+        return taken.coerceAtMost(scheduled) to scheduled
+    }
 
     fun taken(w: Workspace, medId: String, d: LocalDate, time: String) =
         w.medLogs.any { it.medId == medId && it.date == d.toString() && it.time == time && it.taken }
