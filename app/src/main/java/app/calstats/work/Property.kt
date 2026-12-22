@@ -16,6 +16,8 @@ data class PropertyItem(
     val place: String = "",
     val note: String = "",
     val created: Long = System.currentTimeMillis(),
+    /** Объект (квартира, дом, дача), к которому относится имущество. */
+    val homeId: String = "",
 )
 
 val PROPERTY_CATEGORIES = listOf("Техника", "Электроника", "Мебель", "Быт", "Другое")
@@ -39,6 +41,8 @@ data class ServiceItem(
     val nextDate: String? = null,
     /** Даты выполненных работ. */
     val history: List<String> = emptyList(),
+    /** Объект, к которому относится обслуживание. */
+    val homeId: String = "",
 ) {
     /** Следующее обслуживание: от последнего выполнения или от даты создания карточки. */
     fun nextDue(today: java.time.LocalDate): java.time.LocalDate {

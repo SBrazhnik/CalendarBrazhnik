@@ -1021,11 +1021,37 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         compareBy({ homeIndex[it.homeId] ?: Int.MAX_VALUE }, { it.name.lowercase() }),
     )
 
-    ModuleScaffold("Коммуналка", snackbar, fab = "Счётчик" to {
+    ModuleScaffold("Объекты и счётчики", snackbar, fab = "Счётчик" to {
         if (homes.isEmpty()) addHome = true else addMeter = true
     }) {
         item {
-            Hint("Показания счётчиков по домам и квартирам. Расход считается между последними показаниями.")
+            Hint("Дома, квартиры, дачи и другие объекты. Счётчики и остальные домашние разделы привязаны к объекту. Расход считается между последними показаниями.")
+        }
+        item(key = "home_stats") {
+            fun m(homeId: String) = selectedHomeId.isBlank() || homeId == selectedHomeId
+            Flat {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (selectedHomeId.isBlank()) "Обзор по всем объектам" else "Обзор: ${currentHome?.name ?: ""}", style = MaterialTheme.typography.titleSmall)
+                    if (selectedHomeId.isBlank()) {
+                        homes.forEach { h ->
+                            val all = w.meters.count { it.homeId == h.id } + w.property.count { it.homeId == h.id } +
+                                w.plants.count { it.homeId == h.id } + w.chores.count { it.homeId == h.id } +
+                                w.pets.count { it.homeId == h.id } + w.stock.count { it.homeId == h.id } + w.shopLists.count { it.homeId == h.id }
+                            Text("${h.kind} «${h.name}»${if (h.address.isNotBlank()) " · ${h.address}" else ""} — $all записей", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val stats = listOf(
+                        "⚡ Счётчики" to w.meters.count { m(it.homeId) },
+                        "📦 Имущество" to w.property.count { m(it.homeId) },
+                        "🌿 Растения" to w.plants.count { m(it.homeId) },
+                        "🧹 Дела" to w.chores.count { m(it.homeId) },
+                        "🐾 Питомцы" to w.pets.count { m(it.homeId) },
+                        "🥫 Запасы" to w.stock.count { m(it.homeId) },
+                        "🛒 Покупки" to w.shopLists.count { m(it.homeId) },
+                    )
+                    Text(stats.joinToString(" · ") { "${it.first}: ${it.second}" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1033,15 +1059,15 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FilterChip(selected = selectedHomeId.isBlank(), onClick = { homeFilter = "" }, label = { Text("Все дома") })
+                    FilterChip(selected = selectedHomeId.isBlank(), onClick = { homeFilter = "" }, label = { Text("Все объекты") })
                     homes.forEach { h ->
                         FilterChip(selected = selectedHomeId == h.id, onClick = { homeFilter = h.id }, label = { Text(h.name) })
                     }
-                    FilterChip(selected = false, onClick = { addHome = true }, label = { Text("＋ Дом") })
+                    FilterChip(selected = false, onClick = { addHome = true }, label = { Text("＋ Объект") })
                 }
                 currentHome?.let { h ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Дом: ${h.name}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${h.kind}: ${h.name}" + if (h.address.isNotBlank()) " · ${h.address}" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(onClick = { editHome = h }) { Text("Изменить") }
                     }
                 }
@@ -1185,16 +1211,22 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 private fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
     val exists = home != null && vm.work.homes.any { it.id == home.id }
     var name by remember { mutableStateOf(home?.name ?: "") }
-    val meterCount = if (home != null) vm.work.meters.count { it.homeId == home.id } else 0
-    val canDelete = exists && vm.work.homes.size > 1 && meterCount == 0
+    var kind by remember { mutableStateOf(home?.kind ?: "Квартира") }
+    var address by remember { mutableStateOf(home?.address ?: "") }
+    val linkedCount = if (home != null) Homes.linked(vm.work, home.id) else 0
+    val canDelete = exists && vm.work.homes.size > 1 && linkedCount == 0
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (exists) "Дом или квартира" else "Новый дом или квартира") },
+        title = { Text(if (exists) "Объект: дом, квартира, дача" else "Новый объект") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название: квартира, дача, дом…") }, singleLine = true)
-                if (exists && meterCount > 0) {
-                    Text("В этом доме счётчиков: $meterCount. Сначала перенесите их в другой дом.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Homes.KINDS.forEach { k -> FilterChip(kind == k, { kind = k }, label = { Text(k) }) }
+                }
+                OutlinedTextField(address, { address = it }, label = { Text("Адрес (необязательно)") }, singleLine = true)
+                if (exists && linkedCount > 0) {
+                    Text("К объекту привязано записей: $linkedCount — счётчики, имущество, растения, дела, питомцы, запасы или покупки. Сначала перенесите их в другой объект.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (exists && vm.work.homes.size == 1) {
                     Text("Это единственный дом — его нельзя удалить.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1205,8 +1237,8 @@ private fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 val n = name.trim()
                 vm.updateWork { ws ->
-                    if (home != null && ws.homes.any { it.id == home.id }) ws.copy(homes = ws.homes.map { if (it.id == home.id) it.copy(name = n) else it })
-                    else ws.copy(homes = ws.homes + Home(newId(), n))
+                    if (home != null && ws.homes.any { it.id == home.id }) ws.copy(homes = ws.homes.map { if (it.id == home.id) it.copy(name = n, kind = kind, address = address.trim()) else it })
+                    else ws.copy(homes = ws.homes + Home(newId(), n, kind = kind, address = address.trim()))
                 }
                 onDismiss()
             }) { Text("Сохранить") }

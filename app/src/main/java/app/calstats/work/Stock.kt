@@ -19,6 +19,8 @@ data class StockItem(
     val fat: Double = 0.0,
     val carbs: Double = 0.0,
     val link: String = "",
+    /** Объект: квартира, дом, дача. */
+    val homeId: String = "",
 )
 
 val STOCK_CATEGORIES = listOf("Продукты", "Бытовая химия", "Аптека", "Другое")
