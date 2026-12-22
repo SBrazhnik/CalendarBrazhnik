@@ -773,6 +773,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Плитка, для которой открыто окно настройки. */
     var tileSettings by mutableStateOf<Tab?>(null)
+    /** Плитка, для которой открыто быстрое меню по долгому нажатию. */
+    var tileQuick by mutableStateOf<Tab?>(null)
     /** Окно «Событие текстом». */
     var quickEvent by mutableStateOf(false)
     /** Быстрая запись: null — закрыта, false — текстом, true — сразу голосом. */
