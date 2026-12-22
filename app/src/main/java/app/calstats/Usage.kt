@@ -59,6 +59,10 @@ object Changelog {
     data class Entry(val build: Int, val date: String, val title: String, val items: List<String>)
 
     val entries = listOf(
+        Entry(270, "22.12.2026", "Настоящие Compose UI-тесты", listOf(
+            "Добавлены androidTest-зависимости Compose UI Test, JUnit Android и тестовый runner",
+            "Переключатель периода финансов вынесен в компонент `FinPeriodChips` и покрыт Compose UI-тестом: нажатие «Неделя» меняет выбранный период",
+        )),
         Entry(269, "22.12.2026", "Отчёт врачу: приверженность лечению", listOf(
             "В PDF-отчёте рядом с каждым лекарством теперь указано, сколько приёмов принято из запланированных за 30 дней и процент приверженности",
         )),
