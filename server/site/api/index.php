@@ -396,6 +396,126 @@ switch ($route) {
         db()->prepare('DELETE FROM zr_shared_project_members WHERE project_id = ? AND user_id = ?')->execute([$id, (int) $u['id']]);
         out(['ok' => true]);
     }
+    // ---------- Универсальный совместный доступ к заметкам, документам и проектам ----------
+    case 'share_list': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $pdo = db();
+        $st = $pdo->prepare('SELECT o.id, o.kind, o.title, o.owner_id, o.version, o.updated, o.created, o.body, m.role, us.name AS owner_name
+            FROM zr_share_objects o JOIN zr_share_members m ON m.object_id = o.id
+            JOIN zr_users us ON us.id = o.owner_id WHERE m.user_id = ? ORDER BY o.updated DESC');
+        $st->execute([$uid]);
+        $ms = $pdo->prepare('SELECT u.id, u.name, u.email, m.role FROM zr_share_members m JOIN zr_users u ON u.id = m.user_id WHERE m.object_id = ? ORDER BY m.joined');
+        $items = [];
+        foreach ($st->fetchAll() as $r) {
+            $ms->execute([(int) $r['id']]);
+            $members = array_map(fn($m) => ['id' => (int) $m['id'], 'name' => (string) $m['name'], 'email' => mask_email((string) $m['email']), 'role' => (string) $m['role']], $ms->fetchAll());
+            $data = json_decode(data_open((string) $r['body']), true);
+            if (!is_array($data)) $data = [];
+            $items[] = [
+                'id' => (int) $r['id'], 'kind' => (string) $r['kind'], 'title' => (string) $r['title'],
+                'owner' => (int) $r['owner_id'], 'ownerName' => (string) $r['owner_name'],
+                'version' => (int) $r['version'], 'updated' => (int) $r['updated'], 'created' => (int) $r['created'],
+                'role' => (string) $r['role'], 'members' => $members, 'data' => $data, 'myId' => $uid,
+            ];
+        }
+        out(['ok' => true, 'items' => $items]);
+    }
+    case 'share_create': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        limit('share:' . $uid, 40, 60);
+        $b = body();
+        $kind = (string) ($b['kind'] ?? '');
+        if (!in_array($kind, ['note', 'document', 'project'], true)) fail(400, 'Неизвестный тип объекта');
+        $title = clean_text($b['title'] ?? '', 190);
+        if ($title === '') $title = 'Общий объект';
+        $data = isset($b['data']) && is_array($b['data']) ? $b['data'] : [];
+        $raw = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($raw === false || strlen($raw) > 1048576) fail(400, 'Слишком большой объект');
+        $now = now();
+        $pdo = db();
+        $pdo->prepare('INSERT INTO zr_share_objects (kind, title, owner_id, version, updated, created, body) VALUES (?, ?, ?, 1, ?, ?, ?)')
+            ->execute([$kind, $title, $uid, $now, $now, data_seal($raw)]);
+        $id = (int) $pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO zr_share_members (object_id, user_id, role, joined) VALUES (?, ?, ?, ?)')->execute([$id, $uid, 'owner', $now]);
+        out(['ok' => true, 'id' => $id]);
+    }
+    case 'share_save': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $b = body();
+        $id = (int) ($b['id'] ?? 0);
+        $base = (int) ($b['base'] ?? 0);
+        if ($id <= 0) fail(400, 'Не указан объект');
+        $title = clean_text($b['title'] ?? '', 190);
+        if ($title === '') $title = 'Общий объект';
+        $data = isset($b['data']) && is_array($b['data']) ? $b['data'] : [];
+        $raw = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($raw === false || strlen($raw) > 1048576) fail(400, 'Слишком большой объект');
+        $pdo = db();
+        $st = $pdo->prepare("SELECT o.version FROM zr_share_objects o JOIN zr_share_members m ON m.object_id = o.id WHERE o.id = ? AND m.user_id = ? AND m.role IN ('owner','edit')");
+        $st->execute([$id, (int) $u['id']]);
+        $cur = $st->fetchColumn();
+        if ($cur === false) fail(404, 'Объект не найден или нет права редактирования');
+        if ((int) $cur !== $base) fail(409, 'Объект уже обновили на другом устройстве — обновите список');
+        $pdo->prepare('UPDATE zr_share_objects SET title = ?, version = version + 1, updated = ?, body = ? WHERE id = ?')
+            ->execute([$title, now(), data_seal($raw), $id]);
+        out(['ok' => true, 'version' => (int) $cur + 1]);
+    }
+    case 'share_invite': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $b = body();
+        $id = (int) ($b['id'] ?? 0);
+        if ($id <= 0) fail(400, 'Не указан объект');
+        $st = db()->prepare('SELECT owner_id FROM zr_share_objects WHERE id = ?');
+        $st->execute([$id]);
+        $owner = $st->fetchColumn();
+        if ($owner === false) fail(404, 'Объект не найден');
+        if ((int) $owner !== (int) $u['id']) fail(403, 'Приглашать может только владелец');
+        $phone = norm_phone($b['phone'] ?? '');
+        if (strlen($phone) < 10 || strlen($phone) > 15) fail(400, 'Укажите номер телефона');
+        $st = db()->prepare('SELECT id, name FROM zr_users WHERE phone = ?');
+        $st->execute([$phone]);
+        $target = $st->fetch();
+        if (!$target) fail(404, 'Пользователь с таким номером не найден');
+        if ((int) $target['id'] === (int) $u['id']) fail(400, 'Это ваш собственный номер');
+        $role = (string) ($b['role'] ?? 'view');
+        if (!in_array($role, ['view', 'edit'], true)) $role = 'view';
+        db()->prepare('INSERT INTO zr_share_members (object_id, user_id, role, joined) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE role = VALUES(role)')
+            ->execute([$id, (int) $target['id'], $role, now()]);
+        out(['ok' => true, 'user' => ['id' => (int) $target['id'], 'name' => (string) $target['name'], 'role' => $role]]);
+    }
+    case 'share_revoke': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $b = body();
+        $id = (int) ($b['id'] ?? 0);
+        $target = (int) ($b['user'] ?? 0);
+        $st = db()->prepare('SELECT owner_id FROM zr_share_objects WHERE id = ?');
+        $st->execute([$id]);
+        $owner = $st->fetchColumn();
+        if ($owner === false) fail(404, 'Объект не найден');
+        if ((int) $owner !== (int) $u['id']) fail(403, 'Отзывать доступ может только владелец');
+        if ($target === (int) $owner) fail(400, 'Нельзя отозвать доступ владельца');
+        db()->prepare('DELETE FROM zr_share_members WHERE object_id = ? AND user_id = ?')->execute([$id, $target]);
+        out(['ok' => true]);
+    }
+    case 'share_delete': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $id = (int) (body()['id'] ?? 0);
+        $st = db()->prepare('SELECT owner_id FROM zr_share_objects WHERE id = ?');
+        $st->execute([$id]);
+        $owner = $st->fetchColumn();
+        if ($owner === false) fail(404, 'Объект не найден');
+        if ((int) $owner !== (int) $u['id']) fail(403, 'Удалить общий объект может только владелец');
+        db()->prepare('DELETE FROM zr_share_members WHERE object_id = ?')->execute([$id]);
+        db()->prepare('DELETE FROM zr_share_objects WHERE id = ?')->execute([$id]);
+        out(['ok' => true]);
+    }
 
     case 'hello': {
         if ($method !== 'POST') fail(405, 'Нужен POST');

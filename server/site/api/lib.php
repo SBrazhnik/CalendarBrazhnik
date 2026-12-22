@@ -177,6 +177,13 @@ function migrate(PDO $pdo): void {
         version INT NOT NULL DEFAULT 1, updated BIGINT NOT NULL, created BIGINT NOT NULL, body $blob NOT NULL)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_shared_project_members (
         project_id INT NOT NULL, user_id INT NOT NULL, joined BIGINT NOT NULL, PRIMARY KEY (project_id, user_id))$eng");
+    // Универсальный совместный доступ: заметки, документы, проекты (kind) с ролями view/edit/owner
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_share_objects (
+        id $id, kind VARCHAR(24) NOT NULL, title VARCHAR(190) NOT NULL DEFAULT '', owner_id INT NOT NULL,
+        version INT NOT NULL DEFAULT 1, updated BIGINT NOT NULL, created BIGINT NOT NULL, body $blob NOT NULL)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_share_members (
+        object_id INT NOT NULL, user_id INT NOT NULL, role VARCHAR(8) NOT NULL DEFAULT 'edit', joined BIGINT NOT NULL,
+        PRIMARY KEY (object_id, user_id))$eng");
     // Статистика использования модулей: только счётчики открытий, без содержимого записей
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_usage (
         user_id INT NOT NULL, module VARCHAR(32) NOT NULL, opens INT NOT NULL DEFAULT 0, updated BIGINT NOT NULL,
@@ -493,4 +500,3 @@ function mail_code(array $u, string $purpose, string $device = '', ?string $tick
     if (!send_mail($u['email'], "Код $code — Зелёный ритм", $text)) fail(502, 'Не удалось отправить письмо. Попробуйте позже');
     return $ticket;
 }
-
