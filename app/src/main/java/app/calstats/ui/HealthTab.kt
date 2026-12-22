@@ -782,6 +782,7 @@ private fun FoodView(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> Un
     val w = vm.work
     val entries = w.foodLog.filter { it.date == day.toString() }
     val tot = HealthMath.totals(entries)
+    val repeatable = HealthOps.repeatableFoodCount(w, day)
     val norms = w.healthProfile?.let { HealthMath.norms(it, vm.today) }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -803,6 +804,15 @@ private fun FoodView(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> Un
                     MacroBar("У", tot.carbs, norms?.carbs, CARB, Modifier.weight(1f))
                 }
             }
+        }
+        if (repeatable > 0) item {
+            OutlinedButton(
+                onClick = {
+                    vm.updateWork { HealthOps.repeatYesterdayFood(it, day) }
+                    vm.message = "Повторил вчерашние записи: $repeatable"
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("↩ Повторить вчера · $repeatable") }
         }
         Meal.entries.forEach { m ->
             val list = entries.filter { it.meal == m }

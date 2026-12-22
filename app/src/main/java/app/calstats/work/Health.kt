@@ -221,6 +221,26 @@ object HealthOps {
 
     fun deleteFood(w: Workspace, id: String) = w.copy(foodLog = w.foodLog.filter { it.id != id })
 
+    /** Сколько вчерашних записей ещё можно перенести на день без повторов. */
+    fun repeatableFoodCount(w: Workspace, day: LocalDate): Int {
+        val yesterday = day.minusDays(1).toString()
+        val today = day.toString()
+        return w.foodLog.filter { it.date == yesterday }.count { p ->
+            w.foodLog.none { e -> e.date == today && e.meal == p.meal && e.name == p.name && e.grams == p.grams && kotlin.math.abs(e.kcal - p.kcal) < 0.01 }
+        }
+    }
+
+    /** Перенести вчерашние записи еды на выбранный день, не дублируя уже внесённые блюда. */
+    fun repeatYesterdayFood(w: Workspace, day: LocalDate): Workspace {
+        val yesterday = day.minusDays(1).toString()
+        val today = day.toString()
+        val existing = w.foodLog.filter { it.date == today }
+        val added = w.foodLog.filter { it.date == yesterday }.filter { p ->
+            existing.none { e -> e.meal == p.meal && e.name == p.name && e.grams == p.grams && kotlin.math.abs(e.kcal - p.kcal) < 0.01 }
+        }.map { it.copy(id = newId(), date = today, created = System.currentTimeMillis()) }
+        return if (added.isEmpty()) w else w.copy(foodLog = w.foodLog + added)
+    }
+
     fun water(w: Workspace, date: LocalDate) = w.waterLog.filter { it.date == date.toString() }.sumOf { it.ml }
 
     fun addWater(w: Workspace, date: LocalDate, ml: Int): Workspace {
