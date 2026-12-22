@@ -280,6 +280,37 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 private fun DayList(vm: MainViewModel, date: LocalDate, events: List<EventInstance>) {
     val sorted = remember(events) { events.sortedWith(compareBy({ !it.allDay }, { it.begin })) }
     val issues = remember(vm.work, date) { vm.myIssuesByDue()[date].orEmpty().sortedBy { it.done } }
+    val timed = remember(sorted) { sorted.filter { !it.allDay }.sortedBy { it.begin } }
+    val warnings = remember(timed, vm.calendars) {
+        val out = ArrayList<String>()
+        var overlaps = 0
+        var maxEnd = Long.MIN_VALUE
+        timed.forEach { e ->
+            if (e.begin < maxEnd) overlaps++
+            maxEnd = maxOf(maxEnd, e.end)
+        }
+        if (overlaps > 0) out += "⚠ Накладки: $overlaps ${Fmt.plural(overlaps.toLong(), "пересечение", "пересечения", "пересечений")} в расписании"
+        var occupied = 0L
+        var curStart = -1L
+        var curEnd = -1L
+        timed.forEach { e ->
+            if (e.begin >= curEnd) {
+                if (curStart >= 0) occupied += curEnd - curStart
+                curStart = e.begin
+                curEnd = e.end
+            } else curEnd = maxOf(curEnd, e.end)
+        }
+        if (curStart >= 0) occupied += curEnd - curStart
+        val busyMin = occupied / 60_000L
+        if (busyMin >= 480) out += "⚠ Плотный день: событий на ${Fmt.hours(busyMin)} ч"
+        val heavy = timed.groupBy { it.calendarId }.mapValues { (_, list) -> list.sumOf { (it.end - it.begin).coerceAtLeast(0) } }
+            .maxByOrNull { it.value }
+        if (heavy != null && heavy.value / 60_000L >= 360) {
+            val name = vm.calendars.firstOrNull { it.id == heavy.key }?.name ?: "календарь"
+            out += "⚠ Много времени в направлении «$name»: ${Fmt.hours(heavy.value / 60_000L)} ч"
+        }
+        out
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
@@ -295,6 +326,13 @@ private fun DayList(vm: MainViewModel, date: LocalDate, events: List<EventInstan
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        if (warnings.isNotEmpty()) item(key = "load_warn") {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer) }
+                }
             }
         }
         item(key = "dayinfo") { DayInfoCard(vm, date) }
