@@ -142,7 +142,12 @@ object HealthMore {
     fun toggleMed(w: Workspace, medId: String, d: LocalDate, time: String): Workspace {
         val has = taken(w, medId, d, time)
         val rest = w.medLogs.filter { !(it.medId == medId && it.date == d.toString() && it.time == time) }
-        return w.copy(medLogs = if (has) rest else rest + MedLog(medId, d.toString(), time))
+        val med = w.meds.firstOrNull { it.id == medId }
+        val meds = if (med != null && med.stock > 0) {
+            val delta = if (has) med.perDose.coerceAtLeast(1) else -med.perDose.coerceAtLeast(1)
+            w.meds.map { if (it.id == medId) it.copy(stock = (it.stock + delta).coerceAtLeast(0)) else it }
+        } else w.meds
+        return w.copy(medLogs = if (has) rest else rest + MedLog(medId, d.toString(), time), meds = meds)
     }
 
     fun setMood(w: Workspace, m: Mood) = w.copy(moods = w.moods.filter { it.date != m.date } + m)

@@ -440,6 +440,11 @@ object Notify {
             if (evs.size > 8) out += "   и ещё ${evs.size - 8}"
         }
         val w = WorkStore(ctx).load()
+        w.meds.filter { it.active && it.stock > 0 }.forEach { m ->
+            val last = HealthMore.medSupplyUntil(m, today) ?: return@forEach
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, last)
+            if (days in 0..5) out += "💊 Заканчивается ${m.name}: осталось ${m.stock} шт., хватит до ${Fmt.dateNoYear(last)}"
+        }
         val open = w.issues.filter { it.assigneeId == ME && it.status != Status.DONE }
         open.filter { it.dueDate == today }.take(6).forEach { out += "📌 ${it.title}" }
         open.count { it.dueDate?.isBefore(today) == true }.takeIf { it > 0 }?.let { out += "⚠ Просроченных задач: $it" }
