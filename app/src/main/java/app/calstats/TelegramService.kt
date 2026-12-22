@@ -109,6 +109,7 @@ object TelegramPush {
         if (!st.connected) return
         val on = when (kind) { "daily" -> st.daily; "updates" -> st.updates; else -> st.reminders }
         if (!on) return
+        if (kind != "updates" && Notify.quietNow(ctx)) return
         CoroutineScope(Dispatchers.IO).launch { runCatching { bot.send(text) } }
     }
 }
