@@ -729,6 +729,23 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
         Text("Общие расходы с близкими — отдельный модуль в меню, он не входит в личные финансы и счета.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
+    Section("Журнал ошибок") {
+        var crash by remember { mutableStateOf(app.calstats.CrashLog.read(ctx)) }
+        val crashText = crash
+        if (crashText == null) {
+            Text("Ошибок не зафиксировано. Если приложение аварийно закроется, здесь появится версия, модель телефона, последний экран и стек ошибки.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text(crashText.lines().take(14).joinToString("\n"), style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("crash", crashText))
+                }) { Text("Скопировать") }
+                TextButton(onClick = { app.calstats.CrashLog.clear(ctx); crash = null }) { Text("Очистить") }
+            }
+        }
+    }
+
     if (askBackupPass) {
         var p1 by remember { mutableStateOf("") }
         var p2 by remember { mutableStateOf("") }
@@ -879,6 +896,7 @@ private val SECTION_TAB = mapOf(
     "Импорт из календаря" to 3,
     "Дорога к событиям" to 3,
     "Финансы" to 5,
+    "Журнал ошибок" to 1,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 
