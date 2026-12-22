@@ -123,7 +123,11 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     ) {
         CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
             Box(Modifier.fillMaxSize()) {
-                Crossfade(targetState = vm.tab, label = "tab") { t ->
+                Crossfade(
+                    targetState = vm.tab,
+                    label = "tab",
+                    animationSpec = androidx.compose.animation.core.tween(durationMillis = if (vm.reduceMotion) 0 else 300),
+                ) { t ->
                     val group = ModuleGroups.of(t)
                     CompositionLocalProvider(
                         LocalGroupTitle provides group?.title?.takeIf { t != Tab.FINANCE },
