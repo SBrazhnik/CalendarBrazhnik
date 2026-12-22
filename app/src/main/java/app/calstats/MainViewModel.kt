@@ -79,7 +79,7 @@ enum class Tab(val title: String, val description: String) {
     AI("Помощник", "ИИ-помощник: вопросы о финансах, задачах, календаре, привычках и здоровье"),
     WARDROBE("Гардероб", "Одежда и обувь: стоимость, сезон, частота носки и цена одной носки"),
     GUIDE("Инструкции", "Как пользоваться каждым модулем — по шагам с картинками"),
-    MONEY("Расходы", "Общие чеки и кто кому должен"),
+    MONEY("Общие расходы", "Общие чеки с близкими — отдельный модуль, не входит в личные финансы"),
     ANALYSIS("Анализ", "Дни и часы по направлениям"),
     WISHES("Желания", "Списки желаний и подарков"),
     NOTES("Заметки", "Заметки, чек-листы, импорт из других приложений"),
@@ -133,6 +133,8 @@ sealed interface Screen {
     data class Settings(val tab: Int = 1) : Screen
     data object NotifCenter : Screen
     data object HealthDiag : Screen
+    /** Категории финансов — настройка, а не раздел финансов. */
+    data object FinanceCategories : Screen
     /** Инструменты администратора — вкладка объединённого экрана «Профиль и настройки». */
     data object AdminTools : Screen
     data object Search : Screen
@@ -147,6 +149,11 @@ sealed interface Screen {
 
 /** Тема оформления. */
 enum class TileSize(val title: String) { SMALL("Маленькая"), MEDIUM("Средняя"), LARGE("Большая") }
+
+val FIN_OVERVIEW_KEYS = listOf(
+    "hero", "map", "bank", "salary", "savings", "capital", "debts",
+    "trends", "donut", "bars", "budgets", "upcoming", "recent",
+)
 
 enum class ThemeMode(val title: String, val description: String) {
     SYSTEM("Как в системе", "Днём светлая, ночью «Лес»"),
@@ -735,6 +742,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleFinSection(k: String) {
         finSections = if (k in finSections) finSections - k else finSections + k
         uiPrefs.edit().putString("fin_sections", finSections.joinToString(",")).apply()
+    }
+    /** Порядок и видимость блоков обзора Финансов. */
+    var finOverviewOrder by mutableStateOf(
+        listOf("hero") + ((uiPrefs.getString("fin_overview_order", "").orEmpty().split(",").filter { it in FIN_OVERVIEW_KEYS } + FIN_OVERVIEW_KEYS).distinct().filter { it != "hero" })
+    )
+        private set
+    var finOverviewHidden by mutableStateOf(
+        uiPrefs.getString("fin_overview_hidden", "").orEmpty().split(",").filter { it.isNotBlank() }.toSet()
+    )
+        private set
+    fun toggleFinOverview(k: String) {
+        if (k == "hero") return
+        finOverviewHidden = if (k in finOverviewHidden) finOverviewHidden - k else finOverviewHidden + k
+        uiPrefs.edit().putString("fin_overview_hidden", finOverviewHidden.joinToString(",")).apply()
+    }
+    fun moveFinOverview(k: String, delta: Int) {
+        if (k == "hero") return
+        val list = finOverviewOrder.filter { it != "hero" }.toMutableList()
+        val i = list.indexOf(k)
+        if (i < 0) return
+        val j = (i + delta).coerceIn(0, list.lastIndex)
+        if (i == j) return
+        val item = list.removeAt(i)
+        list.add(j, item)
+        val order = listOf("hero") + list
+        finOverviewOrder = order
+        uiPrefs.edit().putString("fin_overview_order", order.joinToString(",")).apply()
     }
 
     /** Плитка, для которой открыто окно настройки. */
