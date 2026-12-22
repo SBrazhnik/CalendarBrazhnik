@@ -998,12 +998,7 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
 
 /** Распознать текст на фото заметки для поиска. */
 private suspend fun ocrNoteFile(ctx: Context, f: NoteFile): String {
-    if (!f.isImage) return ""
-    val mat = AtRestFiles.materialize(ctx, File(ctx.filesDir, f.path))
-    val img = com.google.mlkit.vision.common.InputImage.fromFilePath(ctx, Uri.fromFile(mat))
-    val task = com.google.mlkit.vision.text.TextRecognition
-        .getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS).process(img)
-    return com.google.android.gms.tasks.Tasks.await(task).text.trim().take(6000)
+    return app.calstats.work.NoteOcr.extract(ctx, f)
 }
 
 /** Скопировать выбранный файл к заметке. */
