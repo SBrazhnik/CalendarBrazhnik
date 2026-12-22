@@ -199,6 +199,26 @@ fun MedsView(vm: MainViewModel) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (m.active) {
+                        val left = HealthMore.medSupplyUntil(m, today)
+                        Text(
+                            when {
+                                m.stock <= 0 -> "Запас не указан — укажите остаток в карточке"
+                                left == null -> "Запаса не хватает даже на день"
+                                else -> "Остаток ${m.stock} шт. · хватит до ${Fmt.dateNoYear(left)}"
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val adh = HealthMore.medAdherence(vm.work, m, today)
+                        if (adh.second > 0) {
+                            val pct = adh.first * 100 / adh.second
+                            Text("Принято ${adh.first} из ${adh.second} приёмов за 30 дней · $pct%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { adh.first.toFloat() / adh.second.coerceAtLeast(1) },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -225,6 +245,8 @@ private fun MedDialog(vm: MainViewModel, m: Med, onDismiss: () -> Unit) {
     var days by remember { mutableStateOf(m.days.toSet()) }
     var until by remember { mutableStateOf(m.until?.let { LocalDate.parse(it) }) }
     var active by remember { mutableStateOf(m.active) }
+    var stock by remember { mutableStateOf(if (m.stock > 0) m.stock.toString() else "") }
+    var perDose by remember { mutableStateOf(m.perDose.coerceAtLeast(1).toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Лекарство" else "Новое лекарство") },
@@ -232,6 +254,21 @@ private fun MedDialog(vm: MainViewModel, m: Med, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                 OutlinedTextField(dose, { dose = it }, label = { Text("Доза: 1 таблетка, 5 мл") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        stock, { v -> stock = v.filter { it.isDigit() }.take(6) },
+                        label = { Text("Остаток, шт.") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        perDose, { v -> perDose = v.filter { it.isDigit() }.take(3) },
+                        label = { Text("За приём") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text("По остатку и расписанию посчитаю, до какого дня хватит.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Время приёма", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     times.sorted().forEach { t -> FilterChip(selected = true, onClick = { if (times.size > 1) times = times - t }, label = { Text("$t ✕") }) }
@@ -252,7 +289,10 @@ private fun MedDialog(vm: MainViewModel, m: Med, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
-                val nm = m.copy(name = name.trim(), dose = dose.trim(), times = times.sorted(), days = days.sorted(), until = until?.toString(), active = active)
+                val nm = m.copy(
+                    name = name.trim(), dose = dose.trim(), times = times.sorted(), days = days.sorted(), until = until?.toString(), active = active,
+                    stock = stock.toIntOrNull()?.coerceAtLeast(0) ?: 0, perDose = perDose.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                )
                 vm.updateWork { w -> w.copy(meds = if (exists) w.meds.map { if (it.id == m.id) nm else it } else w.meds + nm) }
                 onDismiss()
             }) { Text("Сохранить") }
