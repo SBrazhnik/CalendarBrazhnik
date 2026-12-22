@@ -54,6 +54,7 @@ import app.calstats.Notify
 import app.calstats.R
 import app.calstats.TelegramBot
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** Центр уведомлений: разрешения, тестовая отправка и ближайшие напоминания. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,6 +135,31 @@ fun NotificationCenterScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                val ns = Notify.Settings(ctx)
+                var quiet by remember(tick) { mutableStateOf(ns.quietHours) }
+                var from by remember(tick) { mutableStateOf(ns.quietFrom) }
+                var to by remember(tick) { mutableStateOf(ns.quietTo) }
+                fun pick(initial: LocalTime, save: (LocalTime) -> Unit) {
+                    android.app.TimePickerDialog(ctx, { _, h, m -> save(LocalTime.of(h, m)) }, initial.hour, initial.minute, true).show()
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Тихие часы", style = MaterialTheme.typography.titleMedium)
+                                Text("В это время уведомления приходят в шторку без звука и вибрации.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = quiet, onCheckedChange = { quiet = it; ns.quietHours = it })
+                        }
+                        if (quiet) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { pick(from) { from = it; ns.quietFrom = it } }) { Text("С " + Fmt.time(from)) }
+                            Text("до")
+                            OutlinedButton(onClick = { pick(to) { to = it; ns.quietTo = it } }) { Text(Fmt.time(to)) }
+                        }
+                    }
+                }
+            }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
