@@ -155,6 +155,16 @@ internal fun finRange(mode: FinPeriod, anchor: LocalDate, customFrom: LocalDate,
     }
 }
 
+/** Переключатель периода финансов — вынесен отдельным composable для UI-проверок. */
+@Composable
+internal fun FinPeriodChips(selected: FinPeriod, onSelect: (FinPeriod) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FinPeriod.entries.forEach { p ->
+            FilterChip(selected = selected == p, onClick = { onSelect(p) }, label = { Text(p.title) })
+        }
+    }
+}
+
 private val FIN_OVERVIEW_LABELS = mapOf(
     "hero" to "Итог за период", "map" to "Карта денег", "bank" to "Входящие из банка",
     "salary" to "До зарплаты", "savings" to "Накопления и капитал", "capital" to "Капитал по месяцам",
@@ -330,18 +340,14 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             } else if (view in listOf("OVERVIEW", "EXP", "INC")) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FinPeriod.entries.forEach { p ->
-                            FilterChip(selected = period == p, onClick = {
-                                if (p == FinPeriod.CUSTOM && period != FinPeriod.CUSTOM) {
-                                    val ym = YearMonth.from(anchorDate)
-                                    customFrom = ym.atDay(1)
-                                    customTo = ym.atEndOfMonth()
-                                }
-                                if (p != FinPeriod.CUSTOM && period == FinPeriod.CUSTOM) anchorDate = customFrom
-                                periodMode = p.name
-                            }, label = { Text(p.title) })
+                    FinPeriodChips(period) { p ->
+                        if (p == FinPeriod.CUSTOM && period != FinPeriod.CUSTOM) {
+                            val ym = YearMonth.from(anchorDate)
+                            customFrom = ym.atDay(1)
+                            customTo = ym.atEndOfMonth()
                         }
+                        if (p != FinPeriod.CUSTOM && period == FinPeriod.CUSTOM) anchorDate = customFrom
+                        periodMode = p.name
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (period != FinPeriod.CUSTOM) {
