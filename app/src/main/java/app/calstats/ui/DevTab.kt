@@ -314,6 +314,7 @@ private fun NewRequestDialog(vm: MainViewModel, onDismiss: () -> Unit, onCreated
     val d0 = remember { DevRequests.draft(ctx) }
     var kind by rememberSaveable { mutableStateOf(d0?.kind ?: DevRequests.Kind.FEATURE) }
     var module by rememberSaveable { mutableStateOf(d0?.module) }
+    var moduleMenu by remember { mutableStateOf(false) }
     var title by rememberSaveable { mutableStateOf(d0?.title.orEmpty()) }
     var text by rememberSaveable { mutableStateOf(d0?.text.orEmpty()) }
     // Черновик сохраняется на ходу — не пропадёт, даже если раздел закроется
@@ -343,14 +344,18 @@ private fun NewRequestDialog(vm: MainViewModel, onDismiss: () -> Unit, onCreated
                     DevRequests.Kind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, label = { Text("${k.emoji} ${k.title}") }) }
                 }
                 Text("Модуль", style = MaterialTheme.typography.labelLarge)
-                // Все разделы видны сразу, без прокрутки вбок
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    (listOf("Всё приложение", "Главная", "Настройки", "Профиль", "Меню и модули", "Поиск", "Корзина", "Уведомления", "Виджеты",
-                        "Резервная копия", "Пароль и отпечаток", "Быстрый ввод", "Telegram-бот", "Обновления") + Tab.modules.filter { it != Tab.DEV }.map { it.title })
-                        .distinct().forEach { name ->
-                            val sel = if (name == "Всё приложение") module == null else module == name
-                            FilterChip(sel, { module = if (name == "Всё приложение") null else name }, label = { Text(name) })
+                val moduleOptions = (listOf("Всё приложение", "Главная", "Настройки", "Профиль", "Меню и модули", "Поиск", "Корзина", "Уведомления", "Виджеты",
+                    "Резервная копия", "Пароль и отпечаток", "Быстрый ввод", "Telegram-бот", "Обновления") + Tab.modules.filter { it != Tab.DEV }.map { it.title }).distinct()
+                androidx.compose.foundation.layout.Box {
+                    OutlinedButton(onClick = { moduleMenu = true }) { Text((module ?: "Всё приложение") + "  ▾") }
+                    androidx.compose.material3.DropdownMenu(expanded = moduleMenu, onDismissRequest = { moduleMenu = false }) {
+                        moduleOptions.forEach { name ->
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, onClick = {
+                                module = if (name == "Всё приложение") null else name
+                                moduleMenu = false
+                            })
                         }
+                    }
                 }
                 OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Коротко, о чём") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))

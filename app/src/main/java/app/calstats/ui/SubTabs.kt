@@ -42,6 +42,24 @@ object SubTabsPrefs {
         sp(ctx).edit().putString("o_$key", order.joinToString(",")).putString("h_$key", hidden.joinToString(",")).apply()
 }
 
+/** Компактный выбор раздела выпадающим списком вместо сетки плиток. */
+@Composable
+fun DropdownTabs(items: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = items.firstOrNull { it.first == selected }?.second ?: items.firstOrNull()?.second.orEmpty()
+    androidx.compose.foundation.layout.Box(modifier) {
+        androidx.compose.material3.OutlinedButton(onClick = { open = true }) { Text("$current  ▾", maxLines = 1) }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            items.forEach { (id, title) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(title) },
+                    onClick = { open = false; onSelect(id) },
+                )
+            }
+        }
+    }
+}
+
 /**
  * Разделы модуля чипами в несколько строк (без прокрутки вбок).
  * Последний чип «✎» — расставить порядок и скрыть ненужное.
