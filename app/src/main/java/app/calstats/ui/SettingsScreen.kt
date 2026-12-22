@@ -718,6 +718,17 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
         )
     }
 
+    Section("Финансы") {
+        Text(
+            "Категории расходов и доходов относятся к настройкам финансов, а не к ежедневному обзору. Здесь же можно вернуться к их значкам, цветам, скрытию и добавлению.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedButton(onClick = { vm.push(app.calstats.Screen.FinanceCategories) }) {
+            Text("Категории расходов и доходов →")
+        }
+        Text("Общие расходы с близкими — отдельный модуль в меню, он не входит в личные финансы и счета.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
     if (askBackupPass) {
         var p1 by remember { mutableStateOf("") }
         var p2 by remember { mutableStateOf("") }
@@ -861,12 +872,13 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
     }
 }
 
-private val SETTINGS_TABS = listOf("Профиль", "Общие", "Уведомления", "Календарь", "Копии")
+private val SETTINGS_TABS = listOf("Профиль", "Общие", "Уведомления", "Календарь", "Копии", "Финансы")
 private val SECTION_TAB = mapOf(
     "Модули" to 1, "Защита" to 1, "Корзина" to 1, "Синхронизация с Google" to 3, "Какие календари считать" to 3, "Подсчёт" to 3,
     "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4, "Направления и цвета" to 3, "Корзина событий" to 3,
     "Импорт из календаря" to 3,
     "Дорога к событиям" to 3,
+    "Финансы" to 5,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 

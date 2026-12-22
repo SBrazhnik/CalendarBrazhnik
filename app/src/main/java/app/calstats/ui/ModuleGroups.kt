@@ -24,7 +24,7 @@ object ModuleGroups {
     val HOME = Group(Tab.HOME_UTIL, "Дом", listOf(
         Tab.HOME_UTIL to "Коммуналка", Tab.SHOPPING to "Покупки", Tab.CHORES to "Дела по дому", Tab.PLANTS to "Растения", Tab.PETS to "Питомцы", Tab.PROPERTY to "Имущество", Tab.PANTRY to "Запасы",
     ))
-    val FIN = Group(Tab.FINANCE, "Финансы", listOf(Tab.FINANCE to "Финансы", Tab.MONEY to "Общие расходы"))
+    val FIN = Group(Tab.FINANCE, "Финансы", listOf(Tab.FINANCE to "Финансы"))
     val TASKS = Group(Tab.TASKS, "Задачи", listOf(Tab.TASKS to "Задачи", Tab.GOALS to "Цели"))
     val NOTES = Group(Tab.NOTES, "Заметки", listOf(Tab.NOTES to "Заметки", Tab.JOURNAL to "Дневник"))
     val DOCS = Group(Tab.DOCS, "Документы", listOf(Tab.DOCS to "Документы", Tab.CARDS to "Карты"))
