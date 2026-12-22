@@ -21,8 +21,8 @@ import app.calstats.Tab
 object ModuleGroups {
     data class Group(val parent: Tab, val title: String, val members: List<Pair<Tab, String>>)
 
-    val HOME = Group(Tab.HOME_UTIL, "Дом", listOf(
-        Tab.HOME_UTIL to "Коммуналка", Tab.SHOPPING to "Покупки", Tab.CHORES to "Дела по дому", Tab.PLANTS to "Растения", Tab.PETS to "Питомцы", Tab.PROPERTY to "Имущество", Tab.PANTRY to "Запасы",
+    val HOME = Group(Tab.HOME_UTIL, "Дома и объекты", listOf(
+        Tab.HOME_UTIL to "Объекты", Tab.SHOPPING to "Покупки", Tab.CHORES to "Дела по дому", Tab.PLANTS to "Растения", Tab.PETS to "Питомцы", Tab.PROPERTY to "Имущество", Tab.PANTRY to "Запасы",
     ))
     val FIN = Group(Tab.FINANCE, "Финансы", listOf(Tab.FINANCE to "Финансы"))
     val TASKS = Group(Tab.TASKS, "Задачи", listOf(Tab.TASKS to "Задачи", Tab.GOALS to "Цели"))

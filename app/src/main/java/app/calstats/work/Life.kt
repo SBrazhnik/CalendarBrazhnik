@@ -8,7 +8,7 @@ import java.time.temporal.ChronoUnit
 
 // ---------- Покупки ----------
 @Serializable
-data class ShopList(val id: String, val name: String, val emoji: String = "🛒", val archived: Boolean = false)
+data class ShopList(val id: String, val name: String, val emoji: String = "🛒", val archived: Boolean = false, val homeId: String = "")
 
 @Serializable
 data class ShopItem(
@@ -329,7 +329,7 @@ object Meters {
 
 // ---------- Питомцы ----------
 @Serializable
-data class Pet(val id: String, val name: String, val kind: String = "🐶", val breed: String = "", val birth: String? = null, val chip: String = "", val foodBagKg: Double? = null, val foodPerDayG: Int? = null, val foodOpened: String? = null)
+data class Pet(val id: String, val name: String, val kind: String = "🐶", val breed: String = "", val birth: String? = null, val chip: String = "", val foodBagKg: Double? = null, val foodPerDayG: Int? = null, val foodOpened: String? = null, val homeId: String = "")
 
 enum class PetEventType(val title: String, val emoji: String, val repeatMonths: Int?) {
     VACCINE("Прививка", "💉", 12), PARASITES("От паразитов", "🪲", 3), VET("Ветеринар", "🩺", null),

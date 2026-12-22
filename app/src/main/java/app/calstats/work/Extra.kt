@@ -249,6 +249,8 @@ data class Chore(
     val turn: Int = 0,
     /** Только в эти месяцы (сезонные дела); пусто — круглый год. */
     val months: List<Int> = emptyList(),
+    /** Объект: квартира, дом, дача. */
+    val homeId: String = "",
 ) {
     fun inSeason(today: LocalDate) = months.isEmpty() || today.monthValue in months
     fun due(today: LocalDate): LocalDate = lastDone?.let { LocalDate.parse(it).plusDays(everyDays.toLong()) } ?: today
@@ -293,6 +295,8 @@ data class Plant(
     val note: String = "",
     val repotMonths: Int? = null,
     val lastRepot: String? = null,
+    /** Объект: квартира, дом, дача. */
+    val homeId: String = "",
 ) {
     fun repotIn(today: LocalDate): Long? = repotMonths?.let { m -> lastRepot?.let { ChronoUnit.DAYS.between(today, LocalDate.parse(it).plusMonths(m.toLong())) } }
     fun waterIn(today: LocalDate) = lastWater?.let { ChronoUnit.DAYS.between(today, LocalDate.parse(it).plusDays(waterDays.toLong())) } ?: 0
