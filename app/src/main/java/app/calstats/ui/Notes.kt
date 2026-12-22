@@ -194,6 +194,21 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var quickReminder by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
     val w = vm.work
+    LaunchedEffect(Unit) {
+        val pending = vm.work.notes.flatMap { n -> n.files.filter { it.isImage && it.ocr.isBlank() }.map { n.id to it } }
+        if (pending.isNotEmpty()) {
+            val indexed = withContext(Dispatchers.IO) {
+                pending.mapNotNull { (_, f) ->
+                    runCatching { ocrNoteFile(ctx, f) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { f.id to it }
+                }
+            }
+            if (indexed.isNotEmpty()) vm.updateWork { ww ->
+                ww.copy(notes = ww.notes.map { n ->
+                    n.copy(files = n.files.map { f -> indexed.firstOrNull { it.first == f.id }?.let { f.copy(ocr = it.second) } ?: f })
+                })
+            }
+        }
+    }
 
     val importZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -231,7 +246,7 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val q = query.trim().lowercase()
     val shown = w.notes.filter { it.archived == archive }.filter { n ->
         (folder == "ALL" || folder == "REM" || n.folderId == folder) &&
-            (q.isEmpty() || n.asText().lowercase().contains(q) || n.labels.any { it.lowercase().contains(q) } || n.files.any { it.name.lowercase().contains(q) })
+            (q.isEmpty() || n.asText().lowercase().contains(q) || n.labels.any { it.lowercase().contains(q) } || n.files.any { it.name.lowercase().contains(q) || it.ocr.contains(q, ignoreCase = true) })
     }.let { l -> if (manual) l.sortedWith(compareBy<Note>({ it.order }, { -it.updated })) else l.sortedByDescending { it.updated } }
 
     fun newNote(checklist: Boolean) {
@@ -248,7 +263,7 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 navigationIcon = { MenuButton() },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
-                    if (search) OutlinedTextField(query, { query = it }, placeholder = { Text("Поиск в заметках") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (search) OutlinedTextField(query, { query = it }, placeholder = { Text("Поиск в заметках и на фото") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     else Text(if (archive) "Архив заметок" else "Заметки", style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 },
                 actions = {
@@ -684,7 +699,10 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
     // ---- вложения ----
     fun addFiles(uris: List<Uri>) = scope.launch {
         val added = withContext(Dispatchers.IO) { uris.mapNotNull { copyIn(ctx, id, it) } }
-        if (added.isNotEmpty()) updateNote { it.copy(files = it.files + added) }
+        val indexed = withContext(Dispatchers.IO) {
+            added.map { f -> if (f.isImage) f.copy(ocr = runCatching { ocrNoteFile(ctx, f) }.getOrDefault("")) else f }
+        }
+        if (indexed.isNotEmpty()) updateNote { it.copy(files = it.files + indexed) }
         if (added.size < uris.size) vm.message = "Не все файлы удалось добавить"
     }
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { addFiles(it) }
@@ -696,7 +714,12 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
             val target = File(RecorderService.dir(ctx, id), f.name)
             val size = f.length()
             if (AtRestFiles.encryptPlainInto(ctx, f, target)) {
-                updateNote { it.copy(files = it.files + NoteFile(newId(), "Фото " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HH:mm", RU)) + ".jpg", "image/jpeg", target.relativeTo(ctx.filesDir).path, size)) }
+                val nf = NoteFile(newId(), "Фото " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HH:mm", RU)) + ".jpg", "image/jpeg", target.relativeTo(ctx.filesDir).path, size)
+                updateNote { it.copy(files = it.files + nf) }
+                scope.launch {
+                    val text = withContext(Dispatchers.IO) { runCatching { ocrNoteFile(ctx, nf) }.getOrDefault("") }
+                    if (text.isNotBlank()) updateNote { note -> note.copy(files = note.files.map { x -> if (x.id == nf.id) x.copy(ocr = text) else x }) }
+                }
             }
         }
         f.delete()
@@ -912,6 +935,16 @@ fun NoteEditScreen(vm: MainViewModel, id: String, snackbar: SnackbarHostState) {
         confirmButton = { TextButton(onClick = { deleted = true; confirmDelete = false; vm.updateWork { WorkOps.deleteNote(it, id) }; vm.pop() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
     )
+}
+
+/** Распознать текст на фото заметки для поиска. */
+private suspend fun ocrNoteFile(ctx: Context, f: NoteFile): String {
+    if (!f.isImage) return ""
+    val mat = AtRestFiles.materialize(ctx, File(ctx.filesDir, f.path))
+    val img = com.google.mlkit.vision.common.InputImage.fromFilePath(ctx, Uri.fromFile(mat))
+    val task = com.google.mlkit.vision.text.TextRecognition
+        .getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS).process(img)
+    return com.google.android.gms.tasks.Tasks.await(task).text.trim().take(6000)
 }
 
 /** Скопировать выбранный файл к заметке. */

@@ -277,7 +277,7 @@ data class CheckItem(val id: String, val text: String, val checked: Boolean = fa
 data class NoteFolder(val id: String, val name: String, val color: Int? = null, val order: Int = 0)
 
 @Serializable
-data class NoteFile(val id: String, val name: String, val mime: String, val path: String, val size: Long = 0, val durationMs: Long = 0, val created: Long = System.currentTimeMillis()) {
+data class NoteFile(val id: String, val name: String, val mime: String, val path: String, val size: Long = 0, val durationMs: Long = 0, val created: Long = System.currentTimeMillis(), val ocr: String = "") {
     val isImage get() = mime.startsWith("image/")
     val isAudio get() = mime.startsWith("audio/")
     val emoji get() = when {
