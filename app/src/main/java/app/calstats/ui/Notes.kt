@@ -110,6 +110,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -179,6 +183,27 @@ fun remindText(ms: Long, today: LocalDate = LocalDate.now()): String {
 
 private fun noteTitle(n: Note) = n.title.ifBlank { n.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("☐ ")?.removePrefix("• ").orEmpty() }.ifBlank { "Без названия" }
 
+private fun ocrHighlight(text: String, q: String, bg: Color): AnnotatedString {
+    if (q.isBlank()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        val low = text.lowercase()
+        val ql = q.lowercase()
+        var i = 0
+        while (i < text.length) {
+            val at = low.indexOf(ql, i)
+            if (at < 0) {
+                append(text.substring(i))
+                break
+            }
+            if (at > i) append(text.substring(i, at))
+            withStyle(SpanStyle(background = bg, fontWeight = FontWeight.SemiBold)) {
+                append(text.substring(at, (at + q.length).coerceAtMost(text.length)))
+            }
+            i = at + q.length
+        }
+    }
+}
+
 /** Модуль «Заметки»: папки, напоминания, оформление, вложения, запись совещаний. */
 @Composable
 fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
@@ -194,20 +219,30 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var quickReminder by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
     val w = vm.work
-    LaunchedEffect(Unit) {
-        val pending = vm.work.notes.flatMap { n -> n.files.filter { it.isImage && it.ocr.isBlank() }.map { n.id to it } }
-        if (pending.isNotEmpty()) {
-            val indexed = withContext(Dispatchers.IO) {
-                pending.mapNotNull { (_, f) ->
-                    runCatching { ocrNoteFile(ctx, f) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { f.id to it }
-                }
-            }
-            if (indexed.isNotEmpty()) vm.updateWork { ww ->
+    var ocrRun by remember { mutableStateOf(0) }
+    var ocrBusy by remember { mutableStateOf(false) }
+    var ocrDone by remember { mutableStateOf(0) }
+    var ocrTotal by remember { mutableStateOf(0) }
+    LaunchedEffect(ocrRun) {
+        val all = vm.work.notes.flatMap { n -> n.files.filter { it.isImage }.map { n.id to it } }
+        val pending = if (ocrRun == 0) all.filter { it.second.ocr.isBlank() } else all
+        if (pending.isEmpty()) {
+            if (ocrRun > 0) vm.message = "Фото для распознавания нет"
+            return@LaunchedEffect
+        }
+        ocrTotal = pending.size
+        ocrDone = 0
+        ocrBusy = true
+        for ((_, f) in pending) {
+            val text = withContext(Dispatchers.IO) { runCatching { ocrNoteFile(ctx, f) }.getOrDefault("") }
+            if (text.isNotBlank()) vm.updateWork { ww ->
                 ww.copy(notes = ww.notes.map { n ->
-                    n.copy(files = n.files.map { f -> indexed.firstOrNull { it.first == f.id }?.let { f.copy(ocr = it.second) } ?: f })
+                    n.copy(files = n.files.map { x -> if (x.id == f.id) x.copy(ocr = text) else x })
                 })
             }
+            ocrDone++
         }
+        ocrBusy = false
     }
 
     val importZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -248,6 +283,7 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         (folder == "ALL" || folder == "REM" || n.folderId == folder) &&
             (q.isEmpty() || n.asText().lowercase().contains(q) || n.labels.any { it.lowercase().contains(q) } || n.files.any { it.name.lowercase().contains(q) || it.ocr.contains(q, ignoreCase = true) })
     }.let { l -> if (manual) l.sortedWith(compareBy<Note>({ it.order }, { -it.updated })) else l.sortedByDescending { it.updated } }
+    val ocrHit = if (q.isEmpty()) null else shown.asSequence().flatMap { n -> n.files.asSequence().filter { it.ocr.contains(q, true) }.map { n to it } }.firstOrNull()
 
     fun newNote(checklist: Boolean) {
         val n = Note(newId(), folderId = folder.takeIf { it != "ALL" && it != "REM" }, isChecklist = checklist, order = (w.notes.minOfOrNull { it.order } ?: 0.0) - 1,
@@ -278,6 +314,10 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             })
                             DropdownMenuItem(text = { Text("Импорт из Google Keep (Takeout)") }, onClick = {
                                 menu = false; importZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                            })
+                            DropdownMenuItem(text = { Text("🔄 Пересчитать текст на фото для поиска") }, onClick = {
+                                menu = false
+                                ocrRun++
                             })
                             DropdownMenuItem(text = { Text("Как перенести из Samsung, Keep, Яндекса") }, onClick = { menu = false; help = true })
                         }
@@ -313,6 +353,25 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             }
             if (dragId != null && moved > 15f) Text("Отпустите на папке — заметка переместится в неё", Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (ocrBusy) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { ocrDone.toFloat() / ocrTotal.coerceAtLeast(1) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                )
+                Text("Распознаю фото для поиска: $ocrDone из $ocrTotal", Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (ocrHit != null) {
+                val hitText = ocrHit.second.ocr
+                val at = hitText.indexOf(q, ignoreCase = true).coerceAtLeast(0)
+                val start = (at - 35).coerceAtLeast(0)
+                val end = (at + q.length + 80).coerceAtMost(hitText.length)
+                val snippet = (if (start > 0) "…" else "") + hitText.substring(start, end) + (if (end < hitText.length) "…" else "")
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text("Найдено на фото · ${noteTitle(ocrHit.first)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(ocrHighlight(snippet, q, MaterialTheme.colorScheme.tertiaryContainer), style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (reminders) {
                 val active = shown.filter { it.remindAt != null && !it.remindDone }.sortedBy { it.remindAt }
                 val done = shown.filter { it.remindAt != null && it.remindDone }.sortedByDescending { it.updated }
