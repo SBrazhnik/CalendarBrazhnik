@@ -267,7 +267,7 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                     "MAP" -> item { MoneyMapPanel(vm, month) { txSheet = it } }
                     "EXP", "INC" -> transactions(vm, month, view, showTransfers, { showTransfers = it }) { txSheet = it }
-                    "DEBTS" -> debtsSection(vm, onDebt = { debtDialog = it }, onParty = { partyDialog = it }, onOpen = { debtSheet = it.id })
+                    "DEBTS" -> debtsSection(vm, onDebt = { debtDialog = it }, onParty = { partyDialog = it }, onOpen = { debtSheet = it.id }, onAccount = { accountDialog = it })
                     "BUDGETS" -> budgets(vm, month)
                     "PAYMENTS" -> payments(vm)
                     "GOALS" -> goals(vm)
@@ -300,9 +300,10 @@ private fun StartCard(vm: MainViewModel, onAccount: (Account) -> Unit) {
                     "или загрузите выписку банка: меню ⋮ → «Импорт выписки».",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { onAccount(Account(newId(), "Карта", AccountType.CARD, color = PALETTE[0])) }) { Text("💳 Карта") }
                 OutlinedButton(onClick = { onAccount(Account(newId(), "Наличные", AccountType.CASH, color = PALETTE[1])) }) { Text("💵 Наличные") }
+                OutlinedButton(onClick = { onAccount(Account(newId(), "Кредитная карта", AccountType.CREDIT, color = PALETTE[2])) }) { Text("🧾 Кредитная карта") }
             }
         }
     }
@@ -1351,6 +1352,9 @@ private fun LazyListScope.accountItems(vm: MainViewModel, list: List<Account>, o
     val w = vm.work
     items(list, key = { "a" + it.id }) { a ->
         val bal = FinanceMath.balance(a, w.transactions)
+        val credit = a.type == AccountType.CREDIT
+        val available = if (credit) FinanceMath.creditAvailable(a, w.transactions) else bal
+        val debt = if (credit) FinanceMath.creditDebt(a, w.transactions) else 0L
         Card(onClick = { onEdit(a) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(a.color)), contentAlignment = Alignment.Center) {
@@ -1359,11 +1363,28 @@ private fun LazyListScope.accountItems(vm: MainViewModel, list: List<Account>, o
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.name + if (a.archived) " (архив)" else "", style = MaterialTheme.typography.titleMedium)
-                    Text(a.type.title + (a.balanceDate?.let { " · остаток на " + Fmt.dateNoYear(LocalDate.parse(it)) } ?: "") +
-                    (if (!a.includeInTotal) " · не в общем балансе" else "") +
-                    (if (a.excludeFromSpend) " · накопления, не в расчёте" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        buildList {
+                            add(a.type.title)
+                            if (credit) {
+                                add("лимит " + if (a.creditLimit > 0) money(a.creditLimit) else "не указан")
+                                add("долг банку ${money(debt)}")
+                                if (available < 0) add("перерасход ${money(-available)}")
+                            }
+                            if (!a.includeInTotal) add("не в общем балансе")
+                            if (a.excludeFromSpend) add("накопления, не в расчёте")
+                        }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Text(money(bal), fontWeight = FontWeight.Bold, color = if (bal < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                if (credit) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(money(available), fontWeight = FontWeight.Bold, color = if (available < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        Text("доступно", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    Text(money(bal), fontWeight = FontWeight.Bold, color = if (bal < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                }
             }
         }
     }
@@ -1374,20 +1395,20 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
     val w = vm.work
     val exists = w.accounts.any { it.id == a.id }
     val accNow = w.account(a.id) ?: a
+    val currentBalance = if (exists) FinanceMath.balance(accNow, w.transactions) else 0L
+    val shownBalance = if (a.type == AccountType.CREDIT) a.creditLimit + currentBalance else currentBalance
     var name by remember { mutableStateOf(a.name) }
     var type by remember { mutableStateOf(a.type) }
-    var start by remember { mutableStateOf(if (a.startBalance != 0L) SplitMath.plain(a.startBalance) else "") }
+    var start by remember { mutableStateOf(if (shownBalance != 0L) SplitMath.plain(shownBalance) else "") }
+    var creditLimitText by remember { mutableStateOf(if (a.creditLimit != 0L) SplitMath.plain(a.creditLimit) else "") }
     var bank by remember { mutableStateOf(a.bank.takeIf { it != "?" }.orEmpty()) }
     val newBank = a.bank == "?"
-    var balDate by remember { mutableStateOf(a.balanceDate?.let { LocalDate.parse(it) }) }
-    val ctx = LocalContext.current
     var inTotal by remember { mutableStateOf(a.includeInTotal) }
     var exclude by remember { mutableStateOf(a.excludeFromSpend) }
     var archived by remember { mutableStateOf(a.archived) }
     var color by remember { mutableStateOf(a.color) }
     var confirmDelete by remember { mutableStateOf(false) }
     var breakdown by remember { mutableStateOf(false) }
-    var adjust by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Счёт" else "Новый счёт") },
@@ -1402,34 +1423,43 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
                 OutlinedTextField(name, { name = it }, label = { Text(if (newBank) "Первый счёт: карта, накопительный, кредитка" else "Счёт: зарплатная карта, накопительный…") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AccountType.entries.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text("${t.emoji} ${t.title}") }) }
+                    AccountType.entries.forEach { t ->
+                        FilterChip(selected = type == t, onClick = {
+                            if (t != type) {
+                                val bal = if (exists) FinanceMath.balance(accNow, w.transactions) else 0L
+                                val nextShown = if (t == AccountType.CREDIT) {
+                                    (SplitMath.parse(creditLimitText) ?: a.creditLimit) + bal
+                                } else bal
+                                start = if (nextShown != 0L) SplitMath.plain(nextShown) else ""
+                            }
+                            type = t
+                        }, label = { Text("${t.emoji} ${t.title}") })
+                    }
+                }
+                if (type == AccountType.CREDIT) {
+                    OutlinedTextField(
+                        creditLimitText, { v -> creditLimitText = v.filter { it.isDigit() || it == ',' || it == '.' } },
+                        label = { Text("Кредитный лимит, ₽") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
                 }
                 OutlinedTextField(
                     start, { v -> start = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' } },
-                    label = { Text("Остаток на начало дня, ₽") }, singleLine = true,
+                    label = { Text(if (type == AccountType.CREDIT) "Доступно сейчас, ₽" else "Текущий остаток, ₽") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(balDate?.let { "на " + Fmt.date(it) + " — операции с этого дня и позже считаются" } ?: "с самого начала (все операции считаются)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        val d = balDate ?: vm.today
-                        android.app.DatePickerDialog(ctx, { _, y, m, dd -> balDate = LocalDate.of(y, m + 1, dd) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
-                    }) { Text("Дата") }
-                    if (balDate != null) TextButton(onClick = { balDate = null }) { Text("✕") }
-                }
-                if (exists) Text(
-                    "Сейчас с такими настройками: " + money(FinanceMath.balance(accNow.copy(startBalance = SplitMath.parse(start) ?: 0, balanceDate = balDate?.toString()), w.transactions)),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (exists) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Текущий остаток: " + money(FinanceMath.balance(accNow, w.transactions)), style = MaterialTheme.typography.bodyMedium)
-                        if (accNow.adjustment != 0L) Text(
-                            "Ручная поправка: " + (if (accNow.adjustment > 0) "+" else "−") + money(kotlin.math.abs(accNow.adjustment)),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(onClick = { adjust = true }) { Text("Скорректировать") }
+                if (type == AccountType.CREDIT) {
+                    val lim = SplitMath.parse(creditLimitText) ?: 0L
+                    val avail = SplitMath.parse(start)
+                    Text(
+                        when {
+                            lim <= 0 -> "Укажите кредитный лимит — долг посчитается как лимит минус доступная сумма."
+                            avail == null -> "Введите, сколько сейчас доступно на карте."
+                            avail <= lim -> "Долг банку: ${money(lim - avail)}"
+                            else -> "Переплата банку: ${money(avail - lim)}"
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 ColorPicker(color) { color = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1450,17 +1480,29 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
-                vm.updateWork {
-                    val cur = it.account(a.id) ?: a
-                    FinanceOps.upsertAccount(FinanceOps.ensureDefaults(it), cur.copy(name = name.trim(), type = type, startBalance = SplitMath.parse(start) ?: 0,
-                        includeInTotal = inTotal, excludeFromSpend = exclude, archived = archived, color = color, bank = bank.trim(), balanceDate = balDate?.toString()))
+                vm.updateWork { ws ->
+                    val base = FinanceOps.ensureDefaults(ws)
+                    val cur = base.account(a.id) ?: a
+                    val net = FinanceMath.netForAccount(cur.id, base.transactions)
+                    val limitKop = if (type == AccountType.CREDIT) (SplitMath.parse(creditLimitText) ?: 0L) else 0L
+                    val entered = SplitMath.parse(start)
+                    val targetBalance = if (type == AccountType.CREDIT) {
+                        val available = entered ?: if (exists && a.type == AccountType.CREDIT) {
+                            cur.creditLimit + FinanceMath.balance(cur, base.transactions)
+                        } else limitKop
+                        available - limitKop
+                    } else entered ?: 0L
+                    FinanceOps.upsertAccount(base, cur.copy(
+                        name = name.trim(), type = type, startBalance = targetBalance - net,
+                        adjustment = 0L, balanceDate = null, creditLimit = limitKop,
+                        includeInTotal = inTotal, excludeFromSpend = exclude, archived = archived, color = color, bank = bank.trim(),
+                    ))
                 }
                 onDismiss()
             }) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
-    if (adjust) BalanceAdjustDialog(vm, a.id) { adjust = false }
     if (breakdown) {
         val from = accNow.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val accTxs = w.transactions.filter { it.accountId == accNow.id || it.toAccountId == accNow.id }

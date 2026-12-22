@@ -37,6 +37,8 @@ data class Account(
     val balanceDate: String? = null,
     /** Ручная поправка к текущему остатку (не влияет на расходы, доходы и бюджеты). */
     val adjustment: Long = 0,
+    /** Кредитный лимит карты (для AccountType.CREDIT). */
+    val creditLimit: Long = 0,
 )
 
 enum class TxType(val title: String) { EXPENSE("Расход"), INCOME("Доход"), TRANSFER("Перевод") }
@@ -279,6 +281,61 @@ object FinanceMath {
         return b
     }
 
+    /** Чистое влияние всех операций на счёт (без начального остатка и ручных поправок). */
+    fun netForAccount(id: String, txs: List<Transaction>): Long {
+        var n = 0L
+        for (t in txs) {
+            when (t.type) {
+                TxType.EXPENSE -> if (t.accountId == id) n -= t.amount
+                TxType.INCOME -> if (t.accountId == id) n += t.amount
+                TxType.TRANSFER -> {
+                    if (t.accountId == id) n -= t.amount
+                    if (t.toAccountId == id) n += t.amount
+                }
+            }
+        }
+        return n
+    }
+
+    /** Доступно на кредитной карте: лимит минус фактический долг (может быть отрицательным при перерасходе). */
+    fun creditAvailable(a: Account, txs: List<Transaction>): Long =
+        if (a.type == AccountType.CREDIT) a.creditLimit + balance(a, txs) else balance(a, txs)
+
+    /** Фактический долг банку по одной кредитной карте. */
+    fun creditDebt(a: Account, txs: List<Transaction>): Long =
+        if (a.type == AccountType.CREDIT) (-balance(a, txs)).coerceAtLeast(0) else 0L
+
+    /** Общий долг банку по всем активным кредитным картам. */
+    fun creditDebt(w: Workspace): Long =
+        w.accounts.filter { !it.archived && it.type == AccountType.CREDIT }.sumOf { creditDebt(it, w.transactions) }
+
+    /**
+     * Переводит счета старого формата («остаток на дату» и ручная поправка) в простой текущий остаток.
+     * Баланс сохраняется: startBalance становится таким, чтобы все операции давали прежний итог,
+     * а дата остатка и отдельная поправка больше не нужны.
+     */
+    fun normalizeAccounts(w: Workspace): Workspace {
+        // Сначала повторяем исправление сборки 251: пустой счёт с датой остатка,
+        // совпавшей с днём создания, не должен отбрасывать более ранние операции.
+        val previous = w.accounts.map { a ->
+            val madeOn = java.time.Instant.ofEpochMilli(a.created)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+            if (a.startBalance == 0L && a.balanceDate != null && a.balanceDate == madeOn) a.copy(balanceDate = null) else a
+        }
+        val w1 = if (previous != w.accounts) w.copy(accounts = previous) else w
+        if (w1.accounts.none { it.balanceDate != null || it.adjustment != 0L }) return w1
+        val txs = w1.transactions
+        val accounts = w1.accounts.map { a ->
+            if (a.balanceDate == null && a.adjustment == 0L) a
+            else {
+                val current = balance(a, txs)
+                val net = netForAccount(a.id, txs)
+                a.copy(startBalance = current - net, balanceDate = null, adjustment = 0L)
+            }
+        }
+        return w1.copy(accounts = accounts)
+    }
+
     /** «Альфа-Банк» = «альфа банк» = «Альфа»: сравниваем по первому слову без регистра и знаков. */
     fun sameBank(a: String, b: String): Boolean {
         fun core(s: String) = s.lowercase().replace("ё", "е").split(Regex("[^a-zа-я0-9]+")).firstOrNull { it.isNotBlank() && it != "банк" }.orEmpty()
@@ -322,16 +379,7 @@ object FinanceOps {
             }
         }
         if (fixed != out.finCategories) out = out.copy(finCategories = fixed)
-        // Старые счета, созданные через «Карта», получали дату остатка = день создания
-        // даже при пустом начальном остатке. Из-за этого более ранние операции не попадали в баланс.
-        val fixedAccounts = out.accounts.map { a ->
-            val madeOn = java.time.Instant.ofEpochMilli(a.created)
-                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
-            if (a.startBalance == 0L && a.balanceDate != null && a.balanceDate == madeOn) {
-                a.copy(balanceDate = null)
-            } else a
-        }
-        if (fixedAccounts != out.accounts) out = out.copy(accounts = fixedAccounts)
+        out = FinanceMath.normalizeAccounts(out)
         return out
     }
 
