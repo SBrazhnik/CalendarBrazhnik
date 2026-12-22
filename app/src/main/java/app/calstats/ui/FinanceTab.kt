@@ -420,7 +420,7 @@ private fun LazyListScope.overview(vm: MainViewModel, month: YearMonth, onTx: (T
         item(key = "upcoming") {
             Card(onClick = { onView("PAYMENTS") }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Прогноз платежей", style = MaterialTheme.typography.titleSmall)
+                    Text("Ближайшие платежи и подписки", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         Column {
                             Text("7 дней", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

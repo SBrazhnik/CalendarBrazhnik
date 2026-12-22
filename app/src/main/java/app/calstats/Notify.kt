@@ -137,12 +137,48 @@ object Notify {
         if (s.weekly) add(nextWeeklyZ(), "📊 Итог недели")
         add(nextAtZ(LocalTime.of(10, 0)), "📄 Документы, подписки и показания")
         val w = WorkStore(ctx).load()
+        fun addAt(d: LocalDate, t: LocalTime, title: String) {
+            val z = d.atTime(t).atZone(now.zone)
+            if (z.isAfter(now)) out += Upcoming(z.toLocalDateTime(), title)
+        }
         w.habits.filter { !it.archived }.forEach { h ->
-            h.remind?.let { runCatching { LocalTime.parse(it) }.getOrNull() }?.let { add(nextAtZ(it), "✅ Привычка: ${h.name}") }
+            val time = h.remind?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: return@forEach
+            val values = HabitMath.values(w.habitLogs, h.id)
+            if (h.perWeek != null) {
+                var z = nextAtZ(time)
+                var guard = 0
+                while (guard < 21) {
+                    val d = z.toLocalDate()
+                    if (HabitMath.weekCount(h, values, d) < h.perWeek && !HabitMath.done(h, values, d)) {
+                        if (z.isAfter(now)) out += Upcoming(z.toLocalDateTime(), "✅ Привычка: ${h.name}")
+                        break
+                    }
+                    z = d.plusDays(1).atTime(time).atZone(now.zone)
+                    guard++
+                }
+            } else {
+                val start = nextAtZ(time).toLocalDate()
+                for (i in 0..30) {
+                    val d = start.plusDays(i.toLong())
+                    if (h.scheduled(d)) {
+                        addAt(d, time, "✅ Привычка: ${h.name}")
+                        break
+                    }
+                }
+            }
         }
         w.meds.filter { it.active }.forEach { m ->
-            m.times.forEach { t ->
-                runCatching { LocalTime.parse(t) }.getOrNull()?.let { add(nextAtZ(it), "💊 Лекарство: ${m.name}") }
+            m.times.forEach timesLoop@ { t ->
+                val time = runCatching { LocalTime.parse(t) }.getOrNull() ?: return@timesLoop
+                val until = m.until?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val start = nextAtZ(time).toLocalDate()
+                for (i in 0..30) {
+                    val d = start.plusDays(i.toLong())
+                    if (d.dayOfWeek.value in m.days && (until == null || !d.isAfter(until))) {
+                        addAt(d, time, "💊 Лекарство: ${m.name}")
+                        break
+                    }
+                }
             }
         }
         w.notes.filter { !it.archived && !it.remindDone && it.remindAt != null }.forEach { n ->
@@ -505,12 +541,12 @@ object Notify {
                     actions += "Показания" to quickIntent(ctx, 7101, "meters")
                 }
                 if (actions.size < 3 && w.habits.any { !it.archived && it.kind == HabitKind.DO && it.scheduled(today) }) {
-                    actions += "Привычки" to quickIntent(ctx, 7102, "checkin")
+                    actions += "Привычки" to quickIntent(ctx, 7102, "checkin_habits")
                 }
                 if (actions.size < 3 && w.services.any { !it.nextDue(today).isAfter(today.plusDays(7)) }) {
-                    actions += "Работы" to quickIntent(ctx, 7103, "checkin")
+                    actions += "Работы" to quickIntent(ctx, 7103, "checkin_work")
                 }
-                if (actions.isEmpty()) actions += "Трата" to quickIntent(ctx, 7104, "checkin")
+                if (actions.isEmpty()) actions += "Трата" to quickIntent(ctx, 7104, "checkin_spend")
                 if (lines.isNotEmpty()) post(ctx, CH_DAY, 4501, "☀ План на ${Fmt.dayTitle(today, today).lowercase()}", lines, Tab.HOME, quick = "morning", actions = actions)
                 if (today.dayOfMonth == 1 && runCatching { app.calstats.work.WorkStore(ctx).load().cashback.isNotEmpty() }.getOrDefault(false)) {
                     post(ctx, CH_DAY, 4510, "💳 Новый месяц — кешбэк", listOf("Выберите категории кешбэка в банках и отметьте их в приложении"), Tab.CARDS, quick = "cashback")
@@ -529,7 +565,7 @@ object Notify {
                 // «Итог дня»: приходит всегда — за минуту отметить настроение, привычки, траты и запись в дневник.
                 val lines = listOf("Нажмите — итог дня за минуту: настроение, привычки, траты, дневник") + eveningLines(ctx, today)
                 post(ctx, CH_DAY, 4502, "🌙 Итог дня", lines, Tab.HOME, quick = "checkin",
-                    actions = listOf("Трата" to quickIntent(ctx, 7104, "checkin")))
+                    actions = listOf("Трата" to quickIntent(ctx, 7104, "checkin_spend")))
                 val tg = TelegramBot(ctx).state()
                 if (!(tg.dedupDaily && Settings(ctx).evening && DrinkReminder.canNotify(ctx))) {
                     TelegramPush.send(ctx, "🌙 Итог дня\n\n" + eveningLines(ctx, today).joinToString("\n").ifBlank { "Всё отмечено — спокойной ночи" }, "daily")

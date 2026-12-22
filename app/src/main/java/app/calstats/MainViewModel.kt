@@ -922,7 +922,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Вечерний «Итог дня». */
-    var checkIn by mutableStateOf(false)    /** Утренний «План дня». */
+    var checkIn by mutableStateOf(false)
+    /** Куда прокрутить «Итог дня» после быстрого действия из уведомления. */
+    var checkInFocus by mutableStateOf<String?>(null)
+    /** Утренний «План дня». */
     var morning by mutableStateOf(false)
     var loanCalc by mutableStateOf(false)
     /** Карта, пришедшая из файла .pkpass или «Поделиться», — откроется в модуле «Карты». */

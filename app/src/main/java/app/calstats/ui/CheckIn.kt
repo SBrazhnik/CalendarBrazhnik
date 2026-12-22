@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -27,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import app.calstats.ui.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import app.calstats.MainViewModel
 import app.calstats.Tab
 import app.calstats.work.HabitKind
@@ -46,11 +50,28 @@ import app.calstats.work.SplitMath
 import app.calstats.work.TxType
 
 /** «Итог дня» за минуту: настроение, привычки, вода, траты, запись в дневник. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CheckInSheet(vm: MainViewModel) {
     val day = vm.today
     val w = vm.work
+    val habitsRequester = remember { BringIntoViewRequester() }
+    val workRequester = remember { BringIntoViewRequester() }
+    val spendRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(vm.checkInFocus) {
+        val focus = vm.checkInFocus ?: return@LaunchedEffect
+        val target = when (focus) {
+            "habits" -> habitsRequester
+            "work" -> workRequester
+            "spend" -> spendRequester
+            else -> null
+        }
+        if (target != null) {
+            delay(350)
+            target.bringIntoView()
+        }
+        vm.checkInFocus = null
+    }
     val entry = w.journal.firstOrNull { it.date == day.toString() }
     var best by remember { mutableStateOf(entry?.best.orEmpty()) }
     var note by remember { mutableStateOf(entry?.text.orEmpty()) }
@@ -63,6 +84,7 @@ fun CheckInSheet(vm: MainViewModel) {
             }
         }
         vm.checkIn = false
+        vm.checkInFocus = null
     }
     ModalBottomSheet(onDismissRequest = { done() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -74,7 +96,7 @@ fun CheckInSheet(vm: MainViewModel) {
             if (vm.isEnabled(Tab.HEALTH)) MoodCard(vm, day)
 
             val habits = w.habits.filter { !it.archived && it.kind == HabitKind.DO && (it.perWeek != null || it.scheduled(day)) }
-            if (vm.isEnabled(Tab.HABITS) && habits.isNotEmpty()) Block("Привычки") {
+            if (vm.isEnabled(Tab.HABITS) && habits.isNotEmpty()) Block("Привычки", Modifier.bringIntoViewRequester(habitsRequester)) {
                 habits.forEach { h ->
                     val ok = HabitMath.done(h, HabitMath.values(w.habitLogs, h.id), day)
                     Row(
@@ -88,7 +110,7 @@ fun CheckInSheet(vm: MainViewModel) {
             }
 
             val servicesSoon = w.services.filter { !it.nextDue(day).isAfter(day.plusDays(7)) }.sortedBy { it.nextDue(day) }
-            if (vm.isEnabled(Tab.PROPERTY) && servicesSoon.isNotEmpty()) Block("Плановые работы") {
+            if (vm.isEnabled(Tab.PROPERTY) && servicesSoon.isNotEmpty()) Block("Плановые работы", Modifier.bringIntoViewRequester(workRequester)) {
                 servicesSoon.forEach { s ->
                     val next = s.nextDue(day)
                     val left = java.time.temporal.ChronoUnit.DAYS.between(day, next)
@@ -120,7 +142,7 @@ fun CheckInSheet(vm: MainViewModel) {
                 }
             }
 
-            if (vm.isEnabled(Tab.FINANCE)) Block("Траты за сегодня") {
+            if (vm.isEnabled(Tab.FINANCE)) Block("Траты за сегодня", Modifier.bringIntoViewRequester(spendRequester)) {
                 val tx = w.transactions.filter { it.date == day.toString() && it.type == TxType.EXPENSE }
                 Text(
                     if (tx.isEmpty()) "Пока ничего не записано" else "Всего ${SplitMath.money(tx.sumOf { it.amount })}",
@@ -154,8 +176,8 @@ fun CheckInSheet(vm: MainViewModel) {
 }
 
 @Composable
-private fun Block(title: String, content: @Composable () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+private fun Block(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             content()

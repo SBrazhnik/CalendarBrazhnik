@@ -166,7 +166,10 @@ class MainActivity : ComponentActivity() {
             when (q) {
                 "voice" -> vm.quickInput = true
                 "text" -> vm.quickInput = false
-                "checkin" -> vm.checkIn = true
+                "checkin" -> { vm.checkInFocus = null; vm.checkIn = true }
+                "checkin_habits" -> { vm.checkInFocus = "habits"; vm.checkIn = true }
+                "checkin_work" -> { vm.checkInFocus = "work"; vm.checkIn = true }
+                "checkin_spend" -> { vm.checkInFocus = "spend"; vm.checkIn = true }
                 "settings" -> vm.push(Screen.Settings())
                 "feedback" -> vm.push(Screen.Feedback())
                 "inbox" -> vm.push(Screen.Feedback(news = true))
