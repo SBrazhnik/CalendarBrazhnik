@@ -28,8 +28,10 @@ object ModuleGroups {
     val TASKS = Group(Tab.TASKS, "Задачи", listOf(Tab.TASKS to "Задачи", Tab.GOALS to "Цели"))
     val NOTES = Group(Tab.NOTES, "Заметки", listOf(Tab.NOTES to "Заметки", Tab.JOURNAL to "Дневник"))
     val DOCS = Group(Tab.DOCS, "Документы", listOf(Tab.DOCS to "Документы", Tab.CARDS to "Карты"))
-    val LEISURE = Group(Tab.MOVIES, "Досуг", listOf(Tab.MOVIES to "Кино", Tab.READING to "Чтение", Tab.TRIPS to "Поездки"))
-    val ALL = listOf(HOME, FIN, TASKS, NOTES, DOCS, LEISURE)
+    val LEISURE = Group(Tab.MOVIES, "Досуг", listOf(Tab.MOVIES to "Кино", Tab.READING to "Чтение"))
+    val FAMILY = Group(Tab.FAMILY, "Семья", listOf(Tab.FAMILY to "Семья", Tab.PEOPLE to "Близкие", Tab.CHILDREN to "Дети"))
+    val ROAD = Group(Tab.CAR, "Авто и поездки", listOf(Tab.CAR to "Авто", Tab.TRIPS to "Поездки"))
+    val ALL = listOf(HOME, FIN, TASKS, NOTES, DOCS, LEISURE, FAMILY, ROAD)
 
     /** Разделы «Здоровья»: открываются там, а не отдельным модулем. */
     internal val IN_HEALTH: Map<Tab, HView> = mapOf(Tab.WORKOUTS to HView.TRAIN, Tab.HABITS to HView.HABITS, Tab.MEALS to HView.MENU)
