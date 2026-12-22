@@ -60,7 +60,7 @@ import java.time.LocalDate
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
-    val w = vm.work
+    val w = vm.work.forHome(vm.homeScope)
     var add by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<PropertyItem?>(null) }
     var renamePlace by remember { mutableStateOf<String?>(null) }
@@ -204,13 +204,13 @@ fun PropertyTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             }
         }
-    if (add) PropertyDialog(vm, PropertyItem(newId(), "")) { add = false }
+        if (add) PropertyDialog(vm, PropertyItem(newId(), "", homeId = vm.homeScope)) { add = false }
     edit?.let { p -> PropertyDialog(vm, p) { edit = null } }
     renamePlace?.let { place -> RenamePlaceDialog(vm, place) { renamePlace = null } }
-    if (addService) ServiceDialog(vm, ServiceItem(newId(), "")) { addService = false }
+        if (addService) ServiceDialog(vm, ServiceItem(newId(), "", homeId = vm.homeScope)) { addService = false }
     editService?.let { s -> ServiceDialog(vm, s) { editService = null } }
     newServiceFor?.let { p ->
-        ServiceDialog(vm, ServiceItem(newId(), "").copy(propertyId = p.id, place = p.place)) { newServiceFor = null }
+            ServiceDialog(vm, ServiceItem(newId(), "", homeId = p.homeId.ifBlank { vm.homeScope }).copy(propertyId = p.id, place = p.place)) { newServiceFor = null }
     }
 }
 

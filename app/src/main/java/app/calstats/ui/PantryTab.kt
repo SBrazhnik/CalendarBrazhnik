@@ -62,7 +62,7 @@ import java.time.temporal.ChronoUnit
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
-    val w = vm.work
+    val w = vm.work.forHome(vm.homeScope)
     val today = vm.today
     var add by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<StockItem?>(null) }
@@ -75,7 +75,7 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     fun addToShopping(item: StockItem): Int {
         var added = 0
         vm.updateWork { ws ->
-            val list = ws.shopLists.firstOrNull { !it.archived } ?: ShopList(newId(), "Покупки")
+            val list = ws.shopLists.firstOrNull { !it.archived && it.homeId == vm.homeScope } ?: ShopList(newId(), "Покупки", homeId = vm.homeScope)
             val lists = if (ws.shopLists.any { it.id == list.id }) ws.shopLists else ws.shopLists + list
             if (ws.shopItems.any { it.listId == list.id && it.name.equals(item.name, ignoreCase = true) && !it.done }) ws.copy(shopLists = lists)
             else { added = 1; ws.copy(shopLists = lists, shopItems = ws.shopItems + ShopItem(newId(), list.id, item.name, item.qty)) }
@@ -165,7 +165,7 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             }
         }
     }
-    if (add) StockDialog(vm, StockItem(newId(), "")) { add = false }
+        if (add) StockDialog(vm, StockItem(newId(), "", homeId = vm.homeScope)) { add = false }
     edit?.let { s -> StockDialog(vm, s) { edit = null } }
     logFood?.let { s -> LogStockDialog(vm, s) { logFood = null } }
 }

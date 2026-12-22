@@ -907,18 +907,18 @@ private fun ReadBookDialog(vm: MainViewModel, b: Book, onDismiss: () -> Unit) {
 @Composable
 fun ChoresTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var edit by remember { mutableStateOf<Chore?>(null) }
-    val w = vm.work
+    val w = vm.work.forHome(vm.homeScope)
     val today = vm.today
-    ModuleScaffold("Дела по дому", snackbar, fab = "Дело" to { edit = Chore(newId(), "") }) {
+    ModuleScaffold("Дела по дому", snackbar, fab = "Дело" to { edit = Chore(newId(), "", homeId = vm.homeScope) }) {
         item { HomePlanCard(vm) }
         if (w.chores.isEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tip("Регулярные дела: уборка, фильтры, сезонное. Отметили «Сделано» — следующий раз посчитается сам. Можно поставить очередь: тогда дело по кругу переходит к следующему в семье.")
-                OutlinedButton(onClick = { vm.updateWork { it.copy(chores = Chores.STARTERS.map { c -> c.copy(id = newId()) }) } }) { Text("Добавить типовые дела") }
+                OutlinedButton(onClick = { vm.updateWork { it.copy(chores = Chores.STARTERS.map { c -> c.copy(id = newId(), homeId = vm.homeScope) }) } }) { Text("Добавить типовые дела") }
             }
         }
         if (w.chores.isNotEmpty() && w.chores.none { it.months.isNotEmpty() }) item {
-            TextButton(onClick = { vm.updateWork { it.copy(chores = it.chores + Chores.SEASONAL.map { c -> c.copy(id = newId()) }) } }) { Text("+ Добавить сезонные дела (окна, вещи, кондиционер)") }
+            TextButton(onClick = { vm.updateWork { it.copy(chores = it.chores + Chores.SEASONAL.map { c -> c.copy(id = newId(), homeId = vm.homeScope) }) } }) { Text("+ Добавить сезонные дела (окна, вещи, кондиционер)") }
         }
         val sorted = w.chores.filter { it.inSeason(today) }.sortedBy { it.daysLeft(today) }
         val off = w.chores.filter { !it.inSeason(today) }
@@ -1003,9 +1003,9 @@ private fun ChoreDialog(vm: MainViewModel, c: Chore, onDismiss: () -> Unit) {
 @Composable
 fun PlantsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var edit by remember { mutableStateOf<Plant?>(null) }
-    val w = vm.work
+    val w = vm.work.forHome(vm.homeScope)
     val today = vm.today
-    ModuleScaffold("Растения", snackbar, fab = "Растение" to { edit = Plant(newId(), "") }) {
+    ModuleScaffold("Растения", snackbar, fab = "Растение" to { edit = Plant(newId(), "", homeId = vm.homeScope) }) {
         if (w.plants.isEmpty()) item { Tip("Добавьте растения и как часто их поливать — приложение напомнит утром, кого полить сегодня.") }
         val due = w.plants.filter { it.waterIn(today) <= 0 }
         if (due.size > 1) item {
