@@ -689,7 +689,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** В режиме «Фокус» на Главной остаётся только выбранная плитка. */
     var focusHomeTab by mutableStateOf<Tab?>(null)
         private set
-    val homeTiles: List<Tab> get() = focusHomeTab?.takeIf { isEnabled(it) }?.let { listOf(it) } ?: homeOrder.filter { isEnabled(it) && it !in homeHidden }
+    val homeTiles: List<Tab> get() = focusHomeTab?.takeIf { isEnabled(it) && it != Tab.FAMILY }?.let { listOf(it) } ?: homeOrder.filter { isEnabled(it) && it !in homeHidden && it != Tab.FAMILY }
 
     fun setHomeFocus(t: Tab?) { focusHomeTab = t?.takeIf { isEnabled(it) } }
 
