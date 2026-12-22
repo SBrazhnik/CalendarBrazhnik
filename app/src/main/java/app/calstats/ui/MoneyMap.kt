@@ -91,14 +91,14 @@ private fun treemap(parts: List<MapPart>, width: Float, height: Float): List<Map
 /** «Карта денег»: плитки категорий, нажатие показывает операции категории. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MoneyMapPanel(vm: MainViewModel, month: YearMonth, onTx: (Transaction) -> Unit) {
+internal fun MoneyMapPanel(vm: MainViewModel, range: FinRange, onTx: (Transaction) -> Unit) {
     val w = vm.work
     var income by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val type = if (income) TxType.INCOME else TxType.EXPENSE
-    val txs = remember(w.transactions, month, income) {
-        FinanceMath.inMonth(w.transactions, month).filter { it.type == type }
+    val txs = remember(w.transactions, range.from, range.to, income) {
+        FinanceMath.inRange(w.transactions, range.from, range.to).filter { it.type == type }
     }
     val parts = remember(txs, w.finCategories) {
         txs.groupBy { it.categoryId }
@@ -122,8 +122,7 @@ fun MoneyMapPanel(vm: MainViewModel, month: YearMonth, onTx: (Transaction) -> Un
                 Column(Modifier.weight(1f)) {
                     Text("Карта денег", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        Fmt.monthName(month.monthValue) + (if (month.year != vm.today.year) " ${month.year}" else "") +
-                            " · " + (if (income) "доходы" else "расходы") + " " + SplitMath.money(total),
+                        range.label + " · " + (if (income) "доходы" else "расходы") + " " + SplitMath.money(total),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -131,7 +130,7 @@ fun MoneyMapPanel(vm: MainViewModel, month: YearMonth, onTx: (Transaction) -> Un
                 FilterChip(selected = income, onClick = { income = true; selected = null }, label = { Text("Доходы") })
             }
             if (parts.isEmpty()) {
-                Text("За этот месяц операций нет.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("За выбранный период операций нет.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Box(Modifier.fillMaxWidth().height(210.dp)) {
                     Canvas(

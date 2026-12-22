@@ -118,9 +118,42 @@ import java.time.temporal.ChronoUnit
 
 private val INCOME_C = Color(0xFF2E8B6B)
 private val EXPENSE_C = Color(0xFFD9667A)
-private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "MAP" to "Карта", "EXP" to "Расходы", "INC" to "Доходы", "ACCOUNTS" to "Счета", "BUDGETS" to "Бюджеты", "PAYMENTS" to "Платежи", "DEBTS" to "Долги", "GOALS" to "Цели", "CATS" to "Категории", "SPLIT" to "Общие расходы")
+private val FIN_VIEWS = listOf("OVERVIEW" to "Обзор", "EXP" to "Расходы", "INC" to "Доходы", "ACCOUNTS" to "Счета", "BUDGETS" to "Бюджеты", "PAYMENTS" to "Платежи", "DEBTS" to "Долги", "GOALS" to "Цели", "CATS" to "Категории", "SPLIT" to "Общие расходы")
 
 private fun money(k: Long) = SplitMath.money(k)
+
+internal enum class FinPeriod(val title: String) {
+    DAY("День"), WEEK("Неделя"), MONTH("Месяц"), YEAR("Год"), CUSTOM("Период"),
+}
+
+internal data class FinRange(val mode: FinPeriod, val anchor: LocalDate, val from: LocalDate, val to: LocalDate) {
+    val month: YearMonth get() = YearMonth.from(from)
+    val label: String get() = when (mode) {
+        FinPeriod.DAY -> Fmt.date(from)
+        FinPeriod.WEEK -> Fmt.range(from, to)
+        FinPeriod.MONTH -> Fmt.monthTitle(from)
+        FinPeriod.YEAR -> from.year.toString()
+        FinPeriod.CUSTOM -> Fmt.range(from, to)
+    }
+}
+
+internal fun finRange(mode: FinPeriod, anchor: LocalDate, customFrom: LocalDate, customTo: LocalDate): FinRange = when (mode) {
+    FinPeriod.DAY -> FinRange(mode, anchor, anchor, anchor)
+    FinPeriod.WEEK -> {
+        val from = anchor.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        FinRange(mode, anchor, from, from.plusDays(6))
+    }
+    FinPeriod.MONTH -> {
+        val ym = YearMonth.from(anchor)
+        FinRange(mode, anchor, ym.atDay(1), ym.atEndOfMonth())
+    }
+    FinPeriod.YEAR -> FinRange(mode, anchor, LocalDate.of(anchor.year, 1, 1), LocalDate.of(anchor.year, 12, 31))
+    FinPeriod.CUSTOM -> {
+        val from = minOf(customFrom, customTo)
+        val to = maxOf(customFrom, customTo)
+        FinRange(mode, from, from, to)
+    }
+}
 
 /** Сколько уйдёт на регулярные расходы за ближайшие [days] дней. */
 private fun forecastTotal(w: Workspace, today: LocalDate, days: Int): Long =
@@ -151,10 +184,19 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
     var view by navView(vm, "fin", "OVERVIEW")
     var month by remember { mutableStateOf(YearMonth.now()) }
+    var periodMode by rememberSaveable { mutableStateOf(FinPeriod.MONTH.name) }
+    var anchorDate by remember { mutableStateOf(vm.today) }
+    var customFrom by remember { mutableStateOf(vm.today.withDayOfMonth(1)) }
+    var customTo by remember { mutableStateOf(vm.today.withDayOfMonth(vm.today.lengthOfMonth())) }
+    val period = runCatching { FinPeriod.valueOf(periodMode) }.getOrDefault(FinPeriod.MONTH)
+    val range = remember(period, anchorDate, customFrom, customTo) { finRange(period, anchorDate, customFrom, customTo) }
     var openBank by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var showTransfers by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // Старое сохранённое «Операции» / «Расходы и доходы» → «Расходы»
-    LaunchedEffect(view) { if (view == "TXS") view = "EXP" }
+    LaunchedEffect(view) {
+        if (view == "TXS") view = "EXP"
+        if (view == "MAP") view = "OVERVIEW"
+    }
     var txSheet by remember { mutableStateOf<Transaction?>(null) }
     var accountDialog by remember { mutableStateOf<Account?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -190,6 +232,16 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
             return
         }
         txSheet = Transaction(newId(), type, 0, acc.id, date = vm.today.toString())
+    }
+
+    fun shiftPeriod(step: Long) {
+        anchorDate = when (period) {
+            FinPeriod.DAY -> anchorDate.plusDays(step)
+            FinPeriod.WEEK -> anchorDate.plusWeeks(step)
+            FinPeriod.MONTH -> YearMonth.from(anchorDate).plusMonths(step).atDay(1)
+            FinPeriod.YEAR -> anchorDate.plusYears(step).withDayOfYear(1)
+            FinPeriod.CUSTOM -> anchorDate
+        }
     }
 
     if (banks) BanksScreen(vm, onImport = { banks = false; importer.launch(arrayOf("text/*", "text/csv", "text/comma-separated-values", "application/octet-stream", "application/vnd.ms-excel")) }) { banks = false }
@@ -241,7 +293,7 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             // «Общие расходы» (чеки на компанию) — бывший модуль «Расходы», открывается как раздел Финансов
             SubTabs("fin", FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { if (it == "SPLIT") ModuleGroups.open(vm, Tab.MONEY) else view = it }
-            if (view in listOf("OVERVIEW", "MAP", "EXP", "INC", "BUDGETS")) {
+            if (view == "BUDGETS") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { month = month.minusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
                     Text(
@@ -251,6 +303,41 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     IconButton(onClick = { month = month.plusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), "Вперёд") }
+                }
+            } else if (view in listOf("OVERVIEW", "EXP", "INC")) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FinPeriod.entries.forEach { p ->
+                            FilterChip(selected = period == p, onClick = {
+                                if (p == FinPeriod.CUSTOM && period != FinPeriod.CUSTOM) {
+                                    val ym = YearMonth.from(anchorDate)
+                                    customFrom = ym.atDay(1)
+                                    customTo = ym.atEndOfMonth()
+                                }
+                                if (p != FinPeriod.CUSTOM && period == FinPeriod.CUSTOM) anchorDate = customFrom
+                                periodMode = p.name
+                            }, label = { Text(p.title) })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (period != FinPeriod.CUSTOM) {
+                            IconButton(onClick = { shiftPeriod(-1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
+                        }
+                        Text(
+                            range.label, Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        if (period != FinPeriod.CUSTOM) {
+                            IconButton(onClick = { shiftPeriod(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_r), "Вперёд") }
+                        }
+                    }
+                    if (period == FinPeriod.CUSTOM) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { pickDate(ctx, customFrom) { customFrom = it } }) { Text("С " + Fmt.date(customFrom)) }
+                            OutlinedButton(onClick = { pickDate(ctx, customTo) { customTo = it } }) { Text("По " + Fmt.date(customTo)) }
+                        }
+                    }
                 }
             }
             LazyColumn(
@@ -263,10 +350,9 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
                 when (view) {
                     "OVERVIEW" -> {
-                        overview(vm, month, onTx = { txSheet = it }, onView = { view = it })
+                        overview(vm, range, onTx = { txSheet = it }, onView = { view = it })
                     }
-                    "MAP" -> item { MoneyMapPanel(vm, month) { txSheet = it } }
-                    "EXP", "INC" -> transactions(vm, month, view, showTransfers, { showTransfers = it }) { txSheet = it }
+                    "EXP", "INC" -> transactions(vm, range, view, showTransfers, { showTransfers = it }) { txSheet = it }
                     "DEBTS" -> debtsSection(vm, onDebt = { debtDialog = it }, onParty = { partyDialog = it }, onOpen = { debtSheet = it.id }, onAccount = { accountDialog = it })
                     "BUDGETS" -> budgets(vm, month)
                     "PAYMENTS" -> payments(vm)
@@ -311,9 +397,9 @@ private fun StartCard(vm: MainViewModel, onAccount: (Account) -> Unit) {
 
 // ======================= ОБЗОР =======================
 
-private fun LazyListScope.overview(vm: MainViewModel, month: YearMonth, onTx: (Transaction) -> Unit, onView: (String) -> Unit) {
+private fun LazyListScope.overview(vm: MainViewModel, range: FinRange, onTx: (Transaction) -> Unit, onView: (String) -> Unit) {
     val w = vm.work
-    val txs = FinanceMath.inMonth(w.transactions, month)
+    val txs = FinanceMath.inRange(w.transactions, range.from, range.to)
     val inc = FinanceMath.income(txs)
     val exp = FinanceMath.expense(txs)
     item(key = "hero") {
@@ -332,83 +418,31 @@ private fun LazyListScope.overview(vm: MainViewModel, month: YearMonth, onTx: (T
                         Text("−" + money(exp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Итог месяца", style = MaterialTheme.typography.labelMedium)
+                        Text("Итог периода", style = MaterialTheme.typography.labelMedium)
                         Text(SplitMath.money(inc - exp, sign = true), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
+    item(key = "moneymap") { MoneyMapPanel(vm, range) { onTx(it) } }
     bankInbox(vm)
     forecastCard(vm)
     savingsCard(vm) { onView("DEBTS") }
     capitalHistoryCard(vm)
     debtsOverview(vm, onDebts = { onView("DEBTS") }, onOpen = { vm.openDebt = it.id }, onNew = { onView("DEBTS"); vm.newDebt = true })
     trendsCard(vm)
-    val byCat = FinanceMath.byCategory(txs)
-    if (byCat.isNotEmpty()) {
-        item(key = "donut") {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Donut(byCat.map { (id, v) -> (w.category(id)?.color?.let { Color(it) } ?: Color.Gray) to v }, exp)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        byCat.take(6).forEach { (id, v) ->
-                            val c = w.category(id)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(c?.color?.let { Color(it) } ?: Color.Gray))
-                                Spacer(Modifier.width(6.dp))
-                                Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${(v * 100 / exp.coerceAtLeast(1))}%", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        if (byCat.size > 6) Text("и ещё ${byCat.size - 6}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    }
-    val daily = FinanceMath.daily(w.transactions, month)
-    if (daily.any { it > 0 }) {
-        item(key = "daily") {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("Траты по дням", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(8.dp))
-                    val max = daily.max().coerceAtLeast(1)
-                    val bar = MaterialTheme.colorScheme.primary
-                    val todayIdx = if (YearMonth.from(vm.today) == month) vm.today.dayOfMonth - 1 else -1
-                    Canvas(Modifier.fillMaxWidth().height(70.dp)) {
-                        val bw = size.width / daily.size
-                        daily.forEachIndexed { i, v ->
-                            val h = size.height * v / max
-                            drawRoundRect(
-                                color = if (i == todayIdx) EXPENSE_C else bar.copy(alpha = 0.85f),
-                                topLeft = Offset(i * bw + bw * 0.15f, size.height - h),
-                                size = Size(bw * 0.7f, h.coerceAtLeast(if (v > 0) 2f else 0f)),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f),
-                            )
-                        }
-                    }
-                    val days = if (YearMonth.from(vm.today) == month) vm.today.dayOfMonth else month.lengthOfMonth()
-                    Text(
-                        "В среднем ${money(daily.take(days).sum() / days.coerceAtLeast(1))} в день",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-            }
-        }
-    }
+    if (exp > 0) item(key = "donut") { ExpenseDonutCard(w, txs, exp) }
+    if (txs.any { it.type == TxType.EXPENSE }) item(key = "daily") { ExpenseBarsCard(vm, range) }
     val budgets = w.budgets
+    val budgetTxs = FinanceMath.inMonth(w.transactions, range.month)
     if (budgets.isNotEmpty()) {
         item(key = "budgets") {
             Card(onClick = { onView("BUDGETS") }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Бюджеты", style = MaterialTheme.typography.titleSmall)
-                    budgets.sortedByDescending { b -> txs.filter { it.type == TxType.EXPENSE && it.categoryId == b.categoryId }.sumOf { it.amount } * 100 / b.monthlyLimit.coerceAtLeast(1) }
-                        .take(3).forEach { b -> BudgetRow(vm, b.categoryId, b.monthlyLimit, txs) }
+                    Text("Бюджеты за месяц", style = MaterialTheme.typography.titleSmall)
+                    budgets.sortedByDescending { b -> budgetTxs.filter { it.type == TxType.EXPENSE && it.categoryId == b.categoryId }.sumOf { it.amount } * 100 / b.monthlyLimit.coerceAtLeast(1) }
+                        .take(3).forEach { b -> BudgetRow(vm, b.categoryId, b.monthlyLimit, budgetTxs) }
                 }
             }
         }
@@ -450,7 +484,8 @@ private fun LazyListScope.overview(vm: MainViewModel, month: YearMonth, onTx: (T
             }
         }
     }
-    val recent = w.transactions.sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.created }).take(5)
+    val recent = FinanceMath.inRange(w.transactions, range.from, range.to)
+        .sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.created }).take(5)
     if (recent.isNotEmpty()) {
         item(key = "recent_h") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -485,11 +520,147 @@ private fun Donut(parts: List<Pair<Color, Long>>, total: Long) {
     }
 }
 
+@Composable
+private fun ExpenseDonutCard(w: Workspace, txs: List<Transaction>, exp: Long) {
+    val byCat = FinanceMath.byCategory(txs)
+    var all by remember { mutableStateOf(false) }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Donut(byCat.map { (id, v) -> (w.category(id)?.color?.let { Color(it) } ?: Color.Gray) to v }, exp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    byCat.take(5).forEach { (id, v) ->
+                        val c = w.category(id)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(c?.color?.let { Color(it) } ?: Color.Gray))
+                            Spacer(Modifier.width(6.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${money(v)} · ${v * 100 / exp.coerceAtLeast(1)}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+            if (byCat.size > 5) TextButton(
+                onClick = { all = true },
+                contentPadding = PaddingValues(0.dp),
+            ) { Text("Показать все категории (${byCat.size}) →") }
+        }
+    }
+    if (all) AlertDialog(
+        onDismissRequest = { all = false },
+        title = { Text("Все категории расходов") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Всего ${money(exp)} · категорий ${byCat.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                byCat.forEach { (id, v) ->
+                    val c = w.category(id)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(c?.color?.let { Color(it) } ?: Color.Gray))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"}", style = MaterialTheme.typography.bodyMedium)
+                            Text("${money(v)} · ${v * 100 / exp.coerceAtLeast(1)}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { all = false }) { Text("Закрыть") } },
+    )
+}
+
+@Composable
+private fun ExpenseBarsCard(vm: MainViewModel, range: FinRange) {
+    val w = vm.work
+    val txs = remember(w.transactions, range.from, range.to) {
+        FinanceMath.inRange(w.transactions, range.from, range.to).filter { it.type == TxType.EXPENSE }
+    }
+    val days = (ChronoUnit.DAYS.between(range.from, range.to) + 1L).toInt().coerceAtLeast(1)
+    val byMonth = days > 45
+    val buckets: List<Long>
+    val monthLabels: List<String>
+    if (byMonth) {
+        val startMonth = YearMonth.from(range.from)
+        val endMonth = YearMonth.from(range.to)
+        val count = ((endMonth.year * 12 + endMonth.monthValue) - (startMonth.year * 12 + startMonth.monthValue) + 1).coerceAtLeast(1)
+        val sums = LongArray(count)
+        txs.forEach { t ->
+            val ym = YearMonth.from(t.localDate)
+            val idx = (ym.year * 12 + ym.monthValue) - (startMonth.year * 12 + startMonth.monthValue)
+            if (idx in sums.indices) sums[idx] += t.amount
+        }
+        buckets = sums.toList()
+        monthLabels = (0 until count).map { i -> Fmt.monthShort(YearMonth.from(startMonth).plusMonths(i.toLong()).monthValue) }
+    } else {
+        val sums = LongArray(days)
+        txs.forEach { t ->
+            val idx = ChronoUnit.DAYS.between(range.from, t.localDate).toInt()
+            if (idx in sums.indices) sums[idx] += t.amount
+        }
+        buckets = sums.toList()
+        monthLabels = emptyList()
+    }
+    val total = buckets.sum()
+    val max = buckets.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    val todayIdx = when {
+        vm.today !in range.from..range.to -> -1
+        byMonth -> {
+            val todayMonth = YearMonth.from(vm.today)
+            val startMonth = YearMonth.from(range.from)
+            (todayMonth.year * 12 + todayMonth.monthValue) - (startMonth.year * 12 + startMonth.monthValue)
+        }
+        else -> ChronoUnit.DAYS.between(range.from, vm.today).toInt()
+    }
+    val bar = MaterialTheme.colorScheme.primary
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (days == 1) "Расходы за день" else if (byMonth) "Расходы по месяцам" else "Расходы по дням", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(money(total), style = MaterialTheme.typography.titleSmall)
+            }
+            Spacer(Modifier.height(8.dp))
+            Canvas(Modifier.fillMaxWidth().height(82.dp)) {
+                if (buckets.isNotEmpty()) {
+                    val bw = size.width / buckets.size
+                    buckets.forEachIndexed { i, v ->
+                        val h = size.height * v / max
+                        drawRoundRect(
+                            color = if (i == todayIdx) EXPENSE_C else bar.copy(alpha = 0.85f),
+                            topLeft = Offset(i * bw + bw * 0.12f, size.height - h),
+                            size = Size((bw * 0.76f).coerceAtLeast(1f), h.coerceAtLeast(if (v > 0) 2f else 0f)),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f),
+                        )
+                    }
+                }
+            }
+            if (byMonth) {
+                val picks = if (monthLabels.size <= 6) monthLabels.indices.toList() else listOf(0, monthLabels.size / 2, monthLabels.lastIndex)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    picks.forEach { i -> Text(monthLabels[i], style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(Fmt.dateNoYear(range.from), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (days > 1) Text(Fmt.dateNoYear(range.to), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(
+                "В среднем ${money(total / days)} в день",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
 // ======================= ОПЕРАЦИИ =======================
 
-private fun LazyListScope.transactions(vm: MainViewModel, month: YearMonth, filter: String, showTransfers: Boolean, setTransfers: (Boolean) -> Unit, onTx: (Transaction) -> Unit) {
+private fun LazyListScope.transactions(vm: MainViewModel, range: FinRange, filter: String, showTransfers: Boolean, setTransfers: (Boolean) -> Unit, onTx: (Transaction) -> Unit) {
     val w = vm.work
-    val all = FinanceMath.inMonth(w.transactions, month)
+    val all = FinanceMath.inRange(w.transactions, range.from, range.to)
     val income = filter == "INC"
     val type = if (income) TxType.INCOME else TxType.EXPENSE
     val total = if (income) FinanceMath.income(all) else FinanceMath.expense(all)
@@ -497,7 +668,7 @@ private fun LazyListScope.transactions(vm: MainViewModel, month: YearMonth, filt
     item(key = "txsum") {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (income) "Доходы за месяц" else "Расходы за месяц", style = MaterialTheme.typography.labelLarge)
+                Text((if (income) "Доходы" else "Расходы") + " · " + range.label, style = MaterialTheme.typography.labelLarge)
                 Text((if (income) "+" else "−") + money(total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = if (income) INCOME_C else MaterialTheme.colorScheme.onSurface)
                 // По категориям: доля и сумма
                 val byCat = all.filter { it.type == type }.groupBy { it.categoryId }.mapValues { e -> e.value.sumOf { it.amount } }.entries.sortedByDescending { it.value }

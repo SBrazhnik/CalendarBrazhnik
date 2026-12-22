@@ -353,6 +353,9 @@ object FinanceMath {
 
     fun inMonth(txs: List<Transaction>, m: YearMonth) = txs.filter { YearMonth.from(it.localDate) == m }
 
+    fun inRange(txs: List<Transaction>, from: LocalDate, to: LocalDate) =
+        txs.filter { !it.localDate.isBefore(from) && !it.localDate.isAfter(to) }
+
     fun expense(txs: List<Transaction>) = txs.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
     fun income(txs: List<Transaction>) = txs.filter { it.type == TxType.INCOME }.sumOf { it.amount }
 
