@@ -131,6 +131,7 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     var view by navView(vm, "docs", DView.DOCS)
     var addSub by remember { mutableStateOf(false) }
     var addBiz by remember { mutableStateOf(false) }
+    var sharedOpen by remember { mutableStateOf(false) }
     val locked = vm.docsLock && !vm.docsUnlocked
     // Паспорта и полисы под защитой: нельзя сделать снимок экрана, и не видно в списке недавних приложений.
     val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
@@ -146,6 +147,7 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                 navigationIcon = { MenuButton() },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = { Text("Документы", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                actions = { TextButton(onClick = { sharedOpen = true }) { Text("🤝 Общие") } },
             )
         },
         floatingActionButton = {
@@ -183,6 +185,7 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
         RecurringDialog(vm, Recurring(newId(), "", 0, nextDate = vm.today.toString(), categoryId = cat, subscription = true)) { addSub = false }
     }
     if (addBiz) BizCardDialog(vm, app.calstats.work.BizCard(app.calstats.work.newId())) { addBiz = false }
+    if (sharedOpen) SharedDocumentsDialog(vm) { sharedOpen = false }
 }
 
 // ======================= ЗАЩИТА =======================
