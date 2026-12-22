@@ -147,6 +147,9 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     TextButton(onClick = { vm.tileQuick = null; vm.tileSettings = qt }, modifier = Modifier.fillMaxWidth()) {
                         Text("⚙ Настроить плитку", modifier = Modifier.fillMaxWidth())
                     }
+                    TextButton(onClick = { vm.tileQuick = null; vm.setHomeFocus(qt) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("🎯 Фокус на плитке", modifier = Modifier.fillMaxWidth())
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { vm.tileQuick = null }) { Text("Закрыть") } },
@@ -213,15 +216,26 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 item { MyDayCard(vm) }
             item { WeatherCard(vm) }
             }
+            if (!vm.editHome && vm.focusHomeTab != null) item(key = "home_focus") {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("🎯 Фокус: ${vm.focusHomeTab?.title}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { vm.setHomeFocus(null) }) { Text("Выйти") }
+                    }
+                }
+            }
             if (!vm.editHome) item { Column { QuickActions(vm) { txSheet = it } } }
             if (!vm.editHome && (vm.today.dayOfWeek.value >= 6 || vm.today.dayOfWeek.value == 1)) item { RhythmCard(vm, onOpen = { vm.tab = Tab.ANALYSIS }) }
             if (vm.editHome) {
                 item {
-                    Text(
-                        "Зажмите плитку и перетащите на новое место. Короткое удержание без движения — быстрые действия. ⚙ — размер, что показывать на плитке, скрыть.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column {
+                        Text(
+                            "Зажмите плитку и перетащите на новое место. Короткое удержание без движения — быстрые действия. ⚙ — размер, что показывать на плитке, скрыть.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { vm.autoSortHome() }) { Text("Сортировать по частоте использования") }
+                    }
                 }
             }
             tileRows(vm.homeTiles.map { it to vm.tileSize(it) }).forEach { row ->

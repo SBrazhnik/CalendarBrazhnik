@@ -684,7 +684,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Модули, скрытые только с Главной (в меню остаются). */
     var homeHidden by mutableStateOf(loadTabs("home_hidden", emptyList()).toSet())
         private set
-    val homeTiles: List<Tab> get() = homeOrder.filter { isEnabled(it) && it !in homeHidden }
+    /** В режиме «Фокус» на Главной остаётся только выбранная плитка. */
+    var focusHomeTab by mutableStateOf<Tab?>(null)
+        private set
+    val homeTiles: List<Tab> get() = focusHomeTab?.takeIf { isEnabled(it) }?.let { listOf(it) } ?: homeOrder.filter { isEnabled(it) && it !in homeHidden }
+
+    fun setHomeFocus(t: Tab?) { focusHomeTab = t?.takeIf { isEnabled(it) } }
+
+    /** Поднять плитки, которые чаще всего открывают; остальные остаются в прежнем порядке. */
+    fun autoSortHome() {
+        val counts = app.calstats.Usage.stats(getApplication()).modules.associate { it.first to it.second }
+        val list = homeOrder.sortedWith(compareByDescending<Tab> { counts[it] ?: 0 }.thenBy { homeOrder.indexOf(it) })
+        homeOrder = list
+        uiPrefs.edit().putString("home_order", list.joinToString(",") { it.name }).apply()
+        uiChanged()
+    }
 
     fun moveTile(t: Tab, delta: Int) {
         uiChanged()
