@@ -37,7 +37,7 @@ object ModuleGroups {
     internal val IN_HEALTH: Map<Tab, HView> = mapOf(Tab.WORKOUTS to HView.TRAIN, Tab.HABITS to HView.HABITS, Tab.MEALS to HView.MENU)
 
     /** Модули, которых больше нет отдельным пунктом меню. */
-    val CHILDREN: Set<Tab> = ALL.flatMap { g -> g.members.map { it.first }.filter { it != g.parent } }.toSet() + IN_HEALTH.keys
+    val CHILDREN: Set<Tab> = ALL.flatMap { g -> g.members.map { it.first }.filter { it != g.parent } }.toSet() + IN_HEALTH.keys + Tab.FAMILY
 
     fun of(t: Tab): Group? = ALL.firstOrNull { g -> g.members.any { it.first == t } }
 
