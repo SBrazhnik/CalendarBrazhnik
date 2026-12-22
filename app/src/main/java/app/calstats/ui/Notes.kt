@@ -215,6 +215,7 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var archive by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
+    var sharedOpen by remember { mutableStateOf(false) }
     var editFolder by remember { mutableStateOf<NoteFolder?>(null) }
     var quickReminder by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
@@ -319,6 +320,7 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                 menu = false
                                 ocrRun++
                             })
+                            DropdownMenuItem(text = { Text("🤝 Общие заметки") }, onClick = { menu = false; sharedOpen = true })
                             DropdownMenuItem(text = { Text("Как перенести из Samsung, Keep, Яндекса") }, onClick = { menu = false; help = true })
                         }
                     }
@@ -533,6 +535,7 @@ fun NotesTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         },
         confirmButton = { TextButton(onClick = { help = false }) { Text("Понятно") } },
     )
+    if (sharedOpen) SharedNotesDialog(vm) { sharedOpen = false }
 }
 
 private fun newRecordingNote(vm: MainViewModel, ctx: Context) {
