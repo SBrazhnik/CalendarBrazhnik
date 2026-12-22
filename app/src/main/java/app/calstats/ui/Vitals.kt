@@ -404,7 +404,9 @@ object DoctorReport {
         if (meds.isEmpty()) line("нет", grey)
         meds.forEach { m ->
             val taken = w.medLogs.count { it.medId == m.id && it.taken && LocalDate.parse(it.date).isAfter(from) }
-            line("  ${m.name} ${m.dose} — ${m.times.joinToString()}; отмечено приёмов за 30 дней: $taken")
+            val adh = app.calstats.work.HealthMore.medAdherence(w, m, LocalDate.now())
+            val pct = if (adh.second > 0) " (${adh.first * 100 / adh.second}%)" else ""
+            line("  ${m.name} ${m.dose} — ${m.times.joinToString()}; отмечено приёмов за 30 дней: $taken; приверженность: ${adh.first} из ${adh.second}$pct")
         }
         // Вес, сон, шаги
         line("Вес, сон, активность", head, 26f)
