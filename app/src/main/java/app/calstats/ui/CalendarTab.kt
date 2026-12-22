@@ -107,6 +107,7 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         vm.instances.filter { it.calendarId in ids }.distinctEvents()
     }
     var moreMenu by remember { mutableStateOf(false) }
+    var sharedCal by remember { mutableStateOf(false) }
     val d = vm.selectedDate
     // Погода и курс: обновляем при открытии и при переходе на другой месяц
     LaunchedEffect(java.time.YearMonth.from(d)) { runCatching { DayInfoSync.refresh(ctx, vm, java.time.YearMonth.from(d)) } }
@@ -183,6 +184,10 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                                     moreMenu = false
                                     vm.push(Screen.Settings(3))
                                 },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("🤝 Общие календари") },
+                                onClick = { moreMenu = false; sharedCal = true },
                             )
                         }
                     }
@@ -273,6 +278,7 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             }
         }
     }
+    if (sharedCal) SharedCalendarsDialog(vm) { sharedCal = false }
 }
 
 /** Список выбранного дня: отметка алкоголя, события, мои задачи со сроком. */
