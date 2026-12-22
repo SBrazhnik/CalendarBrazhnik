@@ -568,6 +568,63 @@ switch ($route) {
         out(['ok' => true]);
     }
 
+    case 'module_data_list': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $pdo = db();
+        $st = $pdo->prepare("SELECT d.owner_id, d.module, d.version, d.updated, d.body, o.name AS owner_name,
+            CASE WHEN d.owner_id = ? THEN 'owner' ELSE COALESCE(a.role, '') END AS my_role,
+            (SELECT COUNT(*) FROM zr_module_access x WHERE x.owner_id = d.owner_id AND x.module = d.module) AS shared_count
+            FROM zr_module_data d JOIN zr_users o ON o.id = d.owner_id
+            LEFT JOIN zr_module_access a ON a.owner_id = d.owner_id AND a.module = d.module AND a.user_id = ?
+            WHERE d.owner_id = ? OR a.user_id = ? ORDER BY d.module, o.name");
+        $st->execute([$uid, $uid, $uid, $uid]);
+        $items = [];
+        foreach ($st->fetchAll() as $r) {
+            $data = json_decode(data_open((string) $r['body']), true);
+            if (!is_array($data)) $data = [];
+            $items[] = [
+                'ownerId' => (int) $r['owner_id'], 'ownerName' => (string) $r['owner_name'], 'module' => (string) $r['module'],
+                'version' => (int) $r['version'], 'updated' => (int) $r['updated'], 'role' => (string) $r['my_role'],
+                'shared' => ((int) $r['shared_count']) > 0, 'data' => $data === [] ? new stdClass() : $data,
+            ];
+        }
+        out(['ok' => true, 'myId' => $uid, 'items' => $items]);
+    }
+    case 'module_data_save': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        $b = body();
+        $module = (string) ($b['module'] ?? '');
+        if (!preg_match('/^[a-z_]{1,48}$/', $module)) fail(400, 'Неизвестный модуль');
+        $owner = (int) ($b['owner'] ?? $uid);
+        if ($owner !== $uid) {
+            $st = db()->prepare('SELECT role FROM zr_module_access WHERE owner_id = ? AND user_id = ? AND module = ?');
+            $st->execute([$owner, $uid, $module]);
+            $role = $st->fetchColumn();
+            if ($role !== 'edit') fail(403, 'Нет права редактирования раздела');
+        }
+        $data = isset($b['data']) && is_array($b['data']) ? $b['data'] : [];
+        $raw = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($raw === false || strlen($raw) > 1048576) fail(400, 'Слишком большой раздел');
+        $base = (int) ($b['base'] ?? 0);
+        $pdo = db();
+        $st = $pdo->prepare('SELECT version FROM zr_module_data WHERE owner_id = ? AND module = ?');
+        $st->execute([$owner, $module]);
+        $cur = $st->fetchColumn();
+        if ($cur === false) {
+            if ($base !== 0) fail(409, 'Раздел ещё не создан на сервере');
+            $pdo->prepare('INSERT INTO zr_module_data (owner_id, module, version, updated, by_user, body) VALUES (?, ?, 1, ?, ?, ?)')
+                ->execute([$owner, $module, now(), $uid, data_seal($raw)]);
+            out(['ok' => true, 'version' => 1]);
+        }
+        if ((int) $cur !== $base) fail(409, 'Раздел уже обновили — обновите данные');
+        $pdo->prepare('UPDATE zr_module_data SET version = version + 1, updated = ?, by_user = ?, body = ? WHERE owner_id = ? AND module = ?')
+            ->execute([now(), $uid, data_seal($raw), $owner, $module]);
+        out(['ok' => true, 'version' => (int) $cur + 1]);
+    }
+
     case 'hello': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
         $b = body();
