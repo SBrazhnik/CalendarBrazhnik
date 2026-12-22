@@ -29,6 +29,7 @@ import app.calstats.widget.CalendarWidget
 import app.calstats.widget.TasksWidget
 import app.calstats.health.HealthLink
 import app.calstats.work.HealthSnapshot
+import app.calstats.work.NoteOcrScheduler
 import app.calstats.work.BankImport
 import app.calstats.work.Issue
 import app.calstats.work.NoteImport
@@ -175,6 +176,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Старые открытые фото и документы шифруются при первом запуске (ключ Android Keystore).
         viewModelScope.launch(Dispatchers.IO) { runCatching { AtRestFiles.migrate(getApplication<Application>()) } }
+        NoteOcrScheduler.schedule(app)
     }
 
     val zone: ZoneId get() = ZoneId.systemDefault()
@@ -789,6 +791,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var tileSettings by mutableStateOf<Tab?>(null)
     /** Плитка, для которой открыто быстрое меню по долгому нажатию. */
     var tileQuick by mutableStateOf<Tab?>(null)
+    /** Доступность: убрать плавные переходы между разделами. */
+    var reduceMotion by mutableStateOf(uiPrefs.getBoolean("reduce_motion", false))
+        private set
+    fun changeReduceMotion(on: Boolean) {
+        reduceMotion = on
+        uiPrefs.edit().putBoolean("reduce_motion", on).apply()
+    }
     /** Окно «Событие текстом». */
     var quickEvent by mutableStateOf(false)
     /** Быстрая запись: null — закрыта, false — текстом, true — сразу голосом. */
