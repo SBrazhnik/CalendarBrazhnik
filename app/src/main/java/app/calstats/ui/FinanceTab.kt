@@ -1071,6 +1071,33 @@ private fun LazyListScope.payments(vm: MainViewModel) {
             )
         }
     }
+    item(key = "pay_calendar") {
+        val ym = YearMonth.from(vm.today)
+        val occurrences = w.recurrings.filter { it.active && it.type == TxType.EXPENSE }
+            .flatMap { r -> r.occurrences(ym.atDay(1), ym.atEndOfMonth()).map { r to it } }
+            .sortedBy { it.second }
+        if (occurrences.isNotEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Календарь списаний · ${Fmt.monthTitle(vm.today)}", style = MaterialTheme.typography.titleSmall)
+                    Text("Всего ${money(occurrences.sumOf { it.first.amount })} · платежей ${occurrences.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    occurrences.groupBy { it.second.dayOfMonth }.toSortedMap().forEach { (day, items) ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text("$day", Modifier.width(32.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f)) {
+                                items.forEach { (r, _) ->
+                                    Row {
+                                        Text(r.name + if (r.subscription) " 🔁" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        Text(money(r.amount), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (list.isEmpty()) {
         item { Text("Добавьте подписки (музыка, кино, облако), ЖКХ, кредит, аренду — приложение напомнит о них на Главной.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
     } else {
@@ -2176,6 +2203,7 @@ private fun LazyListScope.forecastCard(vm: MainViewModel) {
         val sp = remember { ctx.getSharedPreferences("finance", android.content.Context.MODE_PRIVATE) }
         var paydays by remember { mutableStateOf(sp.getString("paydays", "5,20")!!.split(',').mapNotNull { it.trim().toIntOrNull() }) }
         var edit by remember { mutableStateOf(false) }
+        var whatIf by remember { mutableStateOf(false) }
         val f = remember(vm.work, paydays, vm.today) { app.calstats.work.Forecast.compute(vm.work, vm.today, paydays) }
         Card(onClick = { edit = true }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2199,6 +2227,7 @@ private fun LazyListScope.forecastCard(vm: MainViewModel) {
                 if (f.left < 0) Text("⚠ При таком темпе денег не хватит — сократите траты до ${money(f.perDay)} в день", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }
+        TextButton(onClick = { whatIf = true }) { Text("🧮 Что если потратить?") }
         if (edit) {
             var txt by remember { mutableStateOf(paydays.joinToString(", ")) }
             AlertDialog(
@@ -2214,6 +2243,27 @@ private fun LazyListScope.forecastCard(vm: MainViewModel) {
                     edit = false
                 }) { Text("Сохранить") } },
                 dismissButton = { TextButton(onClick = { edit = false }) { Text("Отмена") } },
+            )
+        }
+        if (whatIf) {
+            var amount by remember { mutableStateOf("") }
+            val extra = SplitMath.parse(amount) ?: 0L
+            val leftAfter = f.left - extra
+            val perAfter = ((f.balance - f.bills - extra) / f.days).coerceAtLeast(0)
+            AlertDialog(
+                onDismissRequest = { whatIf = false },
+                title = { Text("Что если потратить?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() || it == ',' || it == '.' } },
+                            label = { Text("Сумма покупки, ₽") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        Text("До зарплаты ${f.days} дн. · останется ${SplitMath.money(leftAfter, sign = true)}", style = MaterialTheme.typography.bodyMedium)
+                        Text("Можно тратить в день: ${money(perAfter)}", style = MaterialTheme.typography.titleMedium)
+                        if (leftAfter < 0) Text("⚠ Денег до зарплаты не хватит", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { whatIf = false }) { Text("Понятно") } },
             )
         }
     }
