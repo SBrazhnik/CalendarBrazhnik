@@ -205,18 +205,18 @@ fun LazyListScope.debtsOverview(vm: MainViewModel, onDebts: () -> Unit, onOpen: 
                     TextButton(onClick = onNew, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("+ Записать долг или заём") }
                     return@Column
                 }
-                Row {
-                    Column(Modifier.weight(1f)) {
-                        Text("Мне должны", style = MaterialTheme.typography.labelMedium)
-                        Text(money(sum.owedToMe), color = PLUS, style = MaterialTheme.typography.titleMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Мне должны", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                        Text(money(sum.owedToMe), color = PLUS, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("Я должен", style = MaterialTheme.typography.labelMedium)
-                        Text(money(totalIOwe), color = MINUS, style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Я должен", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                        Text(money(totalIOwe), color = MINUS, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("Итог", style = MaterialTheme.typography.labelMedium)
-                        Text(SplitMath.money(overall, sign = true), style = MaterialTheme.typography.titleMedium, color = if (overall < 0) MINUS else PLUS)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Итог", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                        Text(SplitMath.money(overall, sign = true), style = MaterialTheme.typography.titleMedium, color = if (overall < 0) MINUS else PLUS, maxLines = 1, softWrap = false)
                     }
                 }
                 if (bankDebt > 0) Text(
@@ -264,17 +264,26 @@ fun LazyListScope.debtsSection(vm: MainViewModel, onDebt: (Debt) -> Unit, onPart
     item(key = "debts_hero") {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Row {
-                    Column(Modifier.weight(1f)) {
-                        Text("Мне должны", style = MaterialTheme.typography.labelLarge)
-                        Text(money(sum.owedToMe), style = MaterialTheme.typography.headlineSmall, color = PLUS)
-                        if (sum.monthlyIn > 0) Text("+${money(sum.monthlyIn)} в месяц проценты", style = MaterialTheme.typography.labelSmall)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Мне должны", style = MaterialTheme.typography.labelLarge)
+                            if (sum.monthlyIn > 0) Text("+${money(sum.monthlyIn)} в месяц проценты", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(money(sum.owedToMe), style = MaterialTheme.typography.headlineSmall, color = PLUS, maxLines = 1, softWrap = false)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("Я должен", style = MaterialTheme.typography.labelLarge)
-                        Text(money(totalIOwe), style = MaterialTheme.typography.headlineSmall, color = MINUS)
-                        if (bankDebt > 0) Text("в том числе банку ${money(bankDebt)}", style = MaterialTheme.typography.labelSmall, color = MINUS)
-                        if (sum.monthlyOut > 0) Text("+${money(sum.monthlyOut)} в месяц проценты", style = MaterialTheme.typography.labelSmall)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Я должен", style = MaterialTheme.typography.labelLarge)
+                            if (sum.monthlyOut > 0) Text("+${money(sum.monthlyOut)} в месяц проценты", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(money(totalIOwe), style = MaterialTheme.typography.headlineSmall, color = MINUS, maxLines = 1, softWrap = false)
+                    }
+                    if (bankDebt > 0) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("В том числе банку", style = MaterialTheme.typography.bodySmall, color = MINUS, modifier = Modifier.weight(1f))
+                            Text(money(bankDebt), style = MaterialTheme.typography.bodyMedium, color = MINUS, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
                 Spacer(Modifier.height(6.dp))

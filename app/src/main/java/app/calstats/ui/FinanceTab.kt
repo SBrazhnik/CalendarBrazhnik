@@ -326,7 +326,7 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // «Общие расходы» (чеки на компанию) — бывший модуль «Расходы», открывается как раздел Финансов
-            SubTabs("fin", FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { view = it }
+            DropdownTabs(FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { view = it }
             if (view == "BUDGETS") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { month = month.minusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
@@ -566,53 +566,34 @@ private fun Donut(parts: List<Pair<Color, Long>>, total: Long) {
 @Composable
 private fun ExpenseDonutCard(w: Workspace, txs: List<Transaction>, exp: Long) {
     val byCat = FinanceMath.byCategory(txs)
-    var all by remember { mutableStateOf(false) }
+    var pickedId by remember { mutableStateOf<String?>(null) }
+    var catMenu by remember { mutableStateOf(false) }
+    val picked = byCat.firstOrNull { it.first == pickedId }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Donut(byCat.map { (id, v) -> (w.category(id)?.color?.let { Color(it) } ?: Color.Gray) to v }, exp)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    byCat.take(5).forEach { (id, v) ->
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Donut(byCat.map { (id, v) -> (w.category(id)?.color?.let { Color(it) } ?: Color.Gray) to v }, exp)
+            Box {
+                OutlinedButton(onClick = { catMenu = true }) {
+                    Text((picked?.let { w.category(it.first)?.name } ?: "Все категории") + "  ▾")
+                }
+                DropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) {
+                    byCat.forEach { (id, v) ->
                         val c = w.category(id)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(c?.color?.let { Color(it) } ?: Color.Gray))
-                            Spacer(Modifier.width(6.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${money(v)} · ${v * 100 / exp.coerceAtLeast(1)}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        DropdownMenuItem(
+                            text = { Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"} · ${money(v)} · ${v * 100 / exp.coerceAtLeast(1)}%") },
+                            onClick = { catMenu = false; pickedId = id },
+                        )
                     }
                 }
             }
-            if (byCat.size > 5) TextButton(
-                onClick = { all = true },
-                contentPadding = PaddingValues(0.dp),
-            ) { Text("Показать все категории (${byCat.size}) →") }
+            if (picked != null) {
+                val c = w.category(picked.first)
+                Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"}: ${money(picked.second)} · ${picked.second * 100 / exp.coerceAtLeast(1)}%", style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Нажмите «Все категории» и выберите нужную: в списке сразу суммы и проценты.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
-    if (all) AlertDialog(
-        onDismissRequest = { all = false },
-        title = { Text("Все категории расходов") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Всего ${money(exp)} · категорий ${byCat.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                byCat.forEach { (id, v) ->
-                    val c = w.category(id)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(c?.color?.let { Color(it) } ?: Color.Gray))
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"}", style = MaterialTheme.typography.bodyMedium)
-                            Text("${money(v)} · ${v * 100 / exp.coerceAtLeast(1)}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { all = false }) { Text("Закрыть") } },
-    )
 }
 
 @Composable
@@ -2209,15 +2190,15 @@ private fun LazyListScope.forecastCard(vm: MainViewModel) {
         Card(onClick = { edit = true }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("До зарплаты ${f.days} ${Fmt.plural(f.days, "день", "дня", "дней")} · ${Fmt.dateNoYear(f.payday)}", style = MaterialTheme.typography.titleSmall)
-                Row {
-                    Column(Modifier.weight(1f)) {
-                        Text(money(f.perDay), style = MaterialTheme.typography.titleLarge)
-                        Text("можно тратить в день", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Можно тратить в день", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text(money(f.perDay), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
                     }
-                    Column(Modifier.weight(1f)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Останется при обычных тратах", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         Text(SplitMath.money(f.left, sign = true), style = MaterialTheme.typography.titleLarge,
-                            color = if (f.left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                        Text("останется при обычных тратах", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = if (f.left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
                     }
                 }
                 Text("Средние траты ${money(f.avgDay)}/день" + if (f.bills > 0) " · платежи до зарплаты ${money(f.bills)}" else "",
@@ -2385,9 +2366,9 @@ private val CAT_ICONS = listOf(
 private fun CatIconPicker(emoji: String, onEmoji: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val q = query.trim().lowercase().replace('ё', 'е')
-    val icons = if (q.isBlank()) CAT_ICONS else CAT_ICONS.filter {
+    val icons = (if (q.isBlank()) CAT_ICONS else CAT_ICONS.filter {
         it.label.lowercase().replace('ё', 'е').contains(q) || it.keys.lowercase().replace('ё', 'е').contains(q)
-    }
+    }).distinctBy { it.emoji }
     Text(
         "Значки одного линейного стиля — как в разделах приложения. Название категории вы задаёте сами.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
