@@ -1399,6 +1399,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (auto != work) updateWork { app.calstats.work.HabitOps.applyAuto(it, s) }
             }
             healthLoading = false
+            runCatching { app.calstats.widget.HealthWidget.refresh(ctx) }
         }
     }
 
