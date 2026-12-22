@@ -746,6 +746,17 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
         }
     }
 
+    Section("Доступность и производительность") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Уменьшить анимации", style = MaterialTheme.typography.bodyMedium)
+                Text("Переходы между разделами будут мгновенными — полезно при чувствительности к движению и на слабых телефонах.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = vm.reduceMotion, onCheckedChange = { vm.changeReduceMotion(it) })
+        }
+        Text("Плитки Главной теперь озвучиваются со своим значением: название, число, подпись.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
     if (askBackupPass) {
         var p1 by remember { mutableStateOf("") }
         var p2 by remember { mutableStateOf("") }
@@ -897,6 +908,7 @@ private val SECTION_TAB = mapOf(
     "Дорога к событиям" to 3,
     "Финансы" to 5,
     "Журнал ошибок" to 1,
+    "Доступность и производительность" to 1,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 

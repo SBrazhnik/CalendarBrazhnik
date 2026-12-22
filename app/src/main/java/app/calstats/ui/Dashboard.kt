@@ -77,6 +77,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Edit
@@ -432,8 +434,12 @@ private fun SmallTile(vm: MainViewModel, t: Tab, modifier: Modifier) {
 /** Плоская карточка: без тени и рамки, нажатие — открыть, удержание — сменить размер. */
 @Composable
 private fun FlatCard(vm: MainViewModel, t: Tab, modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val info = tileInfo(vm, t)
     Card(
-        modifier = modifier.tileDrag(vm, t).clip(MaterialTheme.shapes.medium).clickable { if (!vm.editHome) onClick() },
+        modifier = modifier.tileDrag(vm, t).clip(MaterialTheme.shapes.medium).clickable { if (!vm.editHome) onClick() }
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${t.title}: ${info.value} ${info.unit}. ${info.caption}"
+            },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) { content() }
 }
