@@ -104,6 +104,7 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     LaunchedEffect(vm.disabledModules) { if (!vm.isEnabled(vm.tab)) vm.tab = Tab.HOME }
     LaunchedEffect(vm.tab) {
         app.calstats.Usage.module(ctx, vm.tab)
+        app.calstats.CrashLog.note(ctx, vm.tab.title)
         ModuleGroups.remember(vm.tab)
         // «Тренировки» теперь раздел «Здоровья»
         // Тренировки, привычки и меню — разделы «Здоровья»
