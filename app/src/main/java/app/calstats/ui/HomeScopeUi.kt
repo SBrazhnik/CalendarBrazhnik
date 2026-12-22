@@ -14,6 +14,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,7 +53,7 @@ fun homeKindEmoji(kind: String): String = when (kind) {
 }
 
 @Composable
-private fun ObjectTile(emoji: String, title: String, selected: Boolean, onClick: () -> Unit) {
+private fun ObjectTile(title: String, selected: Boolean, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(
@@ -61,10 +62,7 @@ private fun ObjectTile(emoji: String, title: String, selected: Boolean, onClick:
         ),
         modifier = Modifier.widthIn(min = 88.dp),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(emoji, style = MaterialTheme.typography.titleMedium)
-            Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        }
+        Text(title, Modifier.padding(horizontal = 12.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
@@ -73,6 +71,7 @@ private fun ObjectTile(emoji: String, title: String, selected: Boolean, onClick:
 fun HomeObjectBar(vm: MainViewModel, current: Tab) {
     val w = vm.work
     var add by remember { mutableStateOf(false) }
+    var edit by remember { mutableStateOf<Home?>(null) }
     LaunchedEffect(w.homes, w.meters) {
         val fixed = Homes.ensureDefaults(w)
         if (fixed != w) vm.updateWork { Homes.ensureDefaults(it) }
@@ -80,18 +79,27 @@ fun HomeObjectBar(vm: MainViewModel, current: Tab) {
     LaunchedEffect(w.homes, vm.homeScope) {
         if (vm.homeScope.isNotBlank() && w.homes.none { it.id == vm.homeScope }) vm.changeHomeScope("")
     }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ObjectTile("📊", "Обзор", vm.homeScope.isBlank()) {
-            vm.changeHomeScope("")
-            if (current != Tab.HOME_UTIL) ModuleGroups.open(vm, Tab.HOME_UTIL)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ObjectTile("Обзор", vm.homeScope.isBlank()) {
+                vm.changeHomeScope("")
+                if (current != Tab.HOME_UTIL) ModuleGroups.open(vm, Tab.HOME_UTIL)
+            }
+            w.homes.forEach { h: Home ->
+                ObjectTile(h.name, vm.homeScope == h.id) { vm.changeHomeScope(h.id) }
+            }
+            ObjectTile("Добавить", false) { add = true }
         }
-        w.homes.forEach { h: Home ->
-            ObjectTile(homeKindEmoji(h.kind), h.name, vm.homeScope == h.id) { vm.changeHomeScope(h.id) }
+        val chosen = w.homes.firstOrNull { it.id == vm.homeScope }
+        if (chosen != null) {
+            TextButton(onClick = { edit = chosen }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                Text("Изменить или удалить «${chosen.name}»", style = MaterialTheme.typography.labelMedium)
+            }
         }
-        ObjectTile("＋", "Добавить", false) { add = true }
     }
     if (add) HomeDialog(vm, null) { add = false }
+    edit?.let { h -> HomeDialog(vm, h) { edit = null } }
 }
