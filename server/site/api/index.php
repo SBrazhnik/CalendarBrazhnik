@@ -517,6 +517,57 @@ switch ($route) {
         out(['ok' => true]);
     }
 
+    // ---------- Права на уровне модулей ----------
+    case 'module_access_list': {
+        $u = auth();
+        $uid = (int) $u['id'];
+        $st = db()->prepare('SELECT a.owner_id, a.user_id, a.module, a.role, a.created, a.updated, o.name AS owner_name, t.name AS user_name
+            FROM zr_module_access a JOIN zr_users o ON o.id = a.owner_id JOIN zr_users t ON t.id = a.user_id
+            WHERE a.owner_id = ? OR a.user_id = ? ORDER BY a.module, t.name');
+        $st->execute([$uid, $uid]);
+        $items = [];
+        foreach ($st->fetchAll() as $r) {
+            $items[] = [
+                'ownerId' => (int) $r['owner_id'], 'userId' => (int) $r['user_id'], 'module' => (string) $r['module'],
+                'role' => (string) $r['role'], 'created' => (int) $r['created'], 'updated' => (int) $r['updated'],
+                'ownerName' => (string) $r['owner_name'], 'userName' => (string) $r['user_name'],
+            ];
+        }
+        out(['ok' => true, 'myId' => $uid, 'items' => $items]);
+    }
+    case 'module_access_invite': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $uid = (int) $u['id'];
+        $b = body();
+        $module = (string) ($b['module'] ?? '');
+        if (!preg_match('/^[a-z_]{1,48}$/', $module)) fail(400, 'Неизвестный модуль');
+        $phone = norm_phone($b['phone'] ?? '');
+        if (strlen($phone) < 10 || strlen($phone) > 15) fail(400, 'Укажите номер телефона');
+        $st = db()->prepare('SELECT id, name FROM zr_users WHERE phone = ?');
+        $st->execute([$phone]);
+        $target = $st->fetch();
+        if (!$target) fail(404, 'Пользователь с таким номером не найден');
+        if ((int) $target['id'] === $uid) fail(400, 'Это ваш собственный номер');
+        $role = (string) ($b['role'] ?? 'view');
+        if (!in_array($role, ['view', 'edit'], true)) $role = 'view';
+        $now = now();
+        db()->prepare('INSERT INTO zr_module_access (owner_id, user_id, module, role, created, updated) VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE role = VALUES(role), updated = VALUES(updated)')
+            ->execute([$uid, (int) $target['id'], $module, $role, $now, $now]);
+        out(['ok' => true, 'user' => ['id' => (int) $target['id'], 'name' => (string) $target['name'], 'role' => $role]]);
+    }
+    case 'module_access_revoke': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $b = body();
+        $module = (string) ($b['module'] ?? '');
+        $target = (int) ($b['user'] ?? 0);
+        db()->prepare('DELETE FROM zr_module_access WHERE owner_id = ? AND user_id = ? AND module = ?')
+            ->execute([(int) $u['id'], $target, $module]);
+        out(['ok' => true]);
+    }
+
     case 'hello': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
         $b = body();

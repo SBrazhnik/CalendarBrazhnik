@@ -184,6 +184,10 @@ function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_share_members (
         object_id INT NOT NULL, user_id INT NOT NULL, role VARCHAR(8) NOT NULL DEFAULT 'edit', joined BIGINT NOT NULL,
         PRIMARY KEY (object_id, user_id))$eng");
+    // Права на уровне модулей: владелец раздела открывает его другому пользователю с ролью view/edit
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_module_access (
+        owner_id INT NOT NULL, user_id INT NOT NULL, module VARCHAR(48) NOT NULL, role VARCHAR(8) NOT NULL DEFAULT 'view',
+        created BIGINT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY (owner_id, user_id, module))$eng");
     // Статистика использования модулей: только счётчики открытий, без содержимого записей
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_usage (
         user_id INT NOT NULL, module VARCHAR(32) NOT NULL, opens INT NOT NULL DEFAULT 0, updated BIGINT NOT NULL,

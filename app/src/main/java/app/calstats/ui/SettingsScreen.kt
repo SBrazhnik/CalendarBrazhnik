@@ -757,6 +757,13 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
         Text("Плитки Главной теперь озвучиваются со своим значением: название, число, подпись.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
+    Section("Права на уровне модулей") {
+        var show by remember { mutableStateOf(false) }
+        Text("Кому открыть доступ: выберите раздел, номер телефона и роль. Права хранятся на сервере.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { show = true }) { Text("Открыть права разделов") }
+        if (show) ModuleAccessDialog(vm) { show = false }
+    }
+
     if (askBackupPass) {
         var p1 by remember { mutableStateOf("") }
         var p2 by remember { mutableStateOf("") }
@@ -909,6 +916,7 @@ private val SECTION_TAB = mapOf(
     "Финансы" to 5,
     "Журнал ошибок" to 1,
     "Доступность и производительность" to 1,
+    "Права на уровне модулей" to 1,
 )
 private val LocalSettingsTab = androidx.compose.runtime.compositionLocalOf { 0 }
 
