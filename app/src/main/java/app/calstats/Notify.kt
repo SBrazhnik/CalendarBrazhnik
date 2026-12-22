@@ -50,6 +50,8 @@ object Notify {
     const val ACTION_NOTE = "app.calstats.N_NOTE"
     const val ACTION_NOTE_DONE = "app.calstats.N_NOTE_DONE"
     const val ACTION_NOTE_SNOOZE = "app.calstats.N_NOTE_SNOOZE"
+    const val ACTION_SNOOZE = "app.calstats.N_SNOOZE"
+    const val ACTION_SNOOZE_FIRE = "app.calstats.N_SNOOZE_FIRE"
     private const val CH_DAY = "daily"
     private const val CH_EVENTS = "events"
 
@@ -76,6 +78,25 @@ object Notify {
         var weekly: Boolean
             get() = p.getBoolean("weekly", true)
             set(v) = p.edit().putBoolean("weekly", v).apply()
+        var quietHours: Boolean
+            get() = p.getBoolean("quiet_hours", false)
+            set(v) = p.edit().putBoolean("quiet_hours", v).apply()
+        var quietFrom: LocalTime
+            get() = LocalTime.ofSecondOfDay(p.getInt("quiet_from", 23 * 3600).toLong())
+            set(v) = p.edit().putInt("quiet_from", v.toSecondOfDay()).apply()
+        var quietTo: LocalTime
+            get() = LocalTime.ofSecondOfDay(p.getInt("quiet_to", 8 * 3600).toLong())
+            set(v) = p.edit().putInt("quiet_to", v.toSecondOfDay()).apply()
+    }
+
+    /** Сейчас тихие часы? Поддерживает диапазон через полночь. */
+    fun quietNow(ctx: Context): Boolean {
+        val s = Settings(ctx)
+        if (!s.quietHours) return false
+        val now = LocalTime.now().toSecondOfDay()
+        val from = s.quietFrom.toSecondOfDay()
+        val to = s.quietTo.toSecondOfDay()
+        return if (from <= to) now in from until to else now >= from || now < to
     }
 
     private fun channels(ctx: Context) {
@@ -330,6 +351,16 @@ object Notify {
         }
     }
 
+    private fun snoozeIntent(
+        ctx: Context, id: Int, channel: String, title: String, lines: List<String>, tab: Tab?, quick: String?,
+    ): PendingIntent {
+        val i = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION_SNOOZE)
+            .putExtra("snooze_id", id).putExtra("snooze_channel", channel).putExtra("snooze_title", title)
+            .putStringArrayListExtra("snooze_lines", ArrayList(lines))
+            .putExtra("snooze_tab", tab?.name).putExtra("snooze_quick", quick)
+        return PendingIntent.getBroadcast(ctx, 80_000 + (id and 0x7FFF), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
     private fun post(
         ctx: Context,
         channel: String,
@@ -356,7 +387,9 @@ object Notify {
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n") { app.calstats.ui.Emo.plain(it) }))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setSilent(quietNow(ctx))
         actions.forEach { (label, pi) -> b.addAction(0, label, pi) }
+        b.addAction(0, "Позже", snoozeIntent(ctx, id, channel, title, lines, tab, quick))
         val n = b.build()
         try {
             @Suppress("MissingPermission")
@@ -525,6 +558,23 @@ object Notify {
     fun handle(ctx: Context, intent: Intent) {
         val today = LocalDate.now()
         when (intent.action) {
+            ACTION_SNOOZE -> {
+                val id = intent.getIntExtra("snooze_id", 0)
+                NotificationManagerCompat.from(ctx).cancel(id)
+                val fireIntent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION_SNOOZE_FIRE).putExtras(intent)
+                val pi = PendingIntent.getBroadcast(ctx, 84_000 + (id and 0x7FFF), fireIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val am = ctx.getSystemService(AlarmManager::class.java)
+                if (am != null) exact(am, System.currentTimeMillis() + 3600_000L, pi)
+            }
+            ACTION_SNOOZE_FIRE -> {
+                val id = intent.getIntExtra("snooze_id", 0)
+                val channel = intent.getStringExtra("snooze_channel") ?: CH_DAY
+                val tab = intent.getStringExtra("snooze_tab")?.let { runCatching { Tab.valueOf(it) }.getOrNull() }
+                post(
+                    ctx, channel, id, intent.getStringExtra("snooze_title").orEmpty(),
+                    intent.getStringArrayListExtra("snooze_lines").orEmpty(), tab, intent.getStringExtra("snooze_quick"),
+                )
+            }
             ACTION_MORNING -> {
                 if (VacationMode.active(ctx)) { scheduleAll(ctx); return }
                 val state = ctx.getSharedPreferences("notify_state", Context.MODE_PRIVATE)
@@ -595,12 +645,15 @@ object Notify {
                     ctx, nid, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.EXTRA_TAB, Tab.HABITS.name),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 )
+                val habitBody = if (h.perWeek != null) "На этой неделе ${HabitMath.weekCount(h, v, today)} из ${h.perWeek}" else "Ещё не отмечено сегодня"
                 val n = NotificationCompat.Builder(ctx, CH_DAY)
                     .setSmallIcon(R.drawable.ic_notify).setColor(0xFF1F3A2B.toInt())
                     .setContentTitle(h.name)
-                    .setContentText(if (h.perWeek != null) "На этой неделе ${HabitMath.weekCount(h, v, today)} из ${h.perWeek}" else "Ещё не отмечено сегодня")
+                    .setContentText(habitBody)
                     .setContentIntent(open).setAutoCancel(true)
+                    .setSilent(quietNow(ctx))
                     .addAction(0, "Готово", done)
+                    .addAction(0, "Позже", snoozeIntent(ctx, nid, CH_DAY, h.name, listOf(habitBody), Tab.HABITS, null))
                     .build()
                 try {
                     @Suppress("MissingPermission")
@@ -627,6 +680,7 @@ object Notify {
                     .setContentText(n.body.take(200))
                     .setStyle(NotificationCompat.BigTextStyle().bigText(n.body.take(600)))
                     .setContentIntent(open).setAutoCancel(true)
+                    .setSilent(quietNow(ctx))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .addAction(0, "Выполнено", act(ACTION_NOTE_DONE))
                     .addAction(0, "Через час", act(ACTION_NOTE_SNOOZE))
@@ -663,12 +717,15 @@ object Notify {
                     ctx, nid, Intent(ctx, NotifyReceiver::class.java).setAction(ACTION_MED_DONE).putExtra("med", id).putExtra("time", time).putExtra("nid", nid),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 )
+                val medBody = listOf(time, m.dose).filter { it.isNotBlank() }.joinToString(" · ")
                 val n = NotificationCompat.Builder(ctx, CH_EVENTS)
                     .setSmallIcon(R.drawable.ic_notify).setColor(0xFF1F3A2B.toInt())
                     .setContentTitle("Лекарство: ${m.name}")
-                    .setContentText(listOf(time, m.dose).filter { it.isNotBlank() }.joinToString(" · "))
+                    .setContentText(medBody)
                     .setAutoCancel(true)
+                    .setSilent(quietNow(ctx))
                     .addAction(0, "Принял", done)
+                    .addAction(0, "Позже", snoozeIntent(ctx, nid, CH_EVENTS, "Лекарство: ${m.name}", listOf(medBody), Tab.HEALTH, null))
                     .build()
                 try {
                     @Suppress("MissingPermission")
