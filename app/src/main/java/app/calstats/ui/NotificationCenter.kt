@@ -148,7 +148,7 @@ fun NotificationCenterScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Тихие часы", style = MaterialTheme.typography.titleMedium)
-                                Text("В это время уведомления приходят в шторку без звука и вибрации.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("В это время уведомления приходят в шторку без звука и вибрации, а автоматические сводки в Telegram не отправляются.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(checked = quiet, onCheckedChange = { quiet = it; ns.quietHours = it })
                         }
