@@ -193,7 +193,7 @@ private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bod
 @Composable
 fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val ctx = LocalContext.current
-    val w = vm.work
+    val w = vm.work.forHome(vm.homeScope)
     val lists = w.shopLists.filter { !it.archived }
     var sel by rememberSaveable { mutableStateOf<String?>(null) }
     val cur = lists.firstOrNull { it.id == sel } ?: lists.firstOrNull()
@@ -203,7 +203,7 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var lookupFor by remember { mutableStateOf<ShopItem?>(null) }
     if (lists.isEmpty()) {
         androidx.compose.runtime.LaunchedEffect(Unit) {
-            vm.updateWork { it.copy(shopLists = listOf(ShopList(newId(), "Продукты", "🛒"), ShopList(newId(), "Аптека", "💊"), ShopList(newId(), "Для дома", "🧴"))) }
+            vm.updateWork { it.copy(shopLists = listOf(ShopList(newId(), "Продукты", "🛒", homeId = vm.homeScope), ShopList(newId(), "Аптека", "💊", homeId = vm.homeScope), ShopList(newId(), "Для дома", "🧴", homeId = vm.homeScope))) }
         }
     }
     fun add() {
@@ -471,7 +471,7 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
-                    val l = ShopList(newId(), name.trim(), emoji)
+                val l = ShopList(newId(), name.trim(), emoji, homeId = vm.homeScope)
                     vm.updateWork { it.copy(shopLists = it.shopLists + l) }
                     sel = l.id
                     newList = false
@@ -998,7 +998,6 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var addMeter by remember { mutableStateOf(false) }
     var addHome by remember { mutableStateOf(false) }
     var editHome by remember { mutableStateOf<Home?>(null) }
-    var homeFilter by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(w.homes, w.meters) {
         val fixed = Homes.ensureDefaults(w)
@@ -1011,7 +1010,7 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     }
 
     val homes = w.homes
-    val selectedHomeId = homes.firstOrNull { it.id == homeFilter }?.id.orEmpty()
+    val selectedHomeId = homes.firstOrNull { it.id == vm.homeScope }?.id.orEmpty()
     val currentHome = homes.firstOrNull { it.id == selectedHomeId }
     val targetHomeId = selectedHomeId.ifBlank { homes.firstOrNull()?.id.orEmpty() }
     val targetHomeName = homes.firstOrNull { it.id == targetHomeId }?.name ?: "дом"
@@ -1033,11 +1032,27 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (selectedHomeId.isBlank()) "Обзор по всем объектам" else "Обзор: ${currentHome?.name ?: ""}", style = MaterialTheme.typography.titleSmall)
                     if (selectedHomeId.isBlank()) {
-                        homes.forEach { h ->
-                            val all = w.meters.count { it.homeId == h.id } + w.property.count { it.homeId == h.id } +
+                        val counts = homes.map { h ->
+                            h to (w.meters.count { it.homeId == h.id } + w.property.count { it.homeId == h.id } +
                                 w.plants.count { it.homeId == h.id } + w.chores.count { it.homeId == h.id } +
-                                w.pets.count { it.homeId == h.id } + w.stock.count { it.homeId == h.id } + w.shopLists.count { it.homeId == h.id }
-                            Text("${h.kind} «${h.name}»${if (h.address.isNotBlank()) " · ${h.address}" else ""} — $all записей", style = MaterialTheme.typography.bodySmall)
+                                w.pets.count { it.homeId == h.id } + w.stock.count { it.homeId == h.id } + w.shopLists.count { it.homeId == h.id })
+                        }
+                        val maxN = counts.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+                        Row(
+                            Modifier.fillMaxWidth().height(96.dp).padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            counts.forEach { (h, n) ->
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                                    Text(n.toString(), style = MaterialTheme.typography.labelSmall)
+                                    Box(Modifier.width(22.dp).height((12 + 46 * n / maxN).dp).background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)))
+                                    Text(h.name, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
+                            }
+                        }
+                        counts.forEach { (h, n) ->
+                            Text("${homeKindEmoji(h.kind)} ${h.kind} «${h.name}»${if (h.address.isNotBlank()) " · ${h.address}" else ""} — $n записей", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     val stats = listOf(
@@ -1055,16 +1070,6 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FilterChip(selected = selectedHomeId.isBlank(), onClick = { homeFilter = "" }, label = { Text("Все объекты") })
-                    homes.forEach { h ->
-                        FilterChip(selected = selectedHomeId == h.id, onClick = { homeFilter = h.id }, label = { Text(h.name) })
-                    }
-                    FilterChip(selected = false, onClick = { addHome = true }, label = { Text("＋ Объект") })
-                }
                 currentHome?.let { h ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${h.kind}: ${h.name}" + if (h.address.isNotBlank()) " · ${h.address}" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1208,7 +1213,7 @@ fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 }
 
 @Composable
-private fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
+internal fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
     val exists = home != null && vm.work.homes.any { it.id == home.id }
     var name by remember { mutableStateOf(home?.name ?: "") }
     var kind by remember { mutableStateOf(home?.kind ?: "Квартира") }
@@ -1259,12 +1264,12 @@ private fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
 
 @Composable
 fun PetsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
-    val w = vm.work
+    val w = vm.work.forHome(vm.homeScope)
     var petDialog by remember { mutableStateOf<Pet?>(null) }
     var event by remember { mutableStateOf<PetEvent?>(null) }
     var foodFor by remember { mutableStateOf<Pet?>(null) }
     val upcoming = Pets.upcoming(w.petEvents, vm.today, 30)
-    ModuleScaffold("Питомцы", snackbar, fab = "Питомец" to { petDialog = Pet(newId(), "") }) {
+    ModuleScaffold("Питомцы", snackbar, fab = "Питомец" to { petDialog = Pet(newId(), "", homeId = vm.homeScope) }) {
         item(key = "pets_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.PETS) }
         if (w.pets.isEmpty()) item { Hint("Добавьте питомца — напомню о прививках, обработке от паразитов и визитах к ветеринару.") }
         if (upcoming.isNotEmpty()) {

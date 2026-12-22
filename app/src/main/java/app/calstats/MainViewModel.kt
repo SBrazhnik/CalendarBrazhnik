@@ -791,6 +791,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var tileSettings by mutableStateOf<Tab?>(null)
     /** Плитка, для которой открыто быстрое меню по долгому нажатию. */
     var tileQuick by mutableStateOf<Tab?>(null)
+    /** Выбранный объект недвижимости в группе «Дома и объекты»; пусто — общий обзор. */
+    var homeScope by mutableStateOf(uiPrefs.getString("home_scope", "") ?: "")
+        private set
+    fun changeHomeScope(id: String) {
+        homeScope = id
+        uiPrefs.edit().putString("home_scope", id).apply()
+    }
     /** Доступность: убрать плавные переходы между разделами. */
     var reduceMotion by mutableStateOf(uiPrefs.getBoolean("reduce_motion", false))
         private set

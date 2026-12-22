@@ -72,6 +72,15 @@ val LocalEmbedded = compositionLocalOf { false }
 @Composable
 fun GroupChips(vm: MainViewModel, current: Tab, modifier: Modifier = Modifier) {
     val g = ModuleGroups.of(current) ?: return
+    if (g === ModuleGroups.HOME) {
+        HomeObjectBar(vm, current)
+        val modules = g.members.filter { it.first != Tab.HOME_UTIL }
+        PillGrid(modules.map { it.first.name to it.second }, current.name, modifier) { id ->
+            val t = Tab.valueOf(id)
+            if (t != current) ModuleGroups.open(vm, t)
+        }
+        return
+    }
     PillGrid(g.members.map { it.first.name to it.second }, current.name, modifier) { id ->
         val t = Tab.valueOf(id)
         if (t != current) ModuleGroups.open(vm, t)
