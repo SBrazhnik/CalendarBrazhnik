@@ -95,6 +95,7 @@ internal fun MoneyMapPanel(vm: MainViewModel, range: FinRange, onTx: (Transactio
     val w = vm.work
     var income by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
+    var categoryMenu by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val type = if (income) TxType.INCOME else TxType.EXPENSE
     val txs = remember(w.transactions, range.from, range.to, income) {
@@ -162,16 +163,17 @@ internal fun MoneyMapPanel(vm: MainViewModel, range: FinRange, onTx: (Transactio
                         }
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    parts.forEach { part ->
-                        FilterChip(
-                            selected = selected == part.id,
-                            onClick = { selected = if (selected == part.id) null else part.id },
-                            label = { Text("${part.emoji} ${part.name}") },
-                            leadingIcon = {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(part.color))
-                            },
-                        )
+                Box {
+                    androidx.compose.material3.OutlinedButton(onClick = { categoryMenu = true }) {
+                        Text((selectedPart?.let { "${it.emoji} ${it.name}" } ?: "Выберите категорию") + "  ▾")
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                        parts.forEach { part ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("${part.emoji} ${part.name} · ${SplitMath.money(part.amount)} · ${part.amount * 100 / total.coerceAtLeast(1)}%") },
+                                onClick = { categoryMenu = false; selected = part.id },
+                            )
+                        }
                     }
                 }
                 if (selectedPart != null) {
@@ -181,6 +183,7 @@ internal fun MoneyMapPanel(vm: MainViewModel, range: FinRange, onTx: (Transactio
                                 "${(selectedPart.amount * 100 / total.coerceAtLeast(1))}%",
                             style = MaterialTheme.typography.titleSmall,
                         )
+                        Text("Нажмите на категорию в списке или на плитку на карте.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         txs.filter { it.categoryId.orEmpty() == selectedPart.id }.sortedByDescending { it.amount }.take(12).forEach { tx ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onTx(tx) }
@@ -194,7 +197,7 @@ internal fun MoneyMapPanel(vm: MainViewModel, range: FinRange, onTx: (Transactio
                         }
                     }
                 } else {
-                    Text("Нажмите на плитку или категорию ниже — покажу операции.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Выберите категорию в списке или нажмите на плитку карты — покажу операции.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
