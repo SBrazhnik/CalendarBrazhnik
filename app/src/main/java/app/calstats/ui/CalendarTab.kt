@@ -280,6 +280,7 @@ fun CalendarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 private fun DayList(vm: MainViewModel, date: LocalDate, events: List<EventInstance>) {
     val sorted = remember(events) { events.sortedWith(compareBy({ !it.allDay }, { it.begin })) }
     val issues = remember(vm.work, date) { vm.myIssuesByDue()[date].orEmpty().sortedBy { it.done } }
+    var slotOpen by remember { mutableStateOf(false) }
     val timed = remember(sorted) { sorted.filter { !it.allDay }.sortedBy { it.begin } }
     val warnings = remember(timed, vm.calendars) {
         val out = ArrayList<String>()
@@ -334,6 +335,9 @@ private fun DayList(vm: MainViewModel, date: LocalDate, events: List<EventInstan
                     warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer) }
                 }
             }
+        }
+        item(key = "slot_button") {
+            androidx.compose.material3.TextButton(onClick = { slotOpen = true }) { Text("🕔 Найти свободное окно на этот день") }
         }
         item(key = "dayinfo") { DayInfoCard(vm, date) }
         if (!date.isAfter(vm.today)) {
@@ -391,6 +395,43 @@ private fun DayList(vm: MainViewModel, date: LocalDate, events: List<EventInstan
                 }
             }
         }
+    }
+    if (slotOpen) {
+        var minutes by remember { mutableStateOf(45) }
+        val zone = java.time.ZoneId.systemDefault()
+        val dayStart = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val dayEnd = date.atTime(21, 0).atZone(zone).toInstant().toEpochMilli()
+        val dur = minutes * 60_000L
+        val slots = ArrayList<Pair<Long, Long>>()
+        var cur = dayStart
+        timed.sortedBy { it.begin }.forEach { e ->
+            val b = e.begin.coerceAtLeast(dayStart)
+            val en = e.end.coerceAtMost(dayEnd)
+            if (b < en) {
+                if (b - cur >= dur) slots += cur to b
+                cur = maxOf(cur, en)
+            }
+        }
+        if (dayEnd - cur >= dur) slots += cur to dayEnd
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { slotOpen = false },
+            title = { Text("Свободное окно · ${Fmt.dateNoYear(date)}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(30, 45, 60, 90).forEach { m -> FilterChip(selected = minutes == m, onClick = { minutes = m }, label = { Text("$m мин") }) }
+                    }
+                    if (slots.isEmpty()) Text("В рабочие часы 9:00–21:00 свободного окна на $minutes мин нет.", style = MaterialTheme.typography.bodyMedium)
+                    slots.take(5).forEach { (a, b) ->
+                        val from = Instant.ofEpochMilli(a).atZone(zone).toLocalTime()
+                        val to = Instant.ofEpochMilli(b).atZone(zone).toLocalTime()
+                        Text("🕔 ${Fmt.time(from)}–${Fmt.time(to)}", style = MaterialTheme.typography.titleSmall)
+                    }
+                    if (slots.size > 5) Text("и ещё ${slots.size - 5} окон", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { slotOpen = false }) { Text("Закрыть") } },
+        )
     }
 }
 
