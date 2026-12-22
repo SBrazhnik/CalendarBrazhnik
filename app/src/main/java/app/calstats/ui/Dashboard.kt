@@ -456,7 +456,10 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
             val spent = w.transactions.filter { it.type == app.calstats.work.TxType.EXPENSE && it.localDate == today }.sumOf { it.amount }
             val month = app.calstats.work.FinanceMath.expense(app.calstats.work.FinanceMath.inMonth(w.transactions, java.time.YearMonth.from(today)))
             val debts = app.calstats.work.DebtMath.summary(w, today)
-            val debtLine = if (debts.owedToMe != 0L || debts.iOwe != 0L) "долги ${SplitMath.money(debts.net, sign = true)}" else "за месяц ${SplitMath.money(month)}"
+            val bankDebt = app.calstats.work.FinanceMath.creditDebt(w)
+            val totalIOwe = debts.iOwe + bankDebt
+            val debtNet = debts.owedToMe - totalIOwe
+            val debtLine = if (debts.owedToMe != 0L || totalIOwe != 0L) "долги ${SplitMath.money(debtNet, sign = true)}" else "за месяц ${SplitMath.money(month)}"
             // Крупная сумма на плитке — в рублях без копеек: так она читается и помещается целиком
             fun big(k: Long) = SplitMath.money(if (kotlin.math.abs(k) >= 100_000) kotlin.math.round(k / 100.0).toLong() * 100 else k)
             when (vm.tileVariant(t)) {
@@ -464,11 +467,11 @@ private fun tileInfo(vm: MainViewModel, t: Tab): TileInfo {
                 "balance" -> TileInfo(big(app.calstats.work.FinanceMath.total(w)), "на счетах", debtLine)
                 "savings" -> TileInfo(big(app.calstats.work.DebtMath.savings(w)), "накоплено", debtLine)
                 "debts" -> TileInfo(
-                    big(kotlin.math.abs(debts.net)), if (debts.net >= 0) "вам должны (итог)" else "вы должны (итог)",
-                    "мне ${SplitMath.money(debts.owedToMe)} · я ${SplitMath.money(debts.iOwe)}", alert = debts.overdue > 0,
+                    big(kotlin.math.abs(debtNet)), if (debtNet >= 0) "вам должны (итог)" else "вы должны (итог)",
+                    "мне ${SplitMath.money(debts.owedToMe)} · я ${SplitMath.money(totalIOwe)}", alert = debts.overdue > 0,
                 )
-                "owed" -> TileInfo(big(debts.owedToMe), "мне должны", if (debts.overdue > 0) "просрочено: ${debts.overdue}" else "я должен ${SplitMath.money(debts.iOwe)}", alert = debts.overdue > 0)
-                "iowe" -> TileInfo(big(debts.iOwe), "я должен", "мне должны ${SplitMath.money(debts.owedToMe)}", alert = debts.overdue > 0)
+                "owed" -> TileInfo(big(debts.owedToMe), "мне должны", if (debts.overdue > 0) "просрочено: ${debts.overdue}" else "я должен ${SplitMath.money(totalIOwe)}", alert = debts.overdue > 0)
+                "iowe" -> TileInfo(big(totalIOwe), "я должен", if (bankDebt > 0) "банку ${SplitMath.money(bankDebt)} · людям ${SplitMath.money(debts.iOwe)}" else "мне должны ${SplitMath.money(debts.owedToMe)}", alert = debts.overdue > 0)
                 else -> TileInfo(big(spent), "сегодня", debtLine)
             }
         }
@@ -1020,6 +1023,8 @@ private fun FinanceSummary(vm: MainViewModel) {
     val limit = w.budgets.sumOf { it.monthlyLimit }
     val upcoming = w.recurrings.filter { it.active && !it.next.isAfter(vm.today.plusDays(3)) }.sortedBy { it.next }
     val debts = app.calstats.work.DebtMath.summary(w, vm.today)
+    val bankDebt = app.calstats.work.FinanceMath.creditDebt(w)
+    val totalIOwe = debts.iOwe + bankDebt
     val sec = vm.finSections
     SummaryCard(Tab.FINANCE, vm, subtitle = if (w.accounts.isEmpty()) null else SplitMath.money(app.calstats.work.FinanceMath.total(w))) {
         if (w.accounts.isEmpty() && w.debts.isEmpty()) {
@@ -1028,7 +1033,7 @@ private fun FinanceSummary(vm: MainViewModel) {
             if ("savings" in sec) {
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                     MiniNumber(SplitMath.money(app.calstats.work.DebtMath.savings(w)), "накоплено")
-                    MiniNumber(SplitMath.money(app.calstats.work.DebtMath.savings(w) + debts.net), "капитал с долгами")
+                    MiniNumber(SplitMath.money(app.calstats.work.DebtMath.savings(w) + debts.net - bankDebt), "капитал с долгами")
                 }
             }
             if ("spent" in sec || "budget" in sec) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -1039,13 +1044,14 @@ private fun FinanceSummary(vm: MainViewModel) {
                     "осталось в бюджете",
                 )
             }
-            if ("debts" in sec && (debts.owedToMe != 0L || debts.iOwe != 0L)) {
+            if ("debts" in sec && (debts.owedToMe != 0L || totalIOwe != 0L)) {
                 androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     MiniNumber(SplitMath.money(debts.owedToMe), "мне должны")
-                    MiniNumber(SplitMath.money(debts.iOwe), "я должен")
-                    MiniNumber(SplitMath.money(debts.net, sign = true), "итог")
+                    MiniNumber(SplitMath.money(totalIOwe), "я должен")
+                    MiniNumber(SplitMath.money(debts.net - bankDebt, sign = true), "итог")
                 }
+                if (bankDebt > 0) Text("🏦 Банку по кредитным картам: ${SplitMath.money(bankDebt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 val near = w.debts.filter { !it.closed && it.dueDate != null }.sortedBy { it.dueDate }.firstOrNull()
                 near?.let { d ->
                     val st = app.calstats.work.DebtMath.status(d, vm.today)

@@ -56,12 +56,15 @@ import androidx.compose.ui.unit.dp
 import app.calstats.Fmt
 import app.calstats.MainViewModel
 import app.calstats.work.BankImport
+import app.calstats.work.Account
+import app.calstats.work.AccountType
 import app.calstats.work.Counterparty
 import app.calstats.work.Debt
 import app.calstats.work.DebtDir
 import app.calstats.work.DebtMath
 import app.calstats.work.DebtOps
 import app.calstats.work.DebtPayment
+import app.calstats.work.FinanceMath
 import app.calstats.work.SplitMath
 import app.calstats.work.newId
 import java.time.LocalDate
@@ -147,6 +150,40 @@ private fun monthLabel(m: String): String {
     return names.getOrElse(idx) { parts[1] } + " " + parts[0]
 }
 
+/** Долг банку по кредитным картам: считается из лимита и доступного остатка. */
+private fun LazyListScope.creditCardDebts(vm: MainViewModel, onAccount: ((Account) -> Unit)? = null) {
+    val w = vm.work
+    val cards = w.accounts.filter { !it.archived && it.type == AccountType.CREDIT }
+    if (cards.isEmpty()) return
+    val total = FinanceMath.creditDebt(w)
+    item(key = "credit_cards_debts") {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Банку по кредитным картам", style = MaterialTheme.typography.titleMedium)
+                Text(money(total), style = MaterialTheme.typography.headlineSmall, color = if (total > 0) MINUS else PLUS)
+                cards.forEach { a ->
+                    val debt = FinanceMath.creditDebt(a, w.transactions)
+                    val available = FinanceMath.creditAvailable(a, w.transactions)
+                    val click = onAccount?.let { fn -> Modifier.clip(RoundedCornerShape(8.dp)).clickable { fn(a) } } ?: Modifier
+                    Row(click.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${a.type.emoji} ${a.name}", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "лимит " + (if (a.creditLimit > 0) money(a.creditLimit) else "не указан") +
+                                    " · доступно ${money(available.coerceAtLeast(0))}" +
+                                    (if (available < 0) " · перерасход ${money(-available)}" else ""),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(money(debt), color = if (debt > 0) MINUS else PLUS, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text("Долг = лимит − доступно. Он уже входит в «Я должен» и в общий итог.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 /** Блок «Долги» в обзоре Финансов. */
 fun LazyListScope.debtsOverview(vm: MainViewModel, onDebts: () -> Unit, onOpen: (Debt) -> Unit, onNew: () -> Unit) {
     item(key = "debts_overview") {
@@ -154,13 +191,16 @@ fun LazyListScope.debtsOverview(vm: MainViewModel, onDebts: () -> Unit, onOpen: 
         val today = vm.today
         val sum = DebtMath.summary(w, today)
         val open = w.debts.filter { !it.closed }
+        val bankDebt = FinanceMath.creditDebt(w)
+        val totalIOwe = sum.iOwe + bankDebt
+        val overall = sum.net - bankDebt
         Card(onClick = onDebts, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Долги", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     if (sum.overdue > 0) Text("просрочено: ${sum.overdue}", style = MaterialTheme.typography.labelMedium, color = MINUS)
                 }
-                if (open.isEmpty()) {
+                if (open.isEmpty() && bankDebt == 0L) {
                     Text("Нет открытых долгов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = onNew, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("+ Записать долг или заём") }
                     return@Column
@@ -172,13 +212,17 @@ fun LazyListScope.debtsOverview(vm: MainViewModel, onDebts: () -> Unit, onOpen: 
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Я должен", style = MaterialTheme.typography.labelMedium)
-                        Text(money(sum.iOwe), color = MINUS, style = MaterialTheme.typography.titleMedium)
+                        Text(money(totalIOwe), color = MINUS, style = MaterialTheme.typography.titleMedium)
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Итог", style = MaterialTheme.typography.labelMedium)
-                        Text(SplitMath.money(sum.net, sign = true), style = MaterialTheme.typography.titleMedium)
+                        Text(SplitMath.money(overall, sign = true), style = MaterialTheme.typography.titleMedium, color = if (overall < 0) MINUS else PLUS)
                     }
                 }
+                if (bankDebt > 0) Text(
+                    "🏦 в том числе банку по кредитным картам: ${money(bankDebt)}",
+                    style = MaterialTheme.typography.bodySmall, color = MINUS,
+                )
                 if (sum.monthlyIn > 0 || sum.monthlyOut > 0) {
                     Text(
                         "Проценты в месяц: +${money(sum.monthlyIn)} / −${money(sum.monthlyOut)}",
@@ -203,16 +247,20 @@ fun LazyListScope.debtsOverview(vm: MainViewModel, onDebts: () -> Unit, onOpen: 
                     }
                 }
                 if (open.size > 3) Text("и ещё ${open.size - 3} → все долги", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                if (open.isEmpty()) TextButton(onClick = onNew, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("+ Записать долг или заём") }
             }
         }
     }
 }
 
 /** Раздел «Долги»: люди и компании, кто кому сколько и за что, займы под процент. */
-fun LazyListScope.debtsSection(vm: MainViewModel, onDebt: (Debt) -> Unit, onParty: (Counterparty?) -> Unit, onOpen: (Debt) -> Unit) {
+fun LazyListScope.debtsSection(vm: MainViewModel, onDebt: (Debt) -> Unit, onParty: (Counterparty?) -> Unit, onOpen: (Debt) -> Unit, onAccount: ((Account) -> Unit)? = null) {
     val w = vm.work
     val today = vm.today
     val sum = DebtMath.summary(w, today)
+    val bankDebt = FinanceMath.creditDebt(w)
+    val totalIOwe = sum.iOwe + bankDebt
+    val overall = sum.net - bankDebt
     item(key = "debts_hero") {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
@@ -224,13 +272,14 @@ fun LazyListScope.debtsSection(vm: MainViewModel, onDebt: (Debt) -> Unit, onPart
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Я должен", style = MaterialTheme.typography.labelLarge)
-                        Text(money(sum.iOwe), style = MaterialTheme.typography.headlineSmall, color = MINUS)
+                        Text(money(totalIOwe), style = MaterialTheme.typography.headlineSmall, color = MINUS)
+                        if (bankDebt > 0) Text("в том числе банку ${money(bankDebt)}", style = MaterialTheme.typography.labelSmall, color = MINUS)
                         if (sum.monthlyOut > 0) Text("+${money(sum.monthlyOut)} в месяц проценты", style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Итог: " + SplitMath.money(sum.net, sign = true) + if (sum.overdue > 0) " · просрочено: ${sum.overdue}" else "",
+                    "Итог: " + SplitMath.money(overall, sign = true) + if (sum.overdue > 0) " · просрочено: ${sum.overdue}" else "",
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (sum.overdue > 0) MINUS else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -243,6 +292,7 @@ fun LazyListScope.debtsSection(vm: MainViewModel, onDebt: (Debt) -> Unit, onPart
             }
         }
     }
+    creditCardDebts(vm, onAccount)
     item(key = "debts_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.DEBTS) }
     if (w.debts.isEmpty()) {
         item(key = "debts_empty") {

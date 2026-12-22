@@ -86,4 +86,34 @@ class FinanceTest {
         assertEquals(null, migrated.accounts.single().balanceDate)
         assertEquals(50000L, FinanceMath.balance(migrated.accounts.single(), migrated.transactions))
     }
+
+    @Test fun creditCardLimitAvailableAndDebt() {
+        val card = Account("cc", "Credit card", type = AccountType.CREDIT, creditLimit = 100000)
+        val txs = listOf(
+            Transaction("1", TxType.EXPENSE, 30000, "cc", date = "2026-12-20"),
+            Transaction("2", TxType.TRANSFER, 10000, "bank", toAccountId = "cc", date = "2026-12-21"),
+        )
+        assertEquals(-20000L, FinanceMath.balance(card, txs))
+        assertEquals(80000L, FinanceMath.creditAvailable(card, txs))
+        assertEquals(20000L, FinanceMath.creditDebt(card, txs))
+        assertEquals(20000L, FinanceMath.creditDebt(Workspace(accounts = listOf(card), transactions = txs)))
+    }
+
+    @Test fun normalizationKeepsCurrentBalanceAndDropsLegacyDate() {
+        val card = Account(
+            id = "c", name = "Card", startBalance = 100000,
+            balanceDate = "2026-11-01", adjustment = 5000,
+        )
+        val txs = listOf(
+            Transaction("old", TxType.INCOME, 20000, "c", date = "2026-10-30"),
+            Transaction("new", TxType.EXPENSE, 3000, "c", date = "2026-11-02"),
+        )
+        val before = FinanceMath.balance(card, txs)
+        assertEquals(102000L, before)
+        val migrated = FinanceOps.ensureDefaults(Workspace(accounts = listOf(card), transactions = txs))
+        val account = migrated.accounts.single()
+        assertEquals(null, account.balanceDate)
+        assertEquals(0L, account.adjustment)
+        assertEquals(before, FinanceMath.balance(account, migrated.transactions))
+    }
 }
