@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -109,9 +110,48 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val vacInfo = remember(vm.now / 60_000) { app.calstats.VacationMode.info(vacCtx) }
     var txSheet by remember { mutableStateOf<app.calstats.work.Transaction?>(null) }
     txSheet?.let { t -> TxSheet(vm, t) { txSheet = null } }
+    fun startQuickExpense() {
+        val acc = vm.work.accounts.firstOrNull { !it.archived }
+        if (acc == null) {
+            vm.tab = Tab.FINANCE
+            vm.message = "Сначала добавьте счёт"
+        } else {
+            txSheet = app.calstats.work.Transaction(
+                app.calstats.work.newId(), app.calstats.work.TxType.EXPENSE, 0, acc.id, date = vm.today.toString(),
+            )
+        }
+    }
 
     val drag = remember { TileDrag() }
     vm.tileSettings?.let { TileSettingsSheet(vm, it) }
+    vm.tileQuick?.let { qt ->
+        AlertDialog(
+            onDismissRequest = { vm.tileQuick = null },
+            title = { Text("Быстрое действие · ${qt.title}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { vm.tileQuick = null; startQuickExpense() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("＋ Трата", modifier = Modifier.fillMaxWidth())
+                    }
+                    TextButton(onClick = { vm.tileQuick = null; vm.checkInFocus = "habits"; vm.checkIn = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("✓ Привычка", modifier = Modifier.fillMaxWidth())
+                    }
+                    TextButton(onClick = {
+                        vm.tileQuick = null
+                        val n = app.calstats.work.Note(app.calstats.work.newId(), order = (vm.work.notes.minOfOrNull { it.order } ?: 0.0) - 1)
+                        vm.updateWork { app.calstats.work.WorkOps.upsertNote(it, n) }
+                        vm.push(Screen.NoteEdit(n.id))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text("📝 Заметка", modifier = Modifier.fillMaxWidth())
+                    }
+                    TextButton(onClick = { vm.tileQuick = null; vm.tileSettings = qt }, modifier = Modifier.fillMaxWidth()) {
+                        Text("⚙ Настроить плитку", modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { vm.tileQuick = null }) { Text("Закрыть") } },
+        )
+    }
     CompositionLocalProvider(LocalTileDrag provides drag) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -178,7 +218,7 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             if (vm.editHome) {
                 item {
                     Text(
-                        "Зажмите плитку и перетащите на новое место. ⚙ — размер, что показывать на плитке, скрыть.",
+                        "Зажмите плитку и перетащите на новое место. Короткое удержание без движения — быстрые действия. ⚙ — размер, что показывать на плитке, скрыть.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -276,10 +316,11 @@ private fun Modifier.tileDrag(vm: MainViewModel, t: Tab): Modifier {
         }
         .then(if (d.target == t) Modifier.border(2.dp, ring, MaterialTheme.shapes.medium) else Modifier)
         .pointerInput(t) {
+            var wasEditing = false
             detectDragGesturesAfterLongPress(
                 onDragStart = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    vm.editHome = true
+                    wasEditing = vm.editHome
                     d.start = d.bounds[t] ?: Rect.Zero
                     d.offset = Offset.Zero
                     d.dragging = t
@@ -287,12 +328,17 @@ private fun Modifier.tileDrag(vm: MainViewModel, t: Tab): Modifier {
                 onDrag = { change, amount ->
                     change.consume()
                     d.offset += amount
+                    val moved = kotlin.math.hypot(d.offset.x.toDouble(), d.offset.y.toDouble()) >= 12.0
+                    if (moved) vm.editHome = true
                     val c = d.start.center + d.offset
-                    d.target = d.bounds.entries.firstOrNull { it.key != t && it.key in vm.homeTiles && it.value.contains(c) }?.key
+                    d.target = if (moved) d.bounds.entries.firstOrNull { it.key != t && it.key in vm.homeTiles && it.value.contains(c) }?.key else null
                 },
                 onDragEnd = {
-                    d.target?.let { vm.moveTileTo(t, it) }
+                    val moved = kotlin.math.hypot(d.offset.x.toDouble(), d.offset.y.toDouble()) >= 12.0
+                    val target = d.target
                     d.reset()
+                    if (moved) target?.let { vm.moveTileTo(t, it) }
+                    else if (!wasEditing) vm.tileQuick = t
                 },
                 onDragCancel = { d.reset() },
             )
