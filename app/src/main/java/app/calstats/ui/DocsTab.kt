@@ -114,7 +114,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private enum class DView(val title: String) { DOCS("Документы"), TIMELINE("Сроки"), BIZ("Личная визитка"), SUBS("Подписки") }
+private enum class DView(val title: String) { DOCS("Документы"), TIMELINE("Сроки"), BIZ("Личная визитка") }
 
 private val OK_C = Color(0xFF4F7A5A)
 private val SOON_C = Color(0xFFC27B44)
@@ -129,7 +129,6 @@ fun DocsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 @Composable
 private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     var view by navView(vm, "docs", DView.DOCS)
-    var addSub by remember { mutableStateOf(false) }
     var addBiz by remember { mutableStateOf(false) }
     var sharedOpen by remember { mutableStateOf(false) }
     val locked = vm.docsLock && !vm.docsUnlocked
@@ -157,12 +156,11 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                         when (view) {
                             DView.DOCS -> vm.push(Screen.DocEdit(null))
                             DView.TIMELINE -> vm.push(Screen.DocEdit(null))
-                            DView.BIZ -> addBiz = true
-                            else -> addSub = true
+                            else -> addBiz = true
                         }
                     },
                     icon = { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_add), null) },
-                    text = { Text(when (view) { DView.DOCS -> "Документ"; DView.TIMELINE -> "Документ"; DView.BIZ -> "Визитка"; else -> "Подписка" }) },
+                    text = { Text(if (view == DView.BIZ) "Визитка" else "Документ") },
                 )
             }
         },
@@ -172,17 +170,12 @@ private fun DocsContent(vm: MainViewModel, snackbar: SnackbarHostState) {
             LocalModuleHeader.current?.let { h -> androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp)) { h() } }
             SubTabs("docs", DView.entries.map { it.name to it.title }, view.name, Modifier.padding(horizontal = 16.dp)) { view = DView.valueOf(it) }
             when {
-                view == DView.SUBS -> SubsView(vm)
                 locked -> LockedView(vm)
                 view == DView.BIZ -> BizCardsView(vm)
                 view == DView.TIMELINE -> DocsTimeline(vm)
                 else -> DocsList(vm)
             }
         }
-    }
-    if (addSub) {
-        val cat = vm.work.finCategories.firstOrNull { it.name == "Подписки" }?.id
-        RecurringDialog(vm, Recurring(newId(), "", 0, nextDate = vm.today.toString(), categoryId = cat, subscription = true)) { addSub = false }
     }
     if (addBiz) BizCardDialog(vm, app.calstats.work.BizCard(app.calstats.work.newId())) { addBiz = false }
     if (sharedOpen) SharedDocumentsDialog(vm) { sharedOpen = false }
