@@ -188,6 +188,10 @@ function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_module_access (
         owner_id INT NOT NULL, user_id INT NOT NULL, module VARCHAR(48) NOT NULL, role VARCHAR(8) NOT NULL DEFAULT 'view',
         created BIGINT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY (owner_id, user_id, module))$eng");
+    // Снимок данных модуля, открытого по правам zr_module_access
+    $pdo->exec("CREATE TABLE IF NOT EXISTS zr_module_data (
+        owner_id INT NOT NULL, module VARCHAR(48) NOT NULL, version INT NOT NULL DEFAULT 1, updated BIGINT NOT NULL,
+        by_user INT NOT NULL, body $blob NOT NULL, PRIMARY KEY (owner_id, module))$eng");
     // Статистика использования модулей: только счётчики открытий, без содержимого записей
     $pdo->exec("CREATE TABLE IF NOT EXISTS zr_usage (
         user_id INT NOT NULL, module VARCHAR(32) NOT NULL, opens INT NOT NULL DEFAULT 0, updated BIGINT NOT NULL,
