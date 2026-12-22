@@ -446,18 +446,19 @@ private fun LazyListScope.overview(vm: MainViewModel, range: FinRange, onTx: (Tr
                         Text("Все счета", style = MaterialTheme.typography.labelLarge)
                         Text(money(FinanceMath.total(w)), style = MaterialTheme.typography.headlineMedium)
                         Spacer(Modifier.height(12.dp))
-                        Row {
-                            Column(Modifier.weight(1f)) {
-                                Text("Доходы", style = MaterialTheme.typography.labelMedium)
-                                Text("+" + money(inc), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Доходы", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                Text("+" + money(inc), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
-                            Column(Modifier.weight(1f)) {
-                                Text("Расходы", style = MaterialTheme.typography.labelMedium)
-                                Text("−" + money(exp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Расходы", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                Text("−" + money(exp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
-                            Column(Modifier.weight(1f)) {
-                                Text("Итог периода", style = MaterialTheme.typography.labelMedium)
-                                Text(SplitMath.money(inc - exp, sign = true), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.2f))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Итог периода", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text(SplitMath.money(inc - exp, sign = true), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
