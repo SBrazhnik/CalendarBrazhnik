@@ -22,7 +22,7 @@ object ModuleGroups {
     data class Group(val parent: Tab, val title: String, val members: List<Pair<Tab, String>>)
 
     val HOME = Group(Tab.HOME_UTIL, "Дома и объекты", listOf(
-        Tab.HOME_UTIL to "Объекты", Tab.SHOPPING to "Покупки", Tab.CHORES to "Дела по дому", Tab.PLANTS to "Растения", Tab.PETS to "Питомцы", Tab.PROPERTY to "Имущество", Tab.PANTRY to "Запасы",
+        Tab.HOME_UTIL to "Коммуналка", Tab.SHOPPING to "Покупки", Tab.CHORES to "Дела по дому", Tab.PLANTS to "Растения", Tab.PETS to "Питомцы", Tab.PROPERTY to "Имущество", Tab.PANTRY to "Запасы",
     ))
     val FIN = Group(Tab.FINANCE, "Финансы", listOf(Tab.FINANCE to "Финансы"))
     val TASKS = Group(Tab.TASKS, "Задачи", listOf(Tab.TASKS to "Задачи", Tab.GOALS to "Цели"))
@@ -74,8 +74,8 @@ fun GroupChips(vm: MainViewModel, current: Tab, modifier: Modifier = Modifier) {
     val g = ModuleGroups.of(current) ?: return
     if (g === ModuleGroups.HOME) {
         HomeObjectBar(vm, current)
-        val modules = g.members.filter { it.first != Tab.HOME_UTIL }
-        PillGrid(modules.map { it.first.name to it.second }, current.name, modifier) { id ->
+        if (vm.homeScope.isBlank()) return
+        PillGrid(g.members.map { it.first.name to it.second }, current.name, modifier) { id ->
             val t = Tab.valueOf(id)
             if (t != current) ModuleGroups.open(vm, t)
         }

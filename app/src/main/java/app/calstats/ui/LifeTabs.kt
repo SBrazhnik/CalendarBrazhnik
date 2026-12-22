@@ -994,6 +994,10 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 @Composable
 fun HomeUtilTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val w = vm.work
+    if (vm.homeScope.isBlank()) {
+        HomeOverview(vm, snackbar)
+        return
+    }
     var reading by remember { mutableStateOf<Meter?>(null) }
     var addMeter by remember { mutableStateOf(false) }
     var addHome by remember { mutableStateOf(false) }
@@ -1219,7 +1223,7 @@ internal fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
     var kind by remember { mutableStateOf(home?.kind ?: "Квартира") }
     var address by remember { mutableStateOf(home?.address ?: "") }
     val linkedCount = if (home != null) Homes.linked(vm.work, home.id) else 0
-    val canDelete = exists && vm.work.homes.size > 1 && linkedCount == 0
+    val canDelete = exists && vm.work.homes.size > 1
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Объект: дом, квартира, дача" else "Новый объект") },
@@ -1231,7 +1235,8 @@ internal fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
                 }
                 OutlinedTextField(address, { address = it }, label = { Text("Адрес (необязательно)") }, singleLine = true)
                 if (exists && linkedCount > 0) {
-                    Text("К объекту привязано записей: $linkedCount — счётчики, имущество, растения, дела, питомцы, запасы или покупки. Сначала перенесите их в другой объект.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val other = vm.work.homes.firstOrNull { it.id != home?.id }?.name ?: "другой объект"
+                    Text("К объекту привязано записей: $linkedCount. При удалении они перейдут в «$other».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (exists && vm.work.homes.size == 1) {
                     Text("Это единственный дом — его нельзя удалить.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1251,7 +1256,21 @@ internal fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
         dismissButton = {
             Row {
                 if (exists) TextButton(enabled = canDelete, onClick = {
-                    vm.updateWork { ws -> ws.copy(homes = ws.homes.filter { it.id != home?.id }) }
+                    vm.updateWork { ws ->
+                        val old = home?.id
+                        val target = ws.homes.firstOrNull { it.id != old } ?: return@updateWork ws
+                        ws.copy(
+                            homes = ws.homes.filter { it.id != old },
+                            meters = ws.meters.map { if (it.homeId == old) it.copy(homeId = target.id) else it },
+                            property = ws.property.map { if (it.homeId == old) it.copy(homeId = target.id) else it },
+                            services = ws.services.map { if (it.homeId == old) it.copy(homeId = target.id) else it },
+                            chores = ws.chores.map { if (it.homeId == old) it.copy(homeId = target.id) else it },
+                            plants = ws.plants.map { if (it.homeId == old) it.copy(homeId = target.id) else it },
+                            pets = ws.pets.map { if (it.homeId == old) it.copy(homeId = target.id) else it },
+                            stock = ws.stock.map { if (it.homeId == old) it.copy(homeId = target.id) else it },
+                            shopLists = ws.shopLists.map { if (it.homeId == old) it.copy(homeId = target.id) else it },
+                        )
+                    }
                     onDismiss()
                 }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = onDismiss) { Text("Отмена") }
