@@ -3,6 +3,8 @@
 package app.calstats.ui
 
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -326,7 +328,7 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // «Общие расходы» (чеки на компанию) — бывший модуль «Расходы», открывается как раздел Финансов
-            DropdownTabs(FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { view = it }
+            SubTabs("fin", FIN_VIEWS, view, Modifier.padding(horizontal = 12.dp)) { view = it }
             if (view == "BUDGETS") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { month = month.minusMonths(1) }) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_chev_l), "Назад") }
@@ -541,18 +543,42 @@ private fun LazyListScope.overview(vm: MainViewModel, range: FinRange, onTx: (Tr
 }
 
 @Composable
-private fun Donut(parts: List<Pair<Color, Long>>, total: Long) {
+private fun Donut(parts: List<Pair<Color, Long>>, total: Long, selected: Int? = null, onPick: ((Int) -> Unit)? = null) {
     val track = MaterialTheme.colorScheme.surfaceVariant
-    Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(120.dp)) {
+    Box(
+        Modifier.size(140.dp).pointerInput(parts, total) {
+            if (onPick != null) detectTapGestures { p ->
+                val stroke = 18.dp.toPx()
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val dx = p.x - cx
+                val dy = p.y - cy
+                val r = kotlin.math.sqrt(dx * dx + dy * dy)
+                if (r in (size.width / 2f - stroke)..(size.width / 2f)) {
+                    val angle = ((kotlin.math.atan2(dy.toDouble(), dx.toDouble()) * 180.0 / kotlin.math.PI + 90.0 + 360.0) % 360.0).toFloat()
+                    var start = 0f
+                    var hit = -1
+                    for (i in parts.indices) {
+                        val sweep = 360f * parts[i].second / total.coerceAtLeast(1)
+                        if (angle >= start && angle < start + sweep) { hit = i; break }
+                        start += sweep
+                    }
+                    if (hit >= 0) onPick(hit)
+                }
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(140.dp)) {
             val stroke = 18.dp.toPx()
             val inset = stroke / 2
             val arcSize = Size(size.width - stroke, size.height - stroke)
             drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
             var start = -90f
-            parts.forEach { (c, v) ->
+            parts.forEachIndexed { index, (c, v) ->
                 val sweep = 360f * v / total.coerceAtLeast(1)
-                drawArc(c, start, (sweep - 1.5f).coerceAtLeast(0.5f), false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                val alpha = if (selected == null || selected == index) 1f else 0.28f
+                drawArc(c.copy(alpha = alpha), start, (sweep - 1.5f).coerceAtLeast(0.5f), false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                 start += sweep
             }
         }
@@ -571,7 +597,14 @@ private fun ExpenseDonutCard(w: Workspace, txs: List<Transaction>, exp: Long) {
     val picked = byCat.firstOrNull { it.first == pickedId }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Donut(byCat.map { (id, v) -> (w.category(id)?.color?.let { Color(it) } ?: Color.Gray) to v }, exp)
+            Text("Общий расход", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(money(exp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Donut(
+                byCat.map { (id, v) -> (w.category(id)?.color?.let { Color(it) } ?: Color.Gray) to v },
+                exp,
+                selected = byCat.indexOfFirst { it.first == pickedId }.takeIf { it >= 0 },
+                onPick = { i -> pickedId = byCat[i].first },
+            )
             Box {
                 OutlinedButton(onClick = { catMenu = true }) {
                     Text((picked?.let { w.category(it.first)?.name } ?: "Все категории") + "  ▾")
@@ -589,8 +622,15 @@ private fun ExpenseDonutCard(w: Workspace, txs: List<Transaction>, exp: Long) {
             if (picked != null) {
                 val c = w.category(picked.first)
                 Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"}: ${money(picked.second)} · ${picked.second * 100 / exp.coerceAtLeast(1)}%", style = MaterialTheme.typography.bodySmall)
+                txs.filter { it.categoryId.orEmpty() == picked.first }.sortedByDescending { it.amount }.take(5).forEach { tx ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tx.note.ifBlank { "Без описания" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                        Text(tx.date.take(10), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("  " + money(tx.amount), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             } else {
-                Text("Нажмите «Все категории» и выберите нужную: в списке сразу суммы и проценты.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Нажмите на кусок круга или выберите категорию в списке — покажу сумму, процент и операции.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
