@@ -783,6 +783,7 @@ private fun FoodView(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> Un
     val entries = w.foodLog.filter { it.date == day.toString() }
     val tot = HealthMath.totals(entries)
     val repeatable = HealthOps.repeatableFoodCount(w, day)
+    var report by remember { mutableStateOf(false) }
     val norms = w.healthProfile?.let { HealthMath.norms(it, vm.today) }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -830,6 +831,9 @@ private fun FoodView(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> Un
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("↩ Повторить вчера · $repeatable") }
         }
+        item {
+            OutlinedButton(onClick = { report = true }, modifier = Modifier.fillMaxWidth()) { Text("📊 Отчёт по питанию за 7 дней") }
+        }
         Meal.entries.forEach { m ->
             val list = entries.filter { it.meal == m }
             item(key = m.name) {
@@ -862,6 +866,41 @@ private fun FoodView(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> Un
             }
         }
     }
+    if (report) NutritionReportDialog(vm, day) { report = false }
+}
+
+@Composable
+private fun NutritionReportDialog(vm: MainViewModel, day: LocalDate, onDismiss: () -> Unit) {
+    val w = vm.work
+    val days = (0..6).map { day.minusDays((6 - it).toLong()) }
+    val rows = days.map { d ->
+        val entries = w.foodLog.filter { it.date == d.toString() }
+        d to HealthMath.totals(entries)
+    }
+    val logged = rows.filter { r -> w.foodLog.any { it.date == r.first.toString() } }
+    val avgKcal = if (logged.isEmpty()) null else logged.sumOf { it.second.kcal.roundToInt() } / logged.size
+    val avgWater = days.sumOf { HealthOps.water(w, it) } / 7
+    val weights = w.weightLog.filter { it.date in days.map { d -> d.toString() } }.sortedBy { it.date }
+    val norms = w.healthProfile?.let { HealthMath.norms(it, day) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Питание за 7 дней") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Средний калораж: ${avgKcal?.let { "$it ккал" } ?: "нет данных"} · вода: $avgWater мл/день", style = MaterialTheme.typography.bodyMedium)
+                if (weights.isNotEmpty()) Text("Вес: ${weights.first().kg} → ${weights.last().kg} кг", style = MaterialTheme.typography.bodyMedium)
+                if (norms != null && avgKcal != null) Text("Цель по калориям: ${norms.kcal} ккал/день", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                rows.forEach { (d, t) ->
+                    Text(
+                        "${Fmt.weekdayShort(d.dayOfWeek.value - 1)} ${Fmt.dateNoYear(d)} · ${t.kcal.roundToInt()} ккал · Б ${t.protein.roundToInt()} · Ж ${t.fat.roundToInt()} · У ${t.carbs.roundToInt()} · 💧 ${HealthOps.water(w, d)} мл",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+    )
 }
 
 /** Добавление еды: свои и недавние продукты, встроенная база, Open Food Facts, штрихкод. */
