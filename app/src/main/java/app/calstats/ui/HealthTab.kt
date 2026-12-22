@@ -794,14 +794,30 @@ private fun FoodView(vm: MainViewModel, day: LocalDate, onDay: (LocalDate) -> Un
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Калории", style = MaterialTheme.typography.labelSmall)
-                        Text("${tot.kcal.roundToInt()}" + (norms?.let { " / ${it.kcal}" } ?: ""), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Column(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Калории", style = MaterialTheme.typography.labelSmall)
+                            Text("${tot.kcal.roundToInt()}" + (norms?.let { " / ${it.kcal}" } ?: ""), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                        MacroBar("Б", tot.protein, norms?.protein, PROT, Modifier.weight(1f))
+                        MacroBar("Ж", tot.fat, norms?.fat, FAT, Modifier.weight(1f))
+                        MacroBar("У", tot.carbs, norms?.carbs, CARB, Modifier.weight(1f))
                     }
-                    MacroBar("Б", tot.protein, norms?.protein, PROT, Modifier.weight(1f))
-                    MacroBar("Ж", tot.fat, norms?.fat, FAT, Modifier.weight(1f))
-                    MacroBar("У", tot.carbs, norms?.carbs, CARB, Modifier.weight(1f))
+                    norms?.let { n ->
+                        val leftKcal = n.kcal - tot.kcal
+                        val leftP = n.protein - tot.protein
+                        val leftF = n.fat - tot.fat
+                        val leftC = n.carbs - tot.carbs
+                        val over = leftKcal < 0 || leftP < 0 || leftF < 0 || leftC < 0
+                        Text(
+                            if (over) "Норма дня превышена: ${(-leftKcal).coerceAtLeast(0.0).roundToInt()} ккал сверх цели"
+                            else "Осталось до нормы: ${leftKcal.roundToInt()} ккал · Б ${leftP.roundToInt()} г · Ж ${leftF.roundToInt()} г · У ${leftC.roundToInt()} г",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                        )
+                    }
                 }
             }
         }
