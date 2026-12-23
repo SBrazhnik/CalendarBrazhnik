@@ -130,7 +130,7 @@ fun ModuleIcon(t: Tab, selected: Boolean = false, size: Dp = 24.dp, tint: Color?
         Tab.PANTRY -> R.drawable.ic_m_meals
         Tab.FAMILY -> R.drawable.ic_group
         Tab.AI -> R.drawable.ic_m_analysis
-        Tab.WARDROBE -> R.drawable.ic_m_wishes
+    Tab.WARDROBE -> R.drawable.ic_m_wardrobe
         Tab.MONEY -> R.drawable.ic_m_money
         Tab.ANALYSIS -> R.drawable.ic_m_analysis
         Tab.WISHES -> R.drawable.ic_m_wishes
@@ -342,4 +342,3 @@ private fun ChoiceRow(t: Tab, label: String, onClick: () -> Unit) {
         Text(label, style = MaterialTheme.typography.titleMedium)
     }
 }
-
