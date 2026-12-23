@@ -191,7 +191,8 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            w.personSizes.sortedBy { it.name.lowercase() }.forEach { p ->
+            val people = if (selPerson == null) w.personSizes else w.personSizes.filter { it.id == selPerson }
+            people.sortedBy { it.name.lowercase() }.forEach { p ->
                 item(key = "size_" + p.id) {
                     Card(
                         onClick = { editPerson = p },
@@ -224,31 +225,24 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                 }
             }
-            if (w.personSizes.isEmpty()) item {
+            if (people.isEmpty()) item {
                 Text(
-                    "Пока нет людей. Нажмите «+ Человек», укажите размер одежды и обуви, обхваты и длины — при покупке вещей всё будет под рукой.",
+                    "Пока нет людей. Нажмите «Добавить» сверху, укажите размер одежды и обуви, обхваты и длины — при покупке вещей всё будет под рукой.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else if (view == 2) {
             val person = w.personSizes.firstOrNull { it.id == selPerson } ?: w.personSizes.firstOrNull()
-            if (w.personSizes.isNotEmpty()) item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    w.personSizes.sortedBy { it.name.lowercase() }.forEach { p ->
-                        FilterChip(selected = person?.id == p.id, onClick = { selPerson = p.id }, label = { Text(p.name) })
-                    }
-                }
-            }
             if (person != null) item(key = "silhouette_" + person.id) {
                 WardrobeSilhouetteCard(person, selMeasure, onSelect = { selMeasure = it }, onEdit = { editPerson = person })
             } else item {
                 Text(
-                    "Добавьте человека кнопкой «+ Человек» — появится силуэт с мерками: нажимайте на точки, чтобы увидеть значения.",
+                    "Добавьте человека кнопкой «Добавить» сверху — появится силуэт с мерками: нажимайте на точки, чтобы увидеть значения.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            val outfits = w.outfits.filter { it.personId == selPerson || it.personId.isBlank() }.sortedWith(
+            val outfits = w.outfits.filter { it.personId == selPerson }.sortedWith(
                 compareByDescending<Outfit> { it.lastWorn == today.toString() }.thenByDescending { it.created },
             )
             if (w.wardrobe.isEmpty()) item {
