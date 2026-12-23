@@ -375,6 +375,11 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
                         photoBusy = false
                     }
                 }) { Text(if (photoBusy) "Загрузка…" else "Скачать фото по ссылке") }
+                OutlinedButton(onClick = {
+                    val q = listOf(brand.trim(), name.trim()).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "одежда" }
+                    val url = "https://yandex.ru/images/search?text=" + java.net.URLEncoder.encode(q, "UTF-8")
+                    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                }) { Text("Найти другие фото в интернете") }
                 photoError?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
                 if (vm.work.personSizes.isNotEmpty()) {
                     Text("Член семьи", style = MaterialTheme.typography.labelLarge)

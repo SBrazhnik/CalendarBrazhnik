@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.calstats.ui
 
 import android.graphics.Bitmap
@@ -10,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -85,7 +88,7 @@ fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (Str
     var cutBusy by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(path) { source = loadWardrobeBitmap(ctx, path, 2) }
+    LaunchedEffect(path) { source = loadWardrobeBitmap(ctx, path, 1) }
     LaunchedEffect(removeBg, source) {
         val current = source
         if (removeBg && current != null) {
@@ -106,7 +109,7 @@ fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (Str
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (preview == null) Text("Загрузка фото…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else Image(preview.asImageBitmap(), "Превью", Modifier.fillMaxWidth().heightIn(max = 260.dp).background(Color.Black), contentScale = ContentScale.Fit)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(onClick = { rotation = (rotation + 90) % 360 }) { Text("Повернуть 90°") }
                     FilterChip(square, { square = !square }, label = { Text("Квадрат") })
                     FilterChip(removeBg, { removeBg = !removeBg }, label = { Text(if (cutBusy) "Удаляю фон…" else "Удалить фон") })
