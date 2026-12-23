@@ -2403,14 +2403,14 @@ private val CAT_ICONS = listOf(
 )
 
 @Composable
-private fun CatIconPicker(emoji: String, onEmoji: (String) -> Unit) {
+private fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoji: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val q = query.trim().lowercase().replace('ё', 'е')
     val icons = (if (q.isBlank()) CAT_ICONS else CAT_ICONS.filter {
         it.label.lowercase().replace('ё', 'е').contains(q) || it.keys.lowercase().replace('ё', 'е').contains(q)
-    }).distinctBy { it.emoji }
+    }).distinctBy { it.emoji }.filter { it.emoji !in taken }
     Text(
-        "Значки одного линейного стиля — как в разделах приложения. Название категории вы задаёте сами.",
+        "Значки одного линейного стиля — как в разделах приложения. Значки, уже занятые другими категориями этого типа, скрыты.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedTextField(query, { query = it }, label = { Text("Поиск значка") }, singleLine = true)
@@ -2492,8 +2492,10 @@ private fun LazyListScope.categories(vm: MainViewModel) {
 
 @Composable
 private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> Unit, onCreated: (String) -> Unit) {
+    val taken = vm.work.finCategories.filter { it.income == income }.map { it.emoji }.toSet()
+    val firstFree = CAT_ICONS.map { it.emoji }.distinct().firstOrNull { it !in taken } ?: "🏷"
     var name by remember { mutableStateOf("") }
-    var emoji by remember { mutableStateOf("🏷") }
+    var emoji by remember { mutableStateOf(firstFree) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (income) "Новая категория дохода" else "Новая категория расхода") },
@@ -2504,7 +2506,7 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
-                CatIconPicker(emoji) { emoji = it }
+                CatIconPicker(emoji, taken) { emoji = it }
             }
         },
         confirmButton = {
@@ -2525,6 +2527,7 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
 
 @Composable
 private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCategory, onDismiss: () -> Unit) {
+    val taken = vm.work.finCategories.filter { it.income == c.income && it.id != c.id }.map { it.emoji }.toSet()
     var name by remember { mutableStateOf(c.name) }
     var emoji by remember { mutableStateOf(c.emoji) }
     val w = vm.work
@@ -2540,7 +2543,7 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
-                CatIconPicker(emoji) { emoji = it }
+                CatIconPicker(emoji, taken) { emoji = it }
                 Text(
                     if (used) "Категория используется в операциях, бюджетах или платежах — её можно скрыть, но не удалить."
                     else "Категория не используется — её можно удалить.",
