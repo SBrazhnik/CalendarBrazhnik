@@ -600,6 +600,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- ИИ-советы по разделам (общий слой AiModule) ----------
+    var moduleAiAdvice by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var moduleAiBusy by mutableStateOf<String?>(null)
+        private set
+    var moduleAiError by mutableStateOf<String?>(null)
+
+    fun askModuleAdvice(module: String) {
+        if (moduleAiBusy != null) return
+        val context = AiModule.contextFor(module, work, health, today)
+        moduleAiBusy = module
+        moduleAiError = null
+        viewModelScope.launch {
+            try {
+                val reply = withContext(Dispatchers.IO) {
+                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, AiModule.systemFor(module) + "\n\n" + context, emptyList(), getApplication())
+                }
+                moduleAiAdvice = moduleAiAdvice + (module to reply)
+            } catch (e: Exception) {
+                moduleAiError = e.message ?: "Ошибка сети"
+            } finally {
+                moduleAiBusy = null
+            }
+        }
+    }
+
     // ---------- Погода на сегодня (Open-Meteo, без ключа API) ----------
     private val weatherPrefs get() = getApplication<android.app.Application>().getSharedPreferences("weather", android.content.Context.MODE_PRIVATE)
     var weather by mutableStateOf<Weather.Info?>(null)

@@ -52,6 +52,7 @@ fun HomeOverview(vm: MainViewModel, snackbar: SnackbarHostState) {
                 Text(if (w.homes.size > 1) "Перенести записи в другой объект" else "Для переноса добавьте ещё один объект")
             }
         }
+        item(key = "ai_home") { AiAdviceCard(vm, "home", "Спросить ИИ о доме и объектах") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
