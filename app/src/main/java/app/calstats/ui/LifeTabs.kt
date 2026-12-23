@@ -896,6 +896,23 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             }
         }
+        item(key = "car_ai") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(enabled = vm.carAiBusyId != car.id, onClick = { vm.askCarAdvice(car.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (vm.carAiBusyId == car.id) "ИИ анализирует…" else "✨ Спросить ИИ о машине")
+                }
+                vm.carAiError?.let { Text("ИИ: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                vm.carAiAdvice[car.id]?.let { answer ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Совет ИИ", style = MaterialTheme.typography.titleSmall)
+                            Text(answer, style = MaterialTheme.typography.bodySmall)
+                            Text("Рекомендации ориентировочные: сверяйтесь с сервисной книжкой и очным осмотром.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
         item(key = "car_scheme") { CarServiceCard(vm, car) }
         items(ev, key = { it.id }) { e ->
             Flat(onClick = { event = e }) {

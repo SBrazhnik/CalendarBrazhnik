@@ -573,6 +573,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- ИИ-подсказки по модулям: пилот Авто ----------
+    var carAiAdvice by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var carAiBusyId by mutableStateOf<String?>(null)
+        private set
+    var carAiError by mutableStateOf<String?>(null)
+
+    fun askCarAdvice(carId: String) {
+        if (carAiBusyId != null) return
+        val car = work.cars.firstOrNull { it.id == carId } ?: return
+        val context = AiModule.carContext(car, work.carEvents, today)
+        carAiBusyId = carId
+        carAiError = null
+        viewModelScope.launch {
+            try {
+                val reply = withContext(Dispatchers.IO) {
+                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, AiModule.CAR_SYSTEM + "\n\n" + context, emptyList(), getApplication())
+                }
+                carAiAdvice = carAiAdvice + (carId to reply)
+            } catch (e: Exception) {
+                carAiError = e.message ?: "Ошибка сети"
+            } finally {
+                carAiBusyId = null
+            }
+        }
+    }
+
     // ---------- Погода на сегодня (Open-Meteo, без ключа API) ----------
     private val weatherPrefs get() = getApplication<android.app.Application>().getSharedPreferences("weather", android.content.Context.MODE_PRIVATE)
     var weather by mutableStateOf<Weather.Info?>(null)
