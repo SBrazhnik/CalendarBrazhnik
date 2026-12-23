@@ -59,6 +59,10 @@ object Changelog {
     data class Entry(val build: Int, val date: String, val title: String, val items: List<String>)
 
     val entries = listOf(
+        Entry(293, "23.12.2026", "Сон: история Health Connect и свежий период", listOf(
+            "Запрошено разрешение READ_HEALTH_DATA_HISTORY — без него Health Connect на новых Android может отклонять чтение истории сна",
+            "Если разрешение на историю не выдано, сон теперь читается хотя бы за последние 30 дней, а не пропадает целиком",
+        )),
         Entry(292, "22.12.2026", "Доработка: чипы типов запросов не ломаются", listOf(
             "Типы запросов в «Новом запросе» перенесены на FlowRow: «Вопрос» больше не разрывается по буквам и переносится целиком при нехватке ширины",
         )),
