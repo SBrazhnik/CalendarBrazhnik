@@ -32,6 +32,7 @@ import java.time.ZoneId
  */
 object HealthLink {
     const val PROVIDER = "com.google.android.apps.healthdata"
+    const val HISTORY_PERMISSION = "android.permission.health.READ_HEALTH_DATA_HISTORY"
 
     enum class Status { AVAILABLE, NEEDS_UPDATE, UNAVAILABLE }
 
@@ -43,6 +44,7 @@ object HealthLink {
         HealthPermission.getReadPermission(WeightRecord::class),
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+        HISTORY_PERMISSION,
     )
 
     fun status(ctx: Context): Status = when (HealthConnectClient.getSdkStatus(ctx, PROVIDER)) {
@@ -88,6 +90,7 @@ object HealthLink {
     suspend fun load(ctx: Context, days: Int = 14): HealthSnapshot {
         val client = HealthConnectClient.getOrCreate(ctx)
         val granted = granted(ctx)
+        val historyGranted = HISTORY_PERMISSION in granted
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now()
         val first = today.minusDays(days - 1L)
@@ -128,7 +131,10 @@ object HealthLink {
         // Сон относим к дню пробуждения.
         val sleep = LongArray(days)
         if (has(SleepSessionRecord::class)) runCatching {
-            val from = first.minusDays(1).atStartOfDay(zone).toInstant()
+            // Без READ_HEALTH_DATA_HISTORY Health Connect не отдаёт записи старше 30 дней
+            // и может отклонить весь запрос. Для свежего сна читаем доступный период.
+            val from = if (historyGranted) first.minusDays(1).atStartOfDay(zone).toInstant()
+            else today.minusDays(29).atStartOfDay(zone).toInstant()
             readAll(client, SleepSessionRecord::class, TimeRangeFilter.between(from, Instant.now())).forEach { s ->
                 val wake = s.endTime.atZone(zone).toLocalDate()
                 val i = (wake.toEpochDay() - first.toEpochDay()).toInt()
