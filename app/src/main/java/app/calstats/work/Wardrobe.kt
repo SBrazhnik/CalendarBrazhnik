@@ -18,6 +18,7 @@ data class Garment(
     val created: Long = System.currentTimeMillis(),
     /** Размер вещи: S, M, 48, 42… */
     val size: String = "",
+    val personId: String = "",
 )
 
 /** Человек и его размеры: одежда/обувь, объёмы и длины для покупок и пошива. */
@@ -50,6 +51,7 @@ data class Outfit(
     val wears: Int = 0,
     val lastWorn: String? = null,
     val created: Long = System.currentTimeMillis(),
+    val personId: String = "",
 )
 
 val GARMENT_CATEGORIES = listOf("Верх", "Низ", "Обувь", "Верхняя одежда", "Аксессуар", "Другое")
