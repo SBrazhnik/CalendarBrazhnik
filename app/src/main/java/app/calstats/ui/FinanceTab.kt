@@ -2401,6 +2401,45 @@ private val CAT_ICONS = listOf(
     CatIcon("🔄", "Подписки", "подписки"),
     CatIcon("🌐", "Интернет", "интернет"),
     CatIcon("📰", "Газеты и журналы", "газеты журналы"),
+    CatIcon("🤲", "Благотворительность", "благотворительность пожертвование помощь charity"),
+    CatIcon("🫶", "Добрые дела", "добрые дела волонтерство помощь"),
+    CatIcon("🎗️", "Фонд и поддержка", "фонд благотворительность поддержка"),
+    CatIcon("🐕", "Приют", "приют собака помощь животным"),
+    CatIcon("💡", "Свет и лампы", "свет лампы электрика"),
+    CatIcon("🥗", "Здоровое питание", "питание салат"),
+    CatIcon("🥐", "Выпечка", "выпечка хлеб"),
+    CatIcon("🍔", "Фастфуд", "фастфуд бургер"),
+    CatIcon("🍷", "Алкоголь", "алкоголь вино"),
+    CatIcon("🚭", "Курение", "курение сигареты"),
+    CatIcon("👓", "Очки", "очки зрение"),
+    CatIcon("👜", "Сумки", "сумка аксессуар"),
+    CatIcon("⌚", "Часы", "часы аксессуар"),
+    CatIcon("💻", "Компьютер", "компьютер ноутбук"),
+    CatIcon("🖨", "Печать", "печать принтер"),
+    CatIcon("🧑‍🏫", "Репетитор", "репетитор учитель"),
+    CatIcon("🧑‍💻", "IT и фриланс", "айти программирование фриланс"),
+    CatIcon("🚚", "Грузоперевозки", "грузоперевозки доставка груз"),
+    CatIcon("🏢", "Офис", "офис аренда"),
+    CatIcon("🐦", "Птицы", "птицы попугай"),
+    CatIcon("🐠", "Рыбы", "рыбы аквариум"),
+    CatIcon("🐹", "Грызуны", "хомяк грызун"),
+    CatIcon("🌱", "Семена и рассада", "семена рассада"),
+    CatIcon("🥋", "Единоборства", "единоборства карате"),
+    CatIcon("⛷", "Лыжи", "лыжи снег"),
+    CatIcon("🏓", "Настольный теннис", "теннис"),
+    CatIcon("🎸", "Гитара", "гитара музыка"),
+    CatIcon("🎹", "Фортепиано", "фортепиано пианино музыка"),
+    CatIcon("🎤", "Караоке", "караоке пение"),
+    CatIcon("🧴", "Уход за кожей", "крем косметика"),
+    CatIcon("🪒", "Бритьё", "бритва"),
+    CatIcon("🛣", "Платные дороги", "дорога платная"),
+    CatIcon("🚔", "Штрафы", "штрафы гибдд"),
+    CatIcon("🧑‍🎨", "Творчество и курсы", "творчество рисование курсы"),
+    CatIcon("🛏", "Спальня", "кровать спальня"),
+    CatIcon("🛞", "Шины", "шины колеса авто"),
+    CatIcon("🧰", "Инструменты", "инструменты ремонт"),
+    CatIcon("🧑‍🔧", "Мастер", "мастер ремонт"),
+    CatIcon("🏧", "Банкомат", "банкомат снятие"),
 )
 
 @Composable
@@ -2428,6 +2467,13 @@ private fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoj
 
 @Composable
 fun FinanceCategoriesScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
+    LaunchedEffect(Unit) {
+        val hasDupes = vm.work.finCategories.groupBy { it.emoji }.any { it.value.size > 1 }
+        if (hasDupes) {
+            vm.updateWork { ws -> dedupeCategoryIcons(ws) }
+            vm.message = "Повторяющиеся значки категорий заменены"
+        }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -2447,6 +2493,21 @@ fun FinanceCategoriesScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) { categories(vm) }
     }
+}
+
+private fun dedupeCategoryIcons(w: Workspace): Workspace {
+    val used = mutableSetOf<String>()
+    var changed = false
+    val next = w.finCategories.map { c ->
+        if (c.emoji.isNotBlank() && used.add(c.emoji)) c
+        else {
+            val free = CAT_ICONS.map { it.emoji }.firstOrNull { it !in used } ?: "🏷"
+            used.add(free)
+            changed = true
+            c.copy(emoji = free)
+        }
+    }
+    return if (changed) w.copy(finCategories = next) else w
 }
 
 private fun LazyListScope.categories(vm: MainViewModel) {
@@ -2493,7 +2554,7 @@ private fun LazyListScope.categories(vm: MainViewModel) {
 
 @Composable
 private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> Unit, onCreated: (String) -> Unit) {
-    val taken = vm.work.finCategories.filter { it.income == income }.map { it.emoji }.toSet()
+    val taken = vm.work.finCategories.map { it.emoji }.toSet()
     val firstFree = CAT_ICONS.map { it.emoji }.distinct().firstOrNull { it !in taken } ?: "🏷"
     var name by remember { mutableStateOf("") }
     var emoji by remember { mutableStateOf(firstFree) }
@@ -2528,12 +2589,13 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
 
 @Composable
 private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCategory, onDismiss: () -> Unit) {
-    val taken = vm.work.finCategories.filter { it.income == c.income && it.id != c.id }.map { it.emoji }.toSet()
+    val taken = vm.work.finCategories.filter { it.id != c.id }.map { it.emoji }.toSet()
     var name by remember { mutableStateOf(c.name) }
     var emoji by remember { mutableStateOf(c.emoji) }
     val w = vm.work
     val used = w.transactions.any { it.categoryId == c.id } || w.budgets.any { it.categoryId == c.id } ||
         w.recurrings.any { it.categoryId == c.id }
+    var confirmDelete by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(c.emoji + " " + c.name) },
@@ -2546,7 +2608,7 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
                 CatIconPicker(emoji, taken) { emoji = it }
                 Text(
-                    if (used) "Категория используется в операциях, бюджетах или платежах — её можно скрыть, но не удалить."
+                    if (used) "Категория используется в операциях, бюджетах или платежах. При удалении операции останутся без категории, а бюджеты и правила для неё будут удалены."
                     else "Категория не используется — её можно удалить.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2568,13 +2630,31 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
                     }
                     onDismiss()
                 }) { Text(if (c.archived) "Показать" else "Скрыть") }
-                if (!used) TextButton(onClick = {
-                    vm.updateWork { ws -> ws.copy(finCategories = ws.finCategories.filter { it.id != c.id }) }
-                    onDismiss()
-                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = onDismiss) { Text("Отмена") }
             }
         },
+    )
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Удалить категорию «${c.name}»?") },
+        text = { Text("Операции этой категории останутся, но станут «Без категории». Бюджеты и правила категории будут удалены. Действие нельзя отменить.") },
+        confirmButton = {
+            TextButton(onClick = {
+                vm.updateWork { ws ->
+                    ws.copy(
+                        finCategories = ws.finCategories.filter { it.id != c.id },
+                        transactions = ws.transactions.map { if (it.categoryId == c.id) it.copy(categoryId = null) else it },
+                        budgets = ws.budgets.filter { it.categoryId != c.id },
+                        recurrings = ws.recurrings.map { if (it.categoryId == c.id) it.copy(categoryId = null) else it },
+                        catRules = ws.catRules.filter { it.categoryId != c.id },
+                    )
+                }
+                vm.message = "Категория удалена; операции перенесены в «Без категории»"
+                onDismiss()
+            }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
     )
 }
 
