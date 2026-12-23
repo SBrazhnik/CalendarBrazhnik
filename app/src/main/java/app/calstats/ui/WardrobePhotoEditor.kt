@@ -37,7 +37,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 
 private fun transformWardrobePhoto(src: Bitmap, rotation: Int, brightness: Float, square: Boolean): Bitmap {
@@ -78,11 +80,24 @@ fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (Str
     var rotation by remember(path) { mutableStateOf(0) }
     var brightness by remember(path) { mutableStateOf(0f) }
     var square by remember(path) { mutableStateOf(false) }
+    var removeBg by remember(path) { mutableStateOf(false) }
+    var cutout by remember(path) { mutableStateOf<Bitmap?>(null) }
+    var cutBusy by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(path) { source = loadWardrobeBitmap(ctx, path, 2) }
-    val preview = remember(source, rotation, brightness, square) {
-        source?.let { transformWardrobePhoto(it, rotation, brightness, square) }
+    LaunchedEffect(removeBg, source) {
+        val current = source
+        if (removeBg && current != null) {
+            cutBusy = true
+            cutout = withContext(Dispatchers.Default) { runCatching { removePlainBackground(current) }.getOrNull() }
+            cutBusy = false
+        } else {
+            cutout = null
+        }
+    }
+    val preview = remember(source, cutout, rotation, brightness, square) {
+        (cutout ?: source)?.let { transformWardrobePhoto(it, rotation, brightness, square) }
     }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -94,10 +109,11 @@ fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (Str
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = { rotation = (rotation + 90) % 360 }) { Text("Повернуть 90°") }
                     FilterChip(square, { square = !square }, label = { Text("Квадрат") })
+                    FilterChip(removeBg, { removeBg = !removeBg }, label = { Text(if (cutBusy) "Удаляю фон…" else "Удалить фон") })
                 }
                 Text("Яркость: ${brightness.toInt()}", style = MaterialTheme.typography.labelLarge)
                 Slider(value = brightness, onValueChange = { brightness = it }, valueRange = -80f..80f)
-                Text("Обработка выполняется локально на телефоне. Исходное фото не меняется — сохраняется новая копия.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Обработка выполняется локально на телефоне. Удаление фона — по однотонному цвету от краёв (без сети и ML-модели); лучше работает на простом фоне. Исходное фото не меняется — сохраняется новая копия.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -107,7 +123,7 @@ fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (Str
                 busy = true
                 error = null
                 scope.launch {
-                    val saved = saveWardrobeBitmap(ctx, bmp)
+                    val saved = saveWardrobeBitmap(ctx, bmp, png = removeBg && cutout != null)
                     if (saved != null) onSaved(saved) else error = "Не удалось сохранить фото"
                     busy = false
                     if (saved != null) onDismiss()

@@ -31,10 +31,10 @@ suspend fun loadWardrobeBitmap(ctx: Context, path: String, sample: Int = 4): Bit
     }.getOrNull()
 }
 
-suspend fun saveWardrobeBitmap(ctx: Context, bmp: Bitmap): String? = withContext(Dispatchers.IO) {
+suspend fun saveWardrobeBitmap(ctx: Context, bmp: Bitmap, png: Boolean = false): String? = withContext(Dispatchers.IO) {
     runCatching {
         val bytes = java.io.ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 88, bytes)
+        bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 88, bytes)
         val dest = wardrobePhotoFile(ctx)
         AtRestFiles.writeFromStream(ctx, dest, bytes.toByteArray().inputStream(), 10L * 1024 * 1024)
         dest.relativeTo(ctx.filesDir).path
