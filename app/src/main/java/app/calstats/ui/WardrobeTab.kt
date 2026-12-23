@@ -2,13 +2,18 @@
 
 package app.calstats.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,9 +30,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +49,9 @@ import app.calstats.work.PersonSize
 import app.calstats.work.SplitMath
 import app.calstats.work.newId
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** «Гардероб»: одежда и обувь — стоимость, сезон, сколько раз носили и цена одной носки. */
 @Composable
@@ -139,6 +149,9 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (g.photo.isNotBlank()) {
+                            WardrobePhoto(g.photo, Modifier.padding(end = 10.dp).size(48.dp).clip(RoundedCornerShape(8.dp)))
+                        }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 g.name + if (g.color.isNotBlank()) " · ${g.color}" else "",
@@ -146,6 +159,7 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             )
                             Text(
                                 listOfNotNull(
+                                    g.brand.takeIf { it.isNotBlank() }?.let { "бренд $it" },
                                     g.category, g.season,
                                     g.personId.takeIf { it.isNotBlank() }?.let { pid -> w.personSizes.firstOrNull { it.id == pid }?.name },
                                     g.size.takeIf { it.isNotBlank() }?.let { "размер $it" },
@@ -295,12 +309,48 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
     var bought by remember { mutableStateOf(g.bought?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
     var note by remember { mutableStateOf(g.note) }
     var personId by remember { mutableStateOf(g.personId) }
+    var brand by remember { mutableStateOf(g.brand) }
+    var photo by remember { mutableStateOf(g.photo) }
+    var photoUrl by remember { mutableStateOf("") }
+    var photoBusy by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            photoBusy = true
+            photoError = null
+            scope.launch {
+                val path = copyWardrobePhoto(ctx, uri)
+                if (path != null) photo = path else photoError = "Не удалось сохранить фото"
+                photoBusy = false
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Вещь" else "Новая вещь") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название: куртка, кроссовки…") }, singleLine = true)
+                OutlinedTextField(brand, { brand = it }, label = { Text("Производитель / бренд") }, singleLine = true)
+                if (photo.isNotBlank()) {
+                    WardrobePhoto(photo, Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(10.dp)))
+                    TextButton(onClick = { photo = "" }) { Text("Убрать фото") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(enabled = !photoBusy, onClick = { pickPhoto.launch("image/*") }) { Text("Выбрать фото из галереи") }
+                }
+                OutlinedTextField(photoUrl, { photoUrl = it }, label = { Text("Ссылка на фото из интернета") }, singleLine = true)
+                OutlinedButton(enabled = !photoBusy && photoUrl.isNotBlank(), onClick = {
+                    photoBusy = true
+                    photoError = null
+                    scope.launch {
+                        val path = downloadWardrobePhoto(ctx, photoUrl)
+                        if (path != null) { photo = path; photoUrl = "" } else photoError = "Не удалось скачать фото по ссылке"
+                        photoBusy = false
+                    }
+                }) { Text(if (photoBusy) "Загрузка…" else "Скачать фото по ссылке") }
+                photoError?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
                 if (vm.work.personSizes.isNotEmpty()) {
                     Text("Член семьи", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -344,6 +394,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
                     val item = g.copy(
                         name = name.trim(), category = category, season = season, color = color.trim(), size = size.trim(),
                         price = SplitMath.parse(price) ?: 0, bought = bought?.toString(), note = note.trim(), personId = personId,
+                        brand = brand.trim(), photo = photo,
                     )
                     if (ws.wardrobe.any { it.id == item.id }) ws.copy(wardrobe = ws.wardrobe.map { if (it.id == item.id) item else it })
                     else ws.copy(wardrobe = ws.wardrobe + item)
