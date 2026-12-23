@@ -670,6 +670,52 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                     Text("Выгрузить события в CSV")
                 }
             }
+            Section("Финансы") {
+                Text(
+                    "Категории расходов и доходов относятся к настройкам финансов, а не к ежедневному обзору. Здесь же можно вернуться к их значкам, цветам, скрытию и добавлению.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = { vm.push(app.calstats.Screen.FinanceCategories) }) {
+                    Text("Категории расходов и доходов →")
+                }
+                OutlinedButton(onClick = {
+                    vm.pop()
+                    vm.tab = app.calstats.Tab.FINANCE
+                }) { Text("Открыть финансы →") }
+                Text("Счета, бюджеты, долги, платежи, цели и настройка обзора — в самом модуле «Финансы». Здесь — категории и их значки/цвета/скрытие.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Section("Журнал ошибок") {
+                var crash by remember { mutableStateOf(app.calstats.CrashLog.read(ctx)) }
+                val crashText = crash
+                if (crashText == null) {
+                    Text("Ошибок не зафиксировано. Если приложение аварийно закроется, здесь появится версия, модель телефона, последний экран и стек ошибки.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(crashText.lines().take(14).joinToString("\n"), style = MaterialTheme.typography.labelSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                .setPrimaryClip(android.content.ClipData.newPlainText("crash", crashText))
+                        }) { Text("Скопировать") }
+                        TextButton(onClick = { app.calstats.CrashLog.clear(ctx); crash = null }) { Text("Очистить") }
+                    }
+                }
+            }
+            Section("Доступность и производительность") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Уменьшить анимации", style = MaterialTheme.typography.bodyMedium)
+                        Text("Переходы между разделами будут мгновенными — полезно при чувствительности к движению и на слабых телефонах.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = vm.reduceMotion, onCheckedChange = { vm.changeReduceMotion(it) })
+                }
+                Text("Плитки Главной теперь озвучиваются со своим значением: название, число, подпись.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Section("Права на уровне модулей") {
+                var show by remember { mutableStateOf(false) }
+                Text("Кому открыть доступ: выберите раздел, номер телефона и роль. Права хранятся на сервере.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { show = true }) { Text("Открыть права разделов") }
+                if (show) ModuleAccessDialog(vm) { show = false }
+            }
             Spacer(Modifier.height(24.dp))
           }
         }
@@ -716,52 +762,6 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
             },
             dismissButton = { TextButton(onClick = { pendingPassRestore = null }) { Text("Отмена") } },
         )
-    }
-
-    Section("Финансы") {
-        Text(
-            "Категории расходов и доходов относятся к настройкам финансов, а не к ежедневному обзору. Здесь же можно вернуться к их значкам, цветам, скрытию и добавлению.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        OutlinedButton(onClick = { vm.push(app.calstats.Screen.FinanceCategories) }) {
-            Text("Категории расходов и доходов →")
-        }
-        Text("Общие расходы с близкими — отдельный модуль в меню, он не входит в личные финансы и счета.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    Section("Журнал ошибок") {
-        var crash by remember { mutableStateOf(app.calstats.CrashLog.read(ctx)) }
-        val crashText = crash
-        if (crashText == null) {
-            Text("Ошибок не зафиксировано. Если приложение аварийно закроется, здесь появится версия, модель телефона, последний экран и стек ошибки.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            Text(crashText.lines().take(14).joinToString("\n"), style = MaterialTheme.typography.labelSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = {
-                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("crash", crashText))
-                }) { Text("Скопировать") }
-                TextButton(onClick = { app.calstats.CrashLog.clear(ctx); crash = null }) { Text("Очистить") }
-            }
-        }
-    }
-
-    Section("Доступность и производительность") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Уменьшить анимации", style = MaterialTheme.typography.bodyMedium)
-                Text("Переходы между разделами будут мгновенными — полезно при чувствительности к движению и на слабых телефонах.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = vm.reduceMotion, onCheckedChange = { vm.changeReduceMotion(it) })
-        }
-        Text("Плитки Главной теперь озвучиваются со своим значением: название, число, подпись.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    Section("Права на уровне модулей") {
-        var show by remember { mutableStateOf(false) }
-        Text("Кому открыть доступ: выберите раздел, номер телефона и роль. Права хранятся на сервере.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = { show = true }) { Text("Открыть права разделов") }
-        if (show) ModuleAccessDialog(vm) { show = false }
     }
 
     if (askBackupPass) {
