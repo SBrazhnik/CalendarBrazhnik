@@ -33,6 +33,7 @@ import app.calstats.ModuleAccess
 import app.calstats.ModuleAccessGrant
 import app.calstats.ModuleData
 import app.calstats.ModuleDataInfo
+import app.calstats.work.ModuleSnapshots
 import app.calstats.work.ShoppingModule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -95,12 +96,12 @@ fun ModuleAccessDialog(vm: MainViewModel, onClose: () -> Unit) {
                     FilterChip(role == "edit", { role = "edit" }, label = { Text("Редактировать") })
                 }
                 OutlinedButton(enabled = !busy && phone.isNotBlank(), onClick = {
-                    val shoppingSnapshot = ShoppingModule.encode(ShoppingModule.snapshot(vm.work))
+                    val snapshot = ModuleSnapshots.snapshot(vm.work, module)
                     op("Приглашение") {
                         ModuleAccess.invite(ctx, module, phone, role)
-                        if (module == "shopping") {
-                            val cur = ModuleData.list(ctx).items.firstOrNull { it.ownerId == myId && it.module == "shopping" }
-                            ModuleData.save(ctx, "shopping", myId, cur?.version ?: 0, shoppingSnapshot)
+                        if (snapshot != null) {
+                            val cur = ModuleData.list(ctx).items.firstOrNull { it.ownerId == myId && it.module == module }
+                            ModuleData.save(ctx, module, myId, cur?.version ?: 0, snapshot)
                         }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Открыть доступ · ${moduleAccessTitle(module)}") }
@@ -123,17 +124,22 @@ fun ModuleAccessDialog(vm: MainViewModel, onClose: () -> Unit) {
                 incoming.forEach { g ->
                     Text("${g.ownerName} открыл(а) «${moduleAccessTitle(g.module)}» · ${if (g.role == "edit") "редактирование" else "просмотр"}", style = MaterialTheme.typography.bodyMedium)
                 }
-                val shopping = dataItems.filter { it.module == "shopping" }
-                Text("Общие покупки (пилот синхронизации)", style = MaterialTheme.typography.titleMedium)
-                if (shopping.isEmpty()) Text("Снимков покупок пока нет. Откройте доступ к разделу «Покупки» или загрузите свой снимок.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val myShoppingShared = items.any { it.ownerId == myId && it.module == "shopping" }
-                if (myShoppingShared) TextButton(enabled = !busy, onClick = {
-                    val snap = ShoppingModule.encode(ShoppingModule.snapshot(vm.work))
-                    op("Загрузка покупок") {
-                        val cur = ModuleData.list(ctx).items.firstOrNull { it.ownerId == myId && it.module == "shopping" }
-                        ModuleData.save(ctx, "shopping", myId, cur?.version ?: 0, snap)
+                val ownerShared = items.filter { it.ownerId == myId && it.module in ModuleSnapshots.SUPPORTED }.map { it.module }.distinct()
+                if (ownerShared.isNotEmpty()) {
+                    Text("Загрузить мои текущие данные", style = MaterialTheme.typography.labelLarge)
+                    ownerShared.forEach { m ->
+                        TextButton(enabled = !busy, onClick = {
+                            val snap = ModuleSnapshots.snapshot(vm.work, m) ?: return@TextButton
+                            op("Загрузка: ${moduleAccessTitle(m)}") {
+                                val cur = ModuleData.list(ctx).items.firstOrNull { it.ownerId == myId && it.module == m }
+                                ModuleData.save(ctx, m, myId, cur?.version ?: 0, snap)
+                            }
+                        }) { Text("Обновить снимок: ${moduleAccessTitle(m)}") }
                     }
-                }) { Text("Загрузить мои текущие покупки") }
+                }
+                val shopping = dataItems.filter { it.module == "shopping" }
+                Text("Общие разделы (снимки данных)", style = MaterialTheme.typography.titleMedium)
+                if (shopping.isEmpty() && dataItems.none { it.module in ModuleSnapshots.SUPPORTED }) Text("Снимков пока нет. Откройте доступ к разделу или загрузите свои данные.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 shopping.forEach { info ->
                     val sd = ShoppingModule.decode(info.data)
                     if (sd != null) {
@@ -155,6 +161,13 @@ fun ModuleAccessDialog(vm: MainViewModel, onClose: () -> Unit) {
                             }
                         }
                     }
+                }
+                dataItems.filter { it.module in ModuleSnapshots.SUPPORTED && it.module != "shopping" }.forEach { info ->
+                    val lines = ModuleSnapshots.lines(info.data, info.module)
+                    Text("${moduleAccessTitle(info.module)} · ${info.ownerName} · ${if (info.role == "edit") "редактирование" else "только смотреть"} · записей: ${lines.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (lines.isEmpty()) Text("Снимок пуст", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    lines.take(8).forEach { line -> Text("• $line", style = MaterialTheme.typography.bodySmall) }
+                    if (lines.size > 8) Text("и ещё ${lines.size - 8}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
