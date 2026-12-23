@@ -177,6 +177,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Старые открытые фото и документы шифруются при первом запуске (ключ Android Keystore).
         viewModelScope.launch(Dispatchers.IO) { runCatching { AtRestFiles.migrate(getApplication<Application>()) } }
         NoteOcrScheduler.schedule(app)
+        ChatNotify.schedule(app)
     }
 
     val zone: ZoneId get() = ZoneId.systemDefault()
