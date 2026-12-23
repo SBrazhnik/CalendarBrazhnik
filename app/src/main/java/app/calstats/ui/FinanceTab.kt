@@ -383,6 +383,7 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
                 when (view) {
                     "OVERVIEW" -> {
                         overview(vm, range, onTx = { txSheet = it }, onView = { view = it }, onCustomize = { finOverviewSettings = true })
+                        item(key = "ai_finance") { AiAdviceCard(vm, "finance", "Спросить ИИ о финансах") }
                     }
                     "EXP", "INC" -> transactions(vm, range, view, showTransfers, { showTransfers = it }) { txSheet = it }
                     "DEBTS" -> debtsSection(vm, onDebt = { debtDialog = it }, onParty = { partyDialog = it }, onOpen = { debtSheet = it.id }, onAccount = { accountDialog = it })
