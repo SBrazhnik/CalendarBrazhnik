@@ -420,6 +420,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         "Здоровье: шаги ${h.steps.getOrElse(i) { 0 }}, сон ${h.sleepMin.getOrElse(i) { 0 }} мин" +
                             (h.restingHr?.let { ", пульс в покое $it" } ?: "") + (h.weightKg?.let { ", вес $it кг" } ?: ""),
                     )
+                    val from = (i - 6).coerceAtLeast(0)
+                    val recent = from..i
+                    appendLine("Здоровье по дням за последние ${recent.count()} дн.: " + recent.joinToString("; ") { idx ->
+                        "${h.days.getOrNull(idx)} шаги ${h.steps.getOrElse(idx) { 0 }}, сон ${h.sleepMin.getOrElse(idx) { 0 }} мин"
+                    })
+                    val stepVals = recent.map { h.steps.getOrElse(it) { 0 } }.filter { it > 0 }
+                    val sleepVals = recent.map { h.sleepMin.getOrElse(it) { 0 } }.filter { it > 0 }
+                    if (stepVals.isNotEmpty() || sleepVals.isNotEmpty()) {
+                        appendLine("Среднее за эти дни: шаги ${if (stepVals.isEmpty()) "нет данных" else stepVals.average().toInt().toString()}, сон ${if (sleepVals.isEmpty()) "нет данных" else sleepVals.average().toInt().toString() + " мин"}.")
+                    }
+                    appendLine("Используй эти дневные данные для вопросов вроде «сколько шагов за 4 дня» или «сколько вчера прошёл». Давай полезные бытовые советы по сну, шагам, питанию и тренировкам на основе этих цифр и целей; не ставь медицинских диагнозов и честно говори, если данных мало.")
                 }
             }
         }
