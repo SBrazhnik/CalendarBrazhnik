@@ -24,6 +24,23 @@ import java.net.URL
 private fun wardrobePhotoFile(ctx: Context): File =
     File(ctx.filesDir, "wardrobe/${newId()}.jpg").apply { parentFile?.mkdirs() }
 
+suspend fun loadWardrobeBitmap(ctx: Context, path: String, sample: Int = 4): Bitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        val file = AtRestFiles.materialize(ctx, File(ctx.filesDir, path))
+        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+    }.getOrNull()
+}
+
+suspend fun saveWardrobeBitmap(ctx: Context, bmp: Bitmap): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val bytes = java.io.ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 88, bytes)
+        val dest = wardrobePhotoFile(ctx)
+        AtRestFiles.writeFromStream(ctx, dest, bytes.toByteArray().inputStream(), 10L * 1024 * 1024)
+        dest.relativeTo(ctx.filesDir).path
+    }.getOrNull()
+}
+
 fun wardrobeCameraFile(ctx: Context): File =
     File(ctx.cacheDir, "camera/wardrobe_${newId()}.jpg").apply { parentFile?.mkdirs() }
 
@@ -62,13 +79,6 @@ suspend fun downloadWardrobePhoto(ctx: Context, url: String): String? = withCont
 @Composable
 fun WardrobePhoto(path: String, modifier: Modifier) {
     val ctx = LocalContext.current
-    val bmp by produceState<Bitmap?>(null, path) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val file = AtRestFiles.materialize(ctx, File(ctx.filesDir, path))
-                BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 })
-            }.getOrNull()
-        }
-    }
+    val bmp by produceState<Bitmap?>(null, path) { value = loadWardrobeBitmap(ctx, path) }
     bmp?.let { Image(it.asImageBitmap(), "Фото вещи", modifier, contentScale = ContentScale.Crop) }
 }

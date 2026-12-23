@@ -315,6 +315,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
     var photoUrl by remember { mutableStateOf("") }
     var photoBusy by remember { mutableStateOf(false) }
     var photoError by remember { mutableStateOf<String?>(null) }
+    var editPhoto by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -351,7 +352,10 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
                 OutlinedTextField(brand, { brand = it }, label = { Text("Производитель / бренд") }, singleLine = true)
                 if (photo.isNotBlank()) {
                     WardrobePhoto(photo, Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(10.dp)))
-                    TextButton(onClick = { photo = "" }) { Text("Убрать фото") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { editPhoto = true }) { Text("Обработать фото") }
+                        TextButton(onClick = { photo = "" }) { Text("Убрать фото") }
+                    }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(enabled = !photoBusy, onClick = { pickPhoto.launch("image/*") }) { Text("Выбрать фото из галереи") }
@@ -438,6 +442,12 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
             }
         },
     )
+    if (editPhoto && photo.isNotBlank()) {
+        WardrobePhotoEditorDialog(photo, onDismiss = { editPhoto = false }) { newPhoto ->
+            photo = newPhoto
+            editPhoto = false
+        }
+    }
 }
 
 /** Карточка человека: размеры одежды/обуви, объёмы и длины. */
