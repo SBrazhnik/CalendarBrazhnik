@@ -189,6 +189,10 @@ fun ChatTab(vm: MainViewModel, snackbar: SnackbarHostState) {
 @Composable
 private fun ChatContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     val ctx = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        app.calstats.ChatNotify.chatVisible = true
+        onDispose { app.calstats.ChatNotify.chatVisible = false }
+    }
     val scope = rememberCoroutineScope()
     var loggedIn by remember { mutableStateOf(Cloud.loggedIn(ctx)) }
     var inbox by remember { mutableStateOf<Messenger.Inbox?>(null) }
