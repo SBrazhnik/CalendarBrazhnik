@@ -124,12 +124,12 @@ fun ModuleIcon(t: Tab, selected: Boolean = false, size: Dp = 24.dp, tint: Color?
         Tab.GOALS -> R.drawable.ic_m_goals
         Tab.JOURNAL -> R.drawable.ic_m_journal
         Tab.CAR -> R.drawable.ic_m_car
-        Tab.HOME_UTIL -> R.drawable.ic_m_home
+        Tab.HOME_UTIL -> R.drawable.ic_m_homes
         Tab.PETS -> R.drawable.ic_m_pets
         Tab.PROPERTY -> R.drawable.ic_m_home_util
-        Tab.PANTRY -> R.drawable.ic_m_meals
+        Tab.PANTRY -> R.drawable.ic_m_pantry
         Tab.FAMILY -> R.drawable.ic_group
-        Tab.AI -> R.drawable.ic_m_analysis
+        Tab.AI -> R.drawable.ic_m_ai
     Tab.WARDROBE -> R.drawable.ic_m_wardrobe
         Tab.MONEY -> R.drawable.ic_m_money
         Tab.ANALYSIS -> R.drawable.ic_m_analysis
