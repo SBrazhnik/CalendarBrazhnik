@@ -25,16 +25,17 @@ private fun wardrobePhotoFile(ctx: Context): File =
     File(ctx.filesDir, "wardrobe/${newId()}.jpg").apply { parentFile?.mkdirs() }
 
 suspend fun loadWardrobeBitmap(ctx: Context, path: String, sample: Int = 4): Bitmap? = withContext(Dispatchers.IO) {
-    runCatching {
+    fun decode(s: Int): Bitmap? = runCatching {
         val file = AtRestFiles.materialize(ctx, File(ctx.filesDir, path))
-        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = s })
     }.getOrNull()
+    decode(sample) ?: if (sample == 1) decode(2) else null
 }
 
 suspend fun saveWardrobeBitmap(ctx: Context, bmp: Bitmap, png: Boolean = false): String? = withContext(Dispatchers.IO) {
     runCatching {
         val bytes = java.io.ByteArrayOutputStream()
-        bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 88, bytes)
+        bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 95, bytes)
         val dest = wardrobePhotoFile(ctx)
         AtRestFiles.writeFromStream(ctx, dest, bytes.toByteArray().inputStream(), 10L * 1024 * 1024)
         dest.relativeTo(ctx.filesDir).path
