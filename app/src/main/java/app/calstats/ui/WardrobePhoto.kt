@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +23,12 @@ import java.net.URL
 
 private fun wardrobePhotoFile(ctx: Context): File =
     File(ctx.filesDir, "wardrobe/${newId()}.jpg").apply { parentFile?.mkdirs() }
+
+fun wardrobeCameraFile(ctx: Context): File =
+    File(ctx.cacheDir, "camera/wardrobe_${newId()}.jpg").apply { parentFile?.mkdirs() }
+
+fun wardrobeCameraUri(ctx: Context, file: File): Uri =
+    FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
 
 /** Сохраняет выбранное из галереи фото вещи в зашифрованную папку приложения. */
 suspend fun copyWardrobePhoto(ctx: Context, uri: Uri): String? = withContext(Dispatchers.IO) {

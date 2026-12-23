@@ -49,6 +49,7 @@ import app.calstats.work.PersonSize
 import app.calstats.work.SplitMath
 import app.calstats.work.newId
 import java.time.LocalDate
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -326,6 +327,21 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
             }
         }
     }
+    var cameraFile by remember { mutableStateOf<File?>(null) }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val file = cameraFile
+        cameraFile = null
+        if (ok && file != null) {
+            photoBusy = true
+            photoError = null
+            scope.launch {
+                val path = copyWardrobePhoto(ctx, android.net.Uri.fromFile(file))
+                file.delete()
+                if (path != null) photo = path else photoError = "Не удалось сохранить фото"
+                photoBusy = false
+            }
+        } else file?.delete()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (exists) "Вещь" else "Новая вещь") },
@@ -337,8 +353,13 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
                     WardrobePhoto(photo, Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(10.dp)))
                     TextButton(onClick = { photo = "" }) { Text("Убрать фото") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(enabled = !photoBusy, onClick = { pickPhoto.launch("image/*") }) { Text("Выбрать фото из галереи") }
+                    OutlinedButton(enabled = !photoBusy, onClick = {
+                        val f = wardrobeCameraFile(ctx)
+                        cameraFile = f
+                        takePhoto.launch(wardrobeCameraUri(ctx, f))
+                    }) { Text("Сфотографировать") }
                 }
                 OutlinedTextField(photoUrl, { photoUrl = it }, label = { Text("Ссылка на фото из интернета") }, singleLine = true)
                 OutlinedButton(enabled = !photoBusy && photoUrl.isNotBlank(), onClick = {
