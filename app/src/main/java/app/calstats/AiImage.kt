@@ -2,6 +2,10 @@ package app.calstats
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -17,8 +21,22 @@ object AiImage {
         size: String,
         filename: String = "photo.png",
         mime: String = "image/png",
+        ctx: android.content.Context? = null,
     ): ByteArray = withContext(Dispatchers.IO) {
-        if (key.isBlank()) throw IllegalStateException("Нужен ключ OpenAI API в настройках помощника")
+        // Если своего OpenAI-ключа нет — идём через общий серверный прокси zritm.ru (нужен вход).
+        val isOpenAi = endpoint.contains("api.openai.com", ignoreCase = true)
+        if (ctx != null && Cloud.loggedIn(ctx) && (key.isBlank() || !isOpenAi)) {
+            val obj = Cloud.request(ctx, "ai_image", buildJsonObject {
+                put("image", android.util.Base64.encodeToString(image, android.util.Base64.NO_WRAP))
+                put("mime", mime)
+                put("prompt", prompt)
+                put("size", size)
+            }.toString(), gzip = true)
+            val b64 = obj["b64_json"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (b64.isBlank()) throw IllegalStateException("Сервер не вернул изображение")
+            return@withContext android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        }
+        if (key.isBlank()) throw IllegalStateException("Нужен ключ OpenAI API в настройках помощника или вход в zritm.ru")
         var base = endpoint.trim().trimEnd('/')
         if (base.endsWith("/chat/completions")) base = base.removeSuffix("/chat/completions")
         if (base.isBlank()) base = "https://api.openai.com/v1"

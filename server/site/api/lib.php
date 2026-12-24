@@ -334,6 +334,11 @@ function ai_key(): string {
     $k = meta_get('ai_key');
     return $k !== '' ? $k : (string) (cfg()['ai_key'] ?? '');
 }
+/** Ключ OpenAI для серверной обработки фото; хранится в config.php (секрет IMAGE_AI_KEY) или zr_meta. */
+function image_ai_key(): string {
+    $k = meta_get('image_ai_key');
+    return $k !== '' ? $k : (string) (cfg()['image_ai_key'] ?? '');
+}
 function storage_of(int $uid): string {
     $st = db()->prepare('SELECT storage FROM zr_users WHERE id = ?');
     $st->execute([$uid]);

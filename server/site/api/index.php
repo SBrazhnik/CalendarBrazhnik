@@ -1043,6 +1043,52 @@ switch ($route) {
     }
 
     // ---------- общий ключ ИИ для «Помощника»: один ключ на сервере, свой ключ в приложении важнее ----------
+    case 'ai_image': {
+        if ($method !== 'POST') fail(405, 'Нужен POST');
+        $u = auth();
+        $key = image_ai_key();
+        if ($key === '') fail(503, 'Ключ обработки фото не задан на сервере');
+        limit('ai_image:' . $u['id'], 20, 3600);
+        $b = body();
+        $b64 = (string) ($b['image'] ?? '');
+        $prompt = clean_text($b['prompt'] ?? '', 2000);
+        if ($b64 === '' || $prompt === '') fail(400, 'Нужны фото и инструкция');
+        if (strlen($b64) > 8000000) fail(413, 'Фото слишком большое');
+        $raw = base64_decode(preg_replace('~^data:[^,]+,~', '', $b64), true);
+        if ($raw === false || strlen($raw) < 100) fail(400, 'Некорректное фото');
+        if (!function_exists('curl_init')) fail(500, 'На сервере нет cURL');
+        $mime = (string) ($b['mime'] ?? 'image/png');
+        $names = ['image/png' => 'photo.png', 'image/jpeg' => 'photo.jpg', 'image/webp' => 'photo.webp'];
+        if (!isset($names[$mime])) fail(415, 'Поддерживаются PNG, JPEG и WebP');
+        $size = (string) ($b['size'] ?? '1024x1024');
+        if (!in_array($size, ['1024x1024', '1024x1536', '1536x1024'], true)) $size = '1024x1024';
+        $model = preg_replace('~[^a-zA-Z0-9._/-]~', '', meta_get('image_ai_model', 'gpt-image-2'));
+        if ($model === '') $model = 'gpt-image-2';
+        $tmp = tempnam(sys_get_temp_dir(), 'zrimg');
+        if ($tmp === false || file_put_contents($tmp, $raw) === false) fail(500, 'Не удалось сохранить фото для обработки');
+        $ch = curl_init('https://api.openai.com/v1/images/edits');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => ['model' => $model, 'image' => new CURLFile($tmp, $mime, $names[$mime]), 'prompt' => $prompt, 'size' => $size],
+            CURLOPT_TIMEOUT => 180, CURLOPT_CONNECTTIMEOUT => 15,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key, 'Accept: application/json'],
+        ]);
+        $resp = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        @unlink($tmp);
+        if ($resp === false) fail(502, 'Не удалось обратиться к OpenAI: ' . $err);
+        $j = json_decode((string) $resp, true);
+        if ($code < 200 || $code >= 300) {
+            $msg = is_array($j) && isset($j['error']['message']) ? (string) $j['error']['message'] : 'HTTP ' . $code;
+            fail(502, 'Image API: ' . mb_substr($msg, 0, 300));
+        }
+        $outb64 = is_array($j) ? (string) ($j['data'][0]['b64_json'] ?? '') : '';
+        if ($outb64 === '') fail(502, 'Image API не вернул изображение');
+        out(['ok' => true, 'b64_json' => $outb64]);
+    }
+
     case 'ai': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
         $u = auth();
@@ -1342,6 +1388,8 @@ switch ($route) {
         if (isset($b['thanks_text'])) meta_set('thanks_text', clean_text($b['thanks_text'], 250));
         if (isset($b['kp_key'])) meta_set('kp_key', preg_replace('~[^a-zA-Z0-9-]~', '', (string) $b['kp_key']));
         if (array_key_exists('ai_key', $b)) meta_set('ai_key', trim((string) $b['ai_key']));
+        if (array_key_exists('image_ai_key', $b)) meta_set('image_ai_key', trim((string) $b['image_ai_key']));
+        if (isset($b['image_ai_model'])) meta_set('image_ai_model', preg_replace('~[^a-zA-Z0-9._/-]~', '', (string) $b['image_ai_model']));
         if (isset($b['ai_model'])) meta_set('ai_model', preg_replace('~[^a-zA-Z0-9._/-]~', '', (string) $b['ai_model']));
         out(['ok' => true]);
     }
