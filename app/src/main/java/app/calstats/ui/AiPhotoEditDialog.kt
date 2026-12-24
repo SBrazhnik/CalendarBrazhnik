@@ -68,7 +68,7 @@ fun AiPhotoEditDialog(
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 source?.let { Image(it.asImageBitmap(), "Фото для ИИ", Modifier.fillMaxWidth().heightIn(max = 180.dp).background(Color.Black), contentScale = ContentScale.Fit) }
                 OutlinedTextField(prompt, { prompt = it }, label = { Text("Что сделать с фото") }, minLines = 3, enabled = !busy)
-                Text("Фото отправится в OpenAI Images API. Нужен ключ OpenAI в настройках помощника (адрес https://api.openai.com/v1).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Фото отправится в OpenAI Images API. Если вы вошли в zritm.ru — работает общий серверный ключ; иначе нужен ключ OpenAI в настройках помощника.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -84,7 +84,7 @@ fun AiPhotoEditDialog(
                             bmp.height > bmp.width * 1.15 -> "1024x1536"
                             else -> "1024x1024"
                         }
-                        val result = withContext(Dispatchers.IO) { AiImage.edit(vm.aiEndpoint, vm.aiKey, prompt.trim(), bytes, size) }
+                        val result = withContext(Dispatchers.IO) { AiImage.edit(vm.aiEndpoint, vm.aiKey, prompt.trim(), bytes, size, ctx = ctx) }
                         val edited = BitmapFactory.decodeByteArray(result, 0, result.size) ?: throw IllegalStateException("Не удалось прочитать ответ ИИ")
                         val saved = save(edited)
                         if (saved != null) onSaved(saved) else error = "Не удалось сохранить обработанное фото"
