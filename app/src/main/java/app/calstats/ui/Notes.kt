@@ -1058,6 +1058,7 @@ private fun RecordingBanner(onStop: () -> Unit) {
 private fun Attachments(vm: MainViewModel, n: Note, onDelete: (NoteFile) -> Unit) {
     val ctx = LocalContext.current
     var ask by remember { mutableStateOf<NoteFile?>(null) }
+    var aiFile by remember { mutableStateOf<NoteFile?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val imgs = n.files.filter { it.isImage }
         if (imgs.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1085,6 +1086,7 @@ private fun Attachments(vm: MainViewModel, n: Note, onDelete: (NoteFile) -> Unit
             confirmButton = { TextButton(onClick = { openFile(ctx, f); ask = null }) { Text("Открыть") } },
             dismissButton = {
                 Row {
+                    if (f.isImage) TextButton(onClick = { aiFile = f; ask = null }) { Text("✨ ИИ") }
                     TextButton(onClick = {
                         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", AtRestFiles.materialize(ctx, File(ctx.filesDir, f.path)))
                         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(f.mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name))
@@ -1092,6 +1094,32 @@ private fun Attachments(vm: MainViewModel, n: Note, onDelete: (NoteFile) -> Unit
                     }) { Text("Отправить") }
                     TextButton(onClick = { onDelete(f); ask = null }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                 }
+            },
+        )
+    }
+    aiFile?.let { file ->
+        AiPhotoEditDialog(
+            vm = vm,
+            path = file.path,
+            onDismiss = { aiFile = null },
+            save = { bmp ->
+                runCatching {
+                    val name = newId() + "-ai.jpg"
+                    val dest = File(RecorderService.dir(ctx, n.id), name)
+                    val bytes = java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
+                    AtRestFiles.writeFromStream(ctx, dest, bytes.inputStream(), 10L * 1024 * 1024)
+                    dest.relativeTo(ctx.filesDir).path
+                }.getOrNull()
+            },
+            onSaved = { newPath ->
+                vm.updateWork { ws ->
+                    ws.copy(notes = ws.notes.map { note ->
+                        if (note.id != n.id) note else note.copy(files = note.files.map { old ->
+                            if (old.id != file.id) old else old.copy(id = newId(), name = old.name + " (ИИ)", mime = "image/jpeg", path = newPath, size = File(ctx.filesDir, newPath).length())
+                        })
+                    })
+                }
+                aiFile = null
             },
         )
     }
