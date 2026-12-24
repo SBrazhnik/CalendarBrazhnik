@@ -458,7 +458,7 @@ fun ShoppingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             onDismissRequest = { newList = false },
             title = { Text("Новый список") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("🛒", "💊", "🧴", "🎁", "🏠", "👕", "🐾", "🧒", "🔧", "🌱").forEach { e ->
@@ -966,7 +966,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             onDismissRequest = { carDialog = null },
             title = { Text(if (exists) "Машина" else "Новая машина") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DropdownTabs(makes.keys.map { it to it }, brand, Modifier.weight(1f)) { b ->
                             brand = b
@@ -1038,6 +1038,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         var note by remember { mutableStateOf(e.note) }
         var toFinance by remember { mutableStateOf(!exists) }
         var unpaid by remember { mutableStateOf(e.unpaid) }
+        val needsKm = type in setOf(CarEventType.SERVICE, CarEventType.REPAIR, CarEventType.TIRES, CarEventType.FUEL)
         AlertDialog(
             onDismissRequest = { event = null },
             title = { Text(if (exists) "Запись" else "Новая запись") },
@@ -1048,7 +1049,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(cost, { cost = it }, Modifier.weight(1f), label = { Text("Сумма, ₽") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                        OutlinedTextField(km, { km = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Пробег, км") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        if (needsKm) OutlinedTextField(km, { km = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Пробег, км") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     }
                     if (type == CarEventType.FUEL) OutlinedTextField(liters, { liters = it }, label = { Text("Литров") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(note, { note = it }, label = { Text(if (type == CarEventType.FUEL) "АЗС (Лукойл, Газпром…)" else "Комментарий") }, singleLine = true)
@@ -1060,7 +1061,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val ne = e.copy(type = type, date = date.toString(), km = km.toIntOrNull(), cost = BankImport.parseAmount(cost) ?: 0,
+                    val ne = e.copy(type = type, date = date.toString(), km = if (needsKm) km.toIntOrNull() else null, cost = BankImport.parseAmount(cost) ?: 0,
                         liters = liters.replace(',', '.').toDoubleOrNull(), note = note.trim(), unpaid = type == CarEventType.FINE && unpaid)
                     vm.updateWork { w0 ->
                         var out = w0.copy(carEvents = if (exists) w0.carEvents.map { if (it.id == e.id) ne else it } else w0.carEvents + ne)

@@ -78,13 +78,15 @@ fun AiPhotoEditDialog(
                 busy = true; error = null
                 scope.launch {
                     try {
-                        val bytes = ByteArrayOutputStream().also { bmp.compress(CompressFormat.PNG, 100, it) }.toByteArray()
+                        val scale = (1280f / maxOf(bmp.width, bmp.height)).coerceAtMost(1f)
+                        val sendBmp = if (scale < 0.999f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp
+                        val bytes = ByteArrayOutputStream().also { sendBmp.compress(CompressFormat.JPEG, 88, it) }.toByteArray()
                         val size = when {
                             bmp.width > bmp.height * 1.15 -> "1536x1024"
                             bmp.height > bmp.width * 1.15 -> "1024x1536"
                             else -> "1024x1024"
                         }
-                        val result = withContext(Dispatchers.IO) { AiImage.edit(vm.aiEndpoint, vm.aiKey, prompt.trim(), bytes, size, ctx = ctx) }
+                        val result = withContext(Dispatchers.IO) { AiImage.edit(vm.aiEndpoint, vm.aiKey, prompt.trim(), bytes, size, filename = "photo.jpg", mime = "image/jpeg", ctx = ctx) }
                         val edited = BitmapFactory.decodeByteArray(result, 0, result.size) ?: throw IllegalStateException("Не удалось прочитать ответ ИИ")
                         val saved = save(edited)
                         if (saved != null) onSaved(saved) else error = "Не удалось сохранить обработанное фото"
