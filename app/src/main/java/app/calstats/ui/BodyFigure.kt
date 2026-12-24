@@ -1,6 +1,7 @@
 package app.calstats.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,8 +35,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.calstats.work.PersonSize
+import app.calstats.R
 
 data class BodyZone(val key: String, val label: String, val x: Float, val y: Float)
 
@@ -207,7 +211,12 @@ fun WardrobeSilhouetteCard(
             }
             Box(Modifier.fillMaxWidth().height(350.dp), contentAlignment = Alignment.Center) {
                 BoxWithConstraints(Modifier.width(180.dp).height(340.dp)) {
-                    BodyFigure(Modifier.fillMaxSize(), highlight = selected, gender = person.gender)
+                    Image(
+                        painterResource(if (person.gender.startsWith("Жен", ignoreCase = true)) R.drawable.body_female else R.drawable.body_male),
+                        contentDescription = "Растровый силуэт для мерок",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
                     BODY_ZONES.forEach { z ->
                         Box(
                             Modifier
