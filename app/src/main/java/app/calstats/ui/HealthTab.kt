@@ -115,7 +115,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
-internal enum class HView(val title: String) { TODAY("День"), HABITS("Привычки"), FOOD("Питание"), MENU("Меню"), BODY("Шаги"), SLEEPV("Сон"), TRAIN("Тренировки"), WEIGHT("Вес"), MEASURE("Замеры"), VITALS("Давление и анализы"), MEDS("Лекарства"), BREATH("Дыхание"), CYCLE("Цикл"), STATS("Статистика"), PROFILE("Профиль") }
+ internal enum class HView(val title: String) { TODAY("День"), HABITS("Привычки"), FOOD("Питание"), MENU("Меню"), BODY("Шаги"), SLEEPV("Сон"), TRAIN("Тренировки"), WEIGHT("Вес"), VITALS("Давление и анализы"), MEDS("Лекарства"), BREATH("Дыхание"), CYCLE("Цикл"), STATS("Статистика"), PROFILE("Профиль") }
 
 private val PROT = Color(0xFF4A6A8A)
 private val FAT = Color(0xFFC9A46A)
@@ -168,7 +168,6 @@ fun HealthTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 // Меню на неделю и рецепты (бывший модуль «Меню»)
                 HView.MENU -> androidx.compose.runtime.CompositionLocalProvider(LocalEmbedded provides true, LocalGroupTitle provides null, LocalModuleHeader provides null) { MealsTab(vm, snackbar) }
                 HView.BODY, HView.SLEEPV, HView.WEIGHT -> BodyView(vm, view, day, { day = it }) { weightDialog = day }
-                HView.MEASURE -> MeasureView(vm)
                 // Тренировки: модуль «Тренировки» целиком (программы, подходы, веса, рекорды) + сводка Samsung Health сверху
                 HView.TRAIN -> androidx.compose.runtime.CompositionLocalProvider(
                     LocalEmbedded provides true,
