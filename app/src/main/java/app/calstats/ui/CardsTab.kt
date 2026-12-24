@@ -389,6 +389,7 @@ private fun CardEditDialog(vm: MainViewModel, c: LoyaltyCard, onDismiss: () -> U
     var fmtMenu by remember { mutableStateOf(false) }
     var colors by remember { mutableStateOf(false) }
     var which by remember { mutableStateOf(0) }
+    var aiPhoto by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) saveImage(ctx, uri)?.let { if (which == 0) front = it else back = it }
     }
@@ -427,6 +428,10 @@ private fun CardEditDialog(vm: MainViewModel, c: LoyaltyCard, onDismiss: () -> U
                     OutlinedButton(onClick = { which = 0; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(if (front != null) "Лицо ✓" else "Фото лица") }
                     OutlinedButton(onClick = { which = 1; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(if (back != null) "Оборот ✓" else "Фото оборота") }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (front != null) TextButton(onClick = { which = 0; aiPhoto = true }) { Text("✨ ИИ лицо") }
+                    if (back != null) TextButton(onClick = { which = 1; aiPhoto = true }) { Text("✨ ИИ оборот") }
+                }
                 if (exists) TextButton(onClick = { vm.updateWork { w -> w.copy(cards = w.cards.filter { it.id != c.id }) }; onDismiss() }) {
                     Text("Удалить карту", color = MaterialTheme.colorScheme.error)
                 }
@@ -441,6 +446,27 @@ private fun CardEditDialog(vm: MainViewModel, c: LoyaltyCard, onDismiss: () -> U
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+    val aiPath = (if (which == 0) front else back)?.let { "cards/$it" }
+    if (aiPhoto && aiPath != null) {
+        AiPhotoEditDialog(
+            vm = vm,
+            path = aiPath,
+            onDismiss = { aiPhoto = false },
+            save = { bmp ->
+                runCatching {
+                    val name = app.calstats.work.newId() + ".jpg"
+                    val bytes = java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+                    AtRestFiles.writeBytes(ctx, File(cardsDir(ctx), name), bytes)
+                    "cards/$name"
+                }.getOrNull()
+            },
+            onSaved = { newPath ->
+                val name = newPath.substringAfterLast('/')
+                if (which == 0) front = name else back = name
+                aiPhoto = false
+            },
+        )
+    }
 }
 
 
