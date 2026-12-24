@@ -51,6 +51,8 @@ data class FinCategory(
     val income: Boolean = false,
     val color: Int = PALETTE[0],
     val archived: Boolean = false,
+    /** Ключ векторной иконки; пусто — старая эмодзи-категория до миграции. */
+    val vector: String = "",
 )
 
 @Serializable
