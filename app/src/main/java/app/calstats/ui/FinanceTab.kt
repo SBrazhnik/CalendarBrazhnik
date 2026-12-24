@@ -2478,9 +2478,9 @@ private val CAT_ICONS = listOf(
 private fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoji: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val q = query.trim().lowercase().replace('ё', 'е')
-    val icons = (if (q.isBlank()) CAT_ICONS else CAT_ICONS.filter {
+    val icons = (if (q.isBlank()) VECTOR_CAT_ICONS else VECTOR_CAT_ICONS.filter {
         it.label.lowercase().replace('ё', 'е').contains(q) || it.keys.lowercase().replace('ё', 'е').contains(q)
-    }).distinctBy { it.emoji }.filter { it.emoji !in taken }
+    }).distinctBy { it.key }.filter { it.key !in taken }
     Text(
         "Значки одного линейного стиля — как в разделах приложения. Значки, уже занятые другими категориями этого типа, скрыты.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2492,7 +2492,9 @@ private fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoj
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         icons.forEach { ic ->
-            FilterChip(selected = emoji == ic.emoji, onClick = { onEmoji(ic.emoji) }, label = { Text(ic.emoji, fontSize = 20.sp) })
+            FilterChip(selected = emoji == ic.key, onClick = { onEmoji(ic.key) }, label = {
+                Icon(androidx.compose.ui.res.painterResource(ic.res), ic.label, Modifier.size(22.dp))
+            })
         }
     }
 }
@@ -2500,7 +2502,9 @@ private fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoj
 @Composable
 fun FinanceCategoriesScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     LaunchedEffect(Unit) {
-        val hasDupes = vm.work.finCategories.groupBy { it.emoji }.any { it.value.size > 1 }
+        val keys = VECTOR_CAT_ICONS.map { it.key }.toSet()
+        val hasDupes = vm.work.finCategories.any { it.vector.isBlank() || it.vector !in keys } ||
+            vm.work.finCategories.groupBy { it.vector }.any { it.value.size > 1 }
         if (hasDupes) {
             vm.updateWork { ws -> dedupeCategoryIcons(ws) }
             vm.message = "Повторяющиеся значки категорий заменены"
@@ -2531,12 +2535,10 @@ private fun dedupeCategoryIcons(w: Workspace): Workspace {
     val used = mutableSetOf<String>()
     var changed = false
     val next = w.finCategories.map { c ->
-        if (c.emoji.isNotBlank() && used.add(c.emoji)) c
+        if (c.vector.isNotBlank() && c.vector in VECTOR_CAT_ICONS.map { it.key } && used.add(c.vector)) c
         else {
-            val free = CAT_ICONS.map { it.emoji }.firstOrNull { it !in used } ?: "🏷"
-            used.add(free)
-            changed = true
-            c.copy(emoji = free)
+            val free = VECTOR_CAT_ICONS.map { it.key }.firstOrNull { it !in used }
+            if (free != null) { used.add(free); changed = true; c.copy(vector = free) } else c
         }
     }
     return if (changed) w.copy(finCategories = next) else w
@@ -2587,7 +2589,7 @@ private fun LazyListScope.categories(vm: MainViewModel) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(c.emoji, fontSize = 20.sp)
+                    CatGlyph(c.vector, c.emoji)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         c.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
@@ -2612,8 +2614,8 @@ private fun LazyListScope.categories(vm: MainViewModel) {
 
 @Composable
 private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> Unit, onCreated: (String) -> Unit) {
-    val taken = vm.work.finCategories.map { it.emoji }.toSet()
-    val firstFree = CAT_ICONS.map { it.emoji }.distinct().firstOrNull { it !in taken } ?: "🏷"
+    val taken = vm.work.finCategories.map { it.vector }.filter { it.isNotBlank() }.toSet()
+    val firstFree = VECTOR_CAT_ICONS.firstOrNull { it.key !in taken }?.key ?: "finance"
     var name by remember { mutableStateOf("") }
     var emoji by remember { mutableStateOf(firstFree) }
     AlertDialog(
@@ -2634,9 +2636,9 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
                 val id = "cat_" + app.calstats.work.newId()
                 val pal = app.calstats.work.PALETTE
                 val color = pal[vm.work.finCategories.size % pal.size]
-                val chosen = emoji.trim().ifBlank { "🏷" }
+                val chosen = emoji.ifBlank { "finance" }
                 vm.updateWork { ws ->
-                    app.calstats.work.FinanceOps.upsertCategory(ws, app.calstats.work.FinCategory(id, name.trim(), chosen, income, color))
+                    app.calstats.work.FinanceOps.upsertCategory(ws, app.calstats.work.FinCategory(id = id, name = name.trim(), emoji = "", income = income, color = color, vector = chosen))
                 }
                 onCreated(id)
             }) { Text("Добавить") }
@@ -2647,16 +2649,16 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
 
 @Composable
 private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCategory, onDismiss: () -> Unit) {
-    val taken = vm.work.finCategories.filter { it.id != c.id }.map { it.emoji }.toSet()
+    val taken = vm.work.finCategories.filter { it.id != c.id }.map { it.vector }.filter { it.isNotBlank() }.toSet()
     var name by remember { mutableStateOf(c.name) }
-    var emoji by remember { mutableStateOf(c.emoji) }
+    var emoji by remember { mutableStateOf(c.vector.ifBlank { "finance" }) }
     val w = vm.work
     val used = w.transactions.any { it.categoryId == c.id } || w.budgets.any { it.categoryId == c.id } ||
         w.recurrings.any { it.categoryId == c.id }
     var confirmDelete by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(c.emoji + " " + c.name) },
+        title = { Text(c.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -2675,7 +2677,7 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork { ws ->
-                    app.calstats.work.FinanceOps.upsertCategory(ws, c.copy(name = name.trim(), emoji = emoji.trim().ifBlank { "🏷" }))
+                    app.calstats.work.FinanceOps.upsertCategory(ws, c.copy(name = name.trim(), vector = emoji.ifBlank { "finance" }))
                 }
                 onDismiss()
             }) { Text("Сохранить") }
