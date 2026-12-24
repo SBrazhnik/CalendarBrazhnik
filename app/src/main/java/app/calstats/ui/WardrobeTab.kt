@@ -43,6 +43,7 @@ import app.calstats.Fmt
 import app.calstats.MainViewModel
 import app.calstats.work.GARMENT_CATEGORIES
 import app.calstats.work.GARMENT_SEASONS
+import app.calstats.work.garmentCategoryList
 import app.calstats.work.Garment
 import app.calstats.work.Outfit
 import app.calstats.work.PersonSize
@@ -415,7 +416,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
                 }
                 Text("Категория", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GARMENT_CATEGORIES.forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) }) }
+                    vm.work.garmentCategoryList().forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) }) }
                 }
                 Text("Сезон", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

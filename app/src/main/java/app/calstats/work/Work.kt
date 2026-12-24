@@ -399,6 +399,8 @@ data class Workspace(
     val autoRules: List<AutoRule> = emptyList(),
     /** Гардероб: одежда, обувь и аксессуары — стоимость, сезон, частота носки. */
     val wardrobe: List<Garment> = emptyList(),
+    /** Пользовательские категории гардероба; пусто — стандартный набор. */
+    val garmentCategories: List<String> = emptyList(),
     /** Люди и их размеры: одежда, обувь, объёмы и длины. */
     val personSizes: List<PersonSize> = emptyList(),
     /** Готовые образы: какие вещи вместе и как часто их носят. */

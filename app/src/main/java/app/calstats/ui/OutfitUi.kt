@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.calstats.MainViewModel
 import app.calstats.work.GARMENT_CATEGORIES
+import app.calstats.work.garmentCategoryList
 import app.calstats.work.Garment
 import app.calstats.work.Outfit
 import app.calstats.work.PALETTE
@@ -234,7 +235,7 @@ fun OutfitDialog(vm: MainViewModel, outfit: Outfit, onDismiss: () -> Unit) {
                 }
                 Text("Вещи", style = MaterialTheme.typography.labelLarge)
                 if (w.wardrobe.isEmpty()) Text("Сначала добавьте вещи гардероба.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                GARMENT_CATEGORIES.forEach { cat ->
+                w.garmentCategoryList().forEach { cat ->
                     val list = w.wardrobe.filter { it.category == cat }
                     if (list.isNotEmpty()) {
                         Text(cat, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
