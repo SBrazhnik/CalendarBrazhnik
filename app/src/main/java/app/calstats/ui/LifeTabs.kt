@@ -842,15 +842,15 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     Row {
                         Column(Modifier.weight(1f)) {
                             Text("Пробег", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(CarMath.currentKm(car, w.carEvents, vm.today)?.let { "%,d км".format(it).replace(',', ' ') } ?: "—", style = MaterialTheme.typography.titleLarge)
+                            Text(CarMath.currentKm(car, w.carEvents, vm.today)?.let { "%,d км".format(it).replace(',', ' ') } ?: "—", style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
                         }
                         Column(Modifier.weight(1f)) {
                             Text("Расход", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(CarMath.consumption(w.carEvents, car.id)?.let { "%.1f л/100".format(it) } ?: "—", style = MaterialTheme.typography.titleLarge)
+                            Text(CarMath.consumption(w.carEvents, car.id)?.let { "%.1f л/100".format(it) } ?: "—", style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
                         }
                         Column(Modifier.weight(1f)) {
                             Text("За месяц", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(SplitMath.money(CarMath.monthCost(w.carEvents, car.id, YearMonth.from(vm.today))), style = MaterialTheme.typography.titleLarge)
+                            Text(SplitMath.money(CarMath.monthCost(w.carEvents, car.id, YearMonth.from(vm.today))), style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
                         }
                     }
                     val boughtDate = car.bought?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -950,7 +950,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         var name by remember { mutableStateOf(c.name) }
         var plate by remember { mutableStateOf(c.plate) }
         var fuel by remember { mutableStateOf(c.fuel.ifBlank { "Бензин" }) }
-        var startKm by remember { mutableStateOf(if (c.startKm > 0) groupDigits(c.startKm.toString()) else "") }
+        var startKm by remember { mutableStateOf(CarMath.currentKm(c, w.carEvents, vm.today)?.takeIf { it > 0 }?.let { groupDigits(it.toString()) }.orEmpty()) }
         var km by remember { mutableStateOf(c.serviceKm.toString()) }
         var months by remember { mutableStateOf(c.serviceMonths.toString()) }
         var osago by remember { mutableStateOf(c.osagoUntil?.let { LocalDate.parse(it) }) }
@@ -983,7 +983,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("Бензин", "Дизель", "Гибрид", "Электро").forEach { f -> FilterChip(fuel == f, { fuel = f }, label = { Text(f) }) }
                     }
-                    OutlinedTextField(startKm, { startKm = groupDigits(it) }, label = { Text("Пробег при добавлении, км") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(startKm, { startKm = groupDigits(it) }, label = { Text("Пробег сейчас, км") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(price, { price = groupDigits(it) }, Modifier.weight(1f), label = { Text("Цена покупки, ₽") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         OutlinedButton(onClick = { pickDate(cctx, bought ?: vm.today) { bought = it } }) { Text(bought?.let { "Куплена " + Fmt.date(it) } ?: "Дата покупки") }
