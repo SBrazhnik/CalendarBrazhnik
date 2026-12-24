@@ -76,7 +76,7 @@ private fun transformWardrobePhoto(src: Bitmap, rotation: Int, brightness: Float
 }
 
 @Composable
-fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
+fun WardrobePhotoEditorDialog(vm: app.calstats.MainViewModel, path: String, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var source by remember(path) { mutableStateOf<Bitmap?>(null) }
@@ -88,6 +88,7 @@ fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (Str
     var cutBusy by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var aiOpen by remember { mutableStateOf(false) }
     LaunchedEffect(path) { source = loadWardrobeBitmap(ctx, path, 1) }
     LaunchedEffect(removeBg, source) {
         val current = source
@@ -118,6 +119,7 @@ fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (Str
                 Slider(value = brightness, onValueChange = { brightness = it }, valueRange = -80f..80f)
                 Text("Обработка выполняется локально на телефоне. Удаление фона — по однотонному цвету от краёв (без сети и ML-модели); лучше работает на простом фоне. Исходное фото не меняется — сохраняется новая копия.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                OutlinedButton(enabled = !busy && source != null, onClick = { aiOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("✨ ИИ-обработать фото") }
             }
         },
         confirmButton = {
@@ -135,4 +137,13 @@ fun WardrobePhotoEditorDialog(path: String, onDismiss: () -> Unit, onSaved: (Str
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Отмена") } },
     )
+    if (aiOpen) {
+        AiPhotoEditDialog(
+            vm = vm,
+            path = path,
+            onDismiss = { aiOpen = false },
+            save = { bmp -> saveWardrobeBitmap(ctx, bmp) },
+            onSaved = { newPath -> aiOpen = false; onSaved(newPath); onDismiss() },
+        )
+    }
 }

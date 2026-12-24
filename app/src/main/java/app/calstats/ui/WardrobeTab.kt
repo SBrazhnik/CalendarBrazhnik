@@ -472,7 +472,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
         },
     )
     if (editPhoto && photo.isNotBlank()) {
-        WardrobePhotoEditorDialog(photo, onDismiss = { editPhoto = false }) { newPhoto ->
+        WardrobePhotoEditorDialog(vm, photo, onDismiss = { editPhoto = false }) { newPhoto ->
             photo = newPhoto
             editPhoto = false
         }
