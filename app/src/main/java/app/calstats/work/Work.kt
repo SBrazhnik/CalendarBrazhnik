@@ -414,6 +414,8 @@ data class Workspace(
     val journal: List<JournalEntry> = emptyList(),
     val cars: List<Car> = emptyList(),
     val carEvents: List<CarEvent> = emptyList(),
+    /** Пользовательские названия типов записей авто: ключ — имя CarEventType. */
+    val carTypeNames: Map<String, String> = emptyMap(),
     /** Дома и квартиры, к которым привязаны счётчики. */
     val homes: List<Home> = emptyList(),
     val meters: List<Meter> = emptyList(),
