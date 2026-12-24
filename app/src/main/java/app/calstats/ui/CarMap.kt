@@ -1,6 +1,7 @@
 package app.calstats.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,10 +33,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.calstats.Fmt
+import app.calstats.R
 import app.calstats.MainViewModel
 import app.calstats.work.Car
 import app.calstats.work.CarEventType
@@ -120,6 +124,12 @@ fun CarServiceCard(vm: MainViewModel, car: Car) {
                         drawLine(line.copy(alpha = 0.22f), Offset(ww * 0.04f, hh * 0.82f), Offset(ww * 0.96f, hh * 0.82f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
                         drawLine(line.copy(alpha = 0.10f), Offset(ww * 0.12f, hh * 0.87f), Offset(ww * 0.88f, hh * 0.87f), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
                     }
+                    Image(
+                        painterResource(R.drawable.car_hero),
+                        contentDescription = "Иллюстрация автомобиля",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
                     CAR_SPOTS.forEach { spot ->
                         val isActive = spot.key == selected
                         Box(
