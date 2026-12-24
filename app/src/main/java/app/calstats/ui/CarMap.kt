@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
@@ -77,7 +78,7 @@ fun CarServiceCard(vm: MainViewModel, car: Car) {
             Text("Нажмите на метку на машине", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.fillMaxWidth().height(188.dp), contentAlignment = Alignment.Center) {
                 BoxWithConstraints(Modifier.width(320.dp).height(178.dp)) {
-                    Canvas(Modifier.fillMaxSize()) {
+                    Canvas(Modifier.fillMaxSize().alpha(0f)) {
                         val ww = size.width
                         val hh = size.height
                         val stroke = 3.dp.toPx()

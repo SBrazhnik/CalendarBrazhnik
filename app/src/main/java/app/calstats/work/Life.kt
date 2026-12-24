@@ -285,9 +285,10 @@ data class CarEvent(
 object CarMath {
     fun lastKm(events: List<CarEvent>, carId: String) = events.filter { it.carId == carId }.mapNotNull { it.km }.maxOrNull()
 
-    /** Текущий пробег — только последнее значение, которое ввёл пользователь. Автоматически не растёт. */
+    /** Текущий пробег — большее из последнего ручного пробега событий и пробега, введённого в карточке авто. */
     fun currentKm(c: Car, events: List<CarEvent>, today: LocalDate): Int? {
-        return lastKm(events, c.id) ?: c.startKm.takeIf { it > 0 }
+        val last = lastKm(events, c.id) ?: 0
+        return maxOf(last, c.startKm).takeIf { it > 0 }
     }
 
     /** Средний расход л/100 км по заправкам «до полного бака» (по всем заправкам с пробегом). */
