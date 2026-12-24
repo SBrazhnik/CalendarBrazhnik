@@ -671,13 +671,16 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 }
             }
             Section("Категории") {
+                var showWardrobeCats by remember { mutableStateOf(false) }
                 Text(
-                    "Настройки категорий по модулям. Сейчас здесь категории расходов и доходов: значки, цвета, скрытие, добавление и удаление. Категории гардероба и типы записей авто будут добавляться сюда же.",
+                    "Настройки категорий по модулям. Финансы: значки, цвета, скрытие, добавление и удаление. Гардероб: названия категорий вещей, добавление и удаление. Типы записей авто будут добавлены сюда же.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedButton(onClick = { vm.push(app.calstats.Screen.FinanceCategories) }) {
                     Text("Категории финансов →")
                 }
+                OutlinedButton(onClick = { showWardrobeCats = true }) { Text("Категории гардероба →") }
+                if (showWardrobeCats) WardrobeCategoriesDialog(vm) { showWardrobeCats = false }
                 OutlinedButton(onClick = {
                     vm.pop()
                     vm.tab = app.calstats.Tab.FINANCE

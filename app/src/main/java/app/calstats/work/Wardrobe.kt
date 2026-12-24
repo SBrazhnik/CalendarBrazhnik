@@ -69,3 +69,6 @@ data class Outfit(
 
 val GARMENT_CATEGORIES = listOf("Верх", "Низ", "Обувь", "Верхняя одежда", "Аксессуар", "Другое")
 val GARMENT_SEASONS = listOf("Круглый год", "Лето", "Зима", "Демисезон")
+
+fun Workspace.garmentCategoryList(): List<String> =
+    garmentCategories.map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { GARMENT_CATEGORIES }
