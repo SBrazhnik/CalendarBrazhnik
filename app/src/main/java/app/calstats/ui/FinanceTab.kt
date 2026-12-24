@@ -615,7 +615,13 @@ private fun ExpenseDonutCard(w: Workspace, txs: List<Transaction>, exp: Long) {
                     byCat.forEach { (id, v) ->
                         val c = w.category(id)
                         DropdownMenuItem(
-                            text = { Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"} · ${money(v)} · ${v * 100 / exp.coerceAtLeast(1)}%") },
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CatGlyph(c?.vector.orEmpty(), c?.emoji ?: "")
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("${c?.name ?: "Без категории"} · ${money(v)} · ${v * 100 / exp.coerceAtLeast(1)}%")
+                                }
+                            },
                             onClick = { catMenu = false; pickedId = id },
                         )
                     }
@@ -623,7 +629,11 @@ private fun ExpenseDonutCard(w: Workspace, txs: List<Transaction>, exp: Long) {
             }
             if (picked != null) {
                 val c = w.category(picked.first)
-                Text("${c?.emoji ?: ""} ${c?.name ?: "Без категории"}: ${money(picked.second)} · ${picked.second * 100 / exp.coerceAtLeast(1)}%", style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CatGlyph(c?.vector.orEmpty(), c?.emoji ?: "")
+                    Spacer(Modifier.width(6.dp))
+                    Text("${c?.name ?: "Без категории"}: ${money(picked.second)} · ${picked.second * 100 / exp.coerceAtLeast(1)}%", style = MaterialTheme.typography.bodySmall)
+                }
                 txs.filter { it.categoryId.orEmpty() == picked.first }.sortedByDescending { it.amount }.take(5).forEach { tx ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(tx.note.ifBlank { "Без описания" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
@@ -742,7 +752,11 @@ private fun LazyListScope.transactions(vm: MainViewModel, range: FinRange, filte
                 byCat.take(8).forEach { (cid, v) ->
                     val c = w.category(cid)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${c?.emoji ?: "•"} ${c?.name ?: "Без категории"}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            CatGlyph(c?.vector.orEmpty(), c?.emoji ?: "•")
+                            Spacer(Modifier.width(6.dp))
+                            Text(c?.name ?: "Без категории", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Text("${v * 100 / sum}% · " + money(v), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -885,7 +899,10 @@ private fun TxRow(vm: MainViewModel, t: Transaction, onClick: () -> Unit) {
             Box(
                 Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background((c?.color?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant).copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center,
-            ) { Text(if (t.type == TxType.TRANSFER) "⇄" else c?.emoji ?: "•", fontSize = 18.sp) }
+            ) {
+                if (t.type == TxType.TRANSFER) Text("⇄", fontSize = 18.sp)
+                else CatGlyph(c?.vector.orEmpty(), c?.emoji ?: "•")
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -954,7 +971,11 @@ private fun LazyListScope.budgets(vm: MainViewModel, month: YearMonth) {
                 else {
                     val spent = txs.filter { it.type == TxType.EXPENSE && it.categoryId == c.id }.sumOf { it.amount }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${c.emoji} ${c.name}", Modifier.weight(1f))
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            CatGlyph(c.vector, c.emoji)
+                            Spacer(Modifier.width(6.dp))
+                            Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Text(if (spent > 0) money(spent) else "", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(8.dp))
                         Text("+ лимит", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -966,7 +987,7 @@ private fun LazyListScope.budgets(vm: MainViewModel, month: YearMonth) {
             var text by remember { mutableStateOf(limit?.let { SplitMath.plain(it) } ?: "") }
             AlertDialog(
                 onDismissRequest = { edit = false },
-                title = { Text("${c.emoji} ${c.name}") },
+                title = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(c.vector, c.emoji); Spacer(Modifier.width(6.dp)); Text(c.name) } },
                 text = {
                     OutlinedTextField(
                         text, { v -> text = v.filter { it.isDigit() || it == ',' || it == '.' } },
@@ -997,7 +1018,11 @@ private fun BudgetRow(vm: MainViewModel, categoryId: String, limit: Long, monthT
     val spent = monthTxs.filter { it.type == TxType.EXPENSE && it.categoryId == categoryId }.sumOf { it.amount }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${c?.emoji ?: ""} ${c?.name ?: "?"}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                CatGlyph(c?.vector.orEmpty(), c?.emoji ?: "")
+                Spacer(Modifier.width(6.dp))
+                Text(c?.name ?: "?", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text("${money(spent)} / ${money(limit)}", style = MaterialTheme.typography.labelLarge)
         }
         Spacer(Modifier.height(6.dp))
@@ -1146,7 +1171,7 @@ internal fun PaymentLine(vm: MainViewModel, r: Recurring) {
     val days = ChronoUnit.DAYS.between(vm.today, r.next)
     val c = vm.work.category(r.categoryId)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(c?.emoji ?: if (r.subscription) "🔁" else "📅", fontSize = 18.sp)
+        if (c != null) CatGlyph(c.vector, c.emoji) else Text(if (r.subscription) "🔁" else "📅", fontSize = 18.sp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(r.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1342,7 +1367,7 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                 Text("Категория", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FinanceOps.sortedCategories(w.finCategories.filter { !it.income && !it.archived }).forEach { c ->
-                        FilterChip(selected = category == c.id, onClick = { category = c.id }, label = { Text("${c.emoji} ${c.name}") })
+                        FilterChip(selected = category == c.id, onClick = { category = c.id }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(c.vector, c.emoji); Spacer(Modifier.width(4.dp)); Text(c.name) } })
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2041,7 +2066,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                             category = c.id
                             categoryTouched = true
                             autoCategory = null
-                        }, label = { Text("${c.emoji} ${c.name}") })
+                        }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(c.vector, c.emoji); Spacer(Modifier.width(4.dp)); Text(c.name) } })
                     }
                     FilterChip(selected = false, onClick = { addCategory = true }, label = { Text("+ Своя категория") })
                 }
