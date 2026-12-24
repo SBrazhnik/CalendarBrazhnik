@@ -1849,6 +1849,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(t.localDate) }
     var note by remember { mutableStateOf(t.note) }
     var photo by remember { mutableStateOf(t.photo) }
+    var aiPhoto by remember { mutableStateOf(false) }
     val photoFile = remember { java.io.File(ctx.filesDir, "receipts").apply { mkdirs() }.let { java.io.File(it, "${t.id}.jpg") } }
     val captureFile = remember { java.io.File(ctx.cacheDir, "camera").apply { mkdirs() }.let { java.io.File(it, "receipt-${t.id}.jpg") } }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -2073,6 +2074,7 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                         }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     }
                     TextButton(onClick = { photo = null; AtRestFiles.delete(ctx, photoFile) }) { Text("Убрать фото") }
+                    OutlinedButton(onClick = { aiPhoto = true }) { Text("✨ ИИ") }
                 } else {
                     OutlinedButton(onClick = {
                         runCatching {
@@ -2117,6 +2119,24 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+    if (aiPhoto && photo != null) {
+        AiPhotoEditDialog(
+            vm = vm,
+            path = photo!!,
+            onDismiss = { aiPhoto = false },
+            save = { bmp ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val bytes = java.io.ByteArrayOutputStream()
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, bytes)
+                        AtRestFiles.writeFromStream(ctx, photoFile, bytes.toByteArray().inputStream(), 10L * 1024 * 1024)
+                        "receipts/${t.id}.jpg"
+                    }.getOrNull()
+                }
+            },
+            onSaved = { newPath -> photo = newPath; aiPhoto = false },
+        )
     }
     links?.let { list ->
         AlertDialog(
