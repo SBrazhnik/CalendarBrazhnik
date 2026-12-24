@@ -553,6 +553,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
     var deleted by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var viewPhoto by remember { mutableStateOf<String?>(null) }
+    var aiPhoto by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<app.calstats.work.DocScan.Found?>(null) }
 
@@ -854,8 +855,28 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
         Dialog(onDismissRequest = { viewPhoto = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { viewPhoto = null }, contentAlignment = Alignment.Center) {
                 Thumb(ctx, p, Modifier.fillMaxWidth(), full = true)
+                TextButton(
+                    onClick = { aiPhoto = p; viewPhoto = null },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
+                ) { Text("✨ ИИ-обработать фото", color = Color.White) }
             }
         }
+    }
+    aiPhoto?.let { p ->
+        AiPhotoEditDialog(
+            vm = vm,
+            path = "docs/$p",
+            onDismiss = { aiPhoto = null },
+            save = { bmp ->
+                runCatching {
+                    val name = app.calstats.work.newId() + ".jpg"
+                    val bytes = java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
+                    AtRestFiles.writeFromStream(ctx, photoFile(ctx, name), bytes.inputStream(), 10L * 1024 * 1024)
+                    name
+                }.getOrNull()
+            },
+            onSaved = { newName -> photos = photos - p + newName; aiPhoto = null },
+        )
     }
     if (confirmDelete) {
         AlertDialog(
