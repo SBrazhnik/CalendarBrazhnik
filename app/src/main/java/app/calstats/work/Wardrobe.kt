@@ -30,6 +30,8 @@ data class Garment(
 data class PersonSize(
     val id: String,
     val name: String,
+    /** «Мужской» или «Женский» — для силуэта. */
+    val gender: String = "",
     val clothing: String = "",
     val shoes: String = "",
     val height: String = "",

@@ -187,8 +187,8 @@ fun WardrobeSilhouetteCard(
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(person.name, style = MaterialTheme.typography.titleMedium)
-                    Text("Нажмите на точку на силуэте — покажу мерку", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(person.name + if (person.gender.isNotBlank()) " · ${person.gender}" else "", style = MaterialTheme.typography.titleMedium)
+                    Text(if (person.gender.isNotBlank()) "Силуэт: ${person.gender.lowercase()} · нажмите на точку — покажу мерку" else "Нажмите на точку на силуэте — покажу мерку", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedButton(onClick = onEdit) { Text("Изменить") }
             }
@@ -211,6 +211,20 @@ fun WardrobeSilhouetteCard(
                                     .clip(CircleShape)
                                     .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
                                     .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), CircleShape),
+                            )
+                        }
+                    }
+                    BODY_ZONES.forEach { z ->
+                        val shown = person.measure(z.key)
+                        if (shown.isNotBlank()) {
+                            androidx.compose.material3.Text(
+                                shown,
+                                modifier = Modifier
+                                    .offset(x = maxWidth * z.x + 8.dp, y = maxHeight * z.y - 14.dp)
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 2.dp, vertical = 1.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }

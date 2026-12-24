@@ -483,6 +483,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
 private fun PersonSizeDialog(vm: MainViewModel, p: PersonSize, onDismiss: () -> Unit) {
     val exists = vm.work.personSizes.any { it.id == p.id }
     var name by remember { mutableStateOf(p.name) }
+    var gender by remember { mutableStateOf(p.gender) }
     var clothing by remember { mutableStateOf(p.clothing) }
     var shoes by remember { mutableStateOf(p.shoes) }
     var height by remember { mutableStateOf(p.height) }
@@ -508,6 +509,12 @@ private fun PersonSizeDialog(vm: MainViewModel, p: PersonSize, onDismiss: () -> 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Имя: я, жена, сын…") }, singleLine = true)
+                Text("Пол (для силуэта)", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Женский", "Мужской").forEach { gx ->
+                        FilterChip(gender == gx, { gender = if (gender == gx) "" else gx }, label = { Text(gx) })
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(clothing, { clothing = num(it) }, Modifier.weight(1f), label = { Text("Одежда") }, singleLine = true)
                     OutlinedTextField(shoes, { shoes = num(it) }, Modifier.weight(1f), label = { Text("Обувь") }, singleLine = true)
@@ -551,7 +558,7 @@ private fun PersonSizeDialog(vm: MainViewModel, p: PersonSize, onDismiss: () -> 
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork { ws ->
                     val item = p.copy(
-                        name = name.trim(), clothing = clothing.trim(), shoes = shoes.trim(), height = height.trim(),
+                        name = name.trim(), gender = gender, clothing = clothing.trim(), shoes = shoes.trim(), height = height.trim(),
                         chest = chest.trim(), waist = waist.trim(), hips = hips.trim(), neck = neck.trim(),
                         sleeve = sleeve.trim(), back = back.trim(), inseam = inseam.trim(), foot = foot.trim(),
                         leftPalm = leftPalm.trim(), rightPalm = rightPalm.trim(),
