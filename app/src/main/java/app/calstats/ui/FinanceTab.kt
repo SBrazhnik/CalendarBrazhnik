@@ -2528,7 +2528,7 @@ private fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoj
 fun FinanceCategoriesScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     LaunchedEffect(Unit) {
         val keys = VECTOR_CAT_ICONS.map { it.key }.toSet()
-        val hasDupes = vm.work.finCategories.any { it.vector.isBlank() || it.vector !in keys } ||
+        val hasDupes = vm.work.finCategories.any { !it.vectorMapped || it.vector.isBlank() || it.vector !in keys } ||
             vm.work.finCategories.groupBy { it.vector }.any { it.value.size > 1 }
         if (hasDupes) {
             vm.updateWork { ws -> dedupeCategoryIcons(ws) }
@@ -2559,12 +2559,16 @@ fun FinanceCategoriesScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
 private fun dedupeCategoryIcons(w: Workspace): Workspace {
     val used = mutableSetOf<String>()
     var changed = false
+    val keys = VECTOR_CAT_ICONS.map { it.key }
     val next = w.finCategories.map { c ->
-        if (c.vector.isNotBlank() && c.vector in VECTOR_CAT_ICONS.map { it.key } && used.add(c.vector)) c
-        else {
-            val free = VECTOR_CAT_ICONS.map { it.key }.firstOrNull { it !in used }
-            if (free != null) { used.add(free); changed = true; c.copy(vector = free) } else c
+        val preferred = preferredCategoryVector(c.name, c.emoji).takeIf { it != null && it !in used }
+        val chosen = when {
+            c.vectorMapped && c.vector in keys && c.vector !in used -> c.vector
+            preferred != null -> preferred
+            else -> keys.firstOrNull { it !in used } ?: "finance"
         }
+        used.add(chosen)
+        if (c.vector != chosen || !c.vectorMapped) { changed = true; c.copy(vector = chosen, vectorMapped = true) } else c
     }
     return if (changed) w.copy(finCategories = next) else w
 }
@@ -2663,7 +2667,7 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
                 val color = pal[vm.work.finCategories.size % pal.size]
                 val chosen = emoji.ifBlank { "finance" }
                 vm.updateWork { ws ->
-                    app.calstats.work.FinanceOps.upsertCategory(ws, app.calstats.work.FinCategory(id = id, name = name.trim(), emoji = "", income = income, color = color, vector = chosen))
+                    app.calstats.work.FinanceOps.upsertCategory(ws, app.calstats.work.FinCategory(id = id, name = name.trim(), emoji = "", income = income, color = color, vector = chosen, vectorMapped = true))
                 }
                 onCreated(id)
             }) { Text("Добавить") }
@@ -2702,7 +2706,7 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork { ws ->
-                    app.calstats.work.FinanceOps.upsertCategory(ws, c.copy(name = name.trim(), vector = emoji.ifBlank { "finance" }))
+                    app.calstats.work.FinanceOps.upsertCategory(ws, c.copy(name = name.trim(), vector = emoji.ifBlank { "finance" }, vectorMapped = true))
                 }
                 onDismiss()
             }) { Text("Сохранить") }

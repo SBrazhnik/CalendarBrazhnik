@@ -53,6 +53,34 @@ val VECTOR_CAT_ICONS = listOf(
 
 fun vectorCatRes(key: String): Int? = VECTOR_CAT_ICONS.firstOrNull { it.key == key }?.res
 
+private val CATEGORY_NAME_VECTORS = mapOf(
+    "продукты" to "shopping", "кафе и рестораны" to "meals", "транспорт" to "trips", "авто" to "car",
+    "дом и жкх" to "home_util", "связь и интернет" to "chat", "здоровье" to "health", "одежда" to "wardrobe",
+    "развлечения" to "movies", "подписки" to "accounts", "подарки" to "wishes", "образование" to "reading",
+    "путешествия" to "trips", "красота" to "journal", "дети" to "children", "животные" to "pets",
+    "спорт" to "workouts", "другое" to "finance", "зарплата" to "money", "подработка" to "dev",
+    "проценты и кэшбэк" to "analysis", "возвраты" to "accounts", "другие доходы" to "finance",
+    "одежда и обувь" to "wardrobe", "коммуналка" to "home_util", "растения" to "plants",
+    "питомцы" to "pets", "благотворительность" to "people", "ипотека" to "home", "аренда" to "home",
+)
+
+private val CATEGORY_EMOJI_VECTORS = mapOf(
+    "🛒" to "shopping", "🍽" to "meals", "🚕" to "trips", "⛽" to "car", "🏠" to "home_util",
+    "📱" to "chat", "💊" to "health", "👕" to "wardrobe", "🎉" to "movies", "🔁" to "accounts",
+    "🎁" to "wishes", "📚" to "reading", "✈" to "trips", "💅" to "journal", "🧸" to "children",
+    "🐾" to "pets", "🏃" to "workouts", "🏷" to "finance", "💼" to "money", "🧰" to "dev",
+    "🏦" to "accounts", "🔄" to "accounts", "🍔" to "meals", "☕" to "meals", "🍵" to "meals",
+    "🚗" to "car", "🚌" to "trips", "🚿" to "home_util", "🪴" to "plants", "🌸" to "plants",
+    "👶" to "children", "🧒" to "children", "🐶" to "pets", "🐱" to "pets", "🏋" to "workouts",
+    "🎓" to "reading", "🎬" to "movies", "🎮" to "movies", "💳" to "cards", "🧾" to "accounts",
+)
+
+fun preferredCategoryVector(name: String, emoji: String): String? {
+    val n = name.trim().lowercase().replace('ё', 'е')
+    CATEGORY_NAME_VECTORS[n]?.let { return it }
+    return CATEGORY_EMOJI_VECTORS[emoji.trim()]
+}
+
 @Composable
 fun CatGlyph(vector: String, emojiFallback: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
     val res = vectorCatRes(vector)

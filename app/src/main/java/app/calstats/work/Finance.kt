@@ -53,6 +53,8 @@ data class FinCategory(
     val archived: Boolean = false,
     /** Ключ векторной иконки; пусто — старая эмодзи-категория до миграции. */
     val vector: String = "",
+    /** Пользователь выбрал/подтвердил значок; false — нужна авто-миграция по названию/эмодзи. */
+    val vectorMapped: Boolean = false,
 )
 
 @Serializable
