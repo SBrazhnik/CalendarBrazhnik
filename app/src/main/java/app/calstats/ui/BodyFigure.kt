@@ -70,6 +70,7 @@ fun BodyFigure(
     color: Color = Color.Unspecified,
     highlight: BodyZone? = null,
     highlightColor: Color = Color.Unspecified,
+    gender: String = "",
 ) {
     val line = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else color
     val accent = if (highlightColor == Color.Unspecified) MaterialTheme.colorScheme.primary else highlightColor
@@ -141,14 +142,21 @@ fun BodyFigure(
             style = Stroke(stroke),
         )
 
-        // плавный корпус с плечами, талией и бёдрами
+        // плавный корпус с плечами, талией и бёдрами; пропорции зависят от выбранного пола
+        val female = gender.startsWith("Жен", ignoreCase = true)
+        val shoulder = if (female) w * 0.155f else w * 0.18f
+        val shoulderOuter = if (female) w * 0.215f else w * 0.245f
+        val shoulderMid = if (female) w * 0.145f else w * 0.165f
+        val waistCtl = if (female) w * 0.115f else w * 0.13f
+        val waistHalf = if (female) w * 0.105f else w * 0.12f
+        val hipHalf = if (female) w * 0.17f else w * 0.145f
         val torso = Path().apply {
-            moveTo(cx - w * 0.18f, h * 0.252f)
-            cubicTo(cx - w * 0.245f, h * 0.252f, cx - w * 0.245f, h * 0.33f, cx - w * 0.165f, h * 0.385f)
-            cubicTo(cx - w * 0.13f, h * 0.415f, cx - w * 0.12f, h * 0.47f, cx - w * 0.145f, h * 0.52f)
-            lineTo(cx + w * 0.145f, h * 0.52f)
-            cubicTo(cx + w * 0.12f, h * 0.47f, cx + w * 0.13f, h * 0.415f, cx + w * 0.165f, h * 0.385f)
-            cubicTo(cx + w * 0.245f, h * 0.33f, cx + w * 0.245f, h * 0.252f, cx + w * 0.18f, h * 0.252f)
+            moveTo(cx - shoulder, h * 0.252f)
+            cubicTo(cx - shoulderOuter, h * 0.252f, cx - shoulderOuter, h * 0.33f, cx - shoulderMid, h * 0.385f)
+            cubicTo(cx - waistCtl, h * 0.415f, cx - waistHalf, h * 0.47f, cx - hipHalf, h * 0.52f)
+            lineTo(cx + hipHalf, h * 0.52f)
+            cubicTo(cx + waistHalf, h * 0.47f, cx + waistCtl, h * 0.415f, cx + shoulderMid, h * 0.385f)
+            cubicTo(cx + shoulderOuter, h * 0.33f, cx + shoulderOuter, h * 0.252f, cx + shoulder, h * 0.252f)
             close()
         }
         drawPath(torso, bodyFill)
@@ -159,6 +167,11 @@ fun BodyFigure(
         val headR = h * 0.064f
         drawCircle(bodyFill, headR, head)
         drawCircle(line, headR, head, style = Stroke(stroke))
+        if (female) {
+            // Длинные волосы: два мягких сегмента за головой и плечами.
+            capsule(Offset(cx - w * 0.062f, h * 0.105f), Offset(cx - w * 0.085f, h * 0.245f), w * 0.035f, line.copy(alpha = 0.22f))
+            capsule(Offset(cx + w * 0.062f, h * 0.105f), Offset(cx + w * 0.085f, h * 0.245f), w * 0.035f, line.copy(alpha = 0.22f))
+        }
         drawArc(
             line.copy(alpha = 0.35f), 205f, 130f, false,
             topLeft = Offset(head.x - headR, head.y - headR), size = Size(headR * 2, headR * 2),
@@ -194,7 +207,7 @@ fun WardrobeSilhouetteCard(
             }
             Box(Modifier.fillMaxWidth().height(350.dp), contentAlignment = Alignment.Center) {
                 BoxWithConstraints(Modifier.width(180.dp).height(340.dp)) {
-                    BodyFigure(Modifier.fillMaxSize(), highlight = selected)
+                    BodyFigure(Modifier.fillMaxSize(), highlight = selected, gender = person.gender)
                     BODY_ZONES.forEach { z ->
                         Box(
                             Modifier
