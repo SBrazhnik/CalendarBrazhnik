@@ -33,7 +33,7 @@ import javax.crypto.spec.GCMParameterSpec
 object AtRestFiles {
     private const val ALIAS = "zritm_files_v1"
     private const val KEYSTORE = "AndroidKeyStore"
-    private val ROOTS = setOf("docs", "receipts", "notes", "journal", "cards", "inbox", "wardrobe")
+    private val ROOTS = setOf("docs", "receipts", "notes", "journal", "cards", "inbox", "wardrobe", "cars")
     private val FILES = setOf("avatar.jpg", "avatar_src.jpg")
     private val lock = Any()
 
