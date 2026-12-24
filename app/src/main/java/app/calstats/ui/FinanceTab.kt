@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.calstats.ui
 
@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -2415,7 +2416,7 @@ private val CAT_ICONS = listOf(
     CatIcon("👜", "Сумки", "сумка аксессуар"),
     CatIcon("⌚", "Часы", "часы аксессуар"),
     CatIcon("💻", "Компьютер", "компьютер ноутбук"),
-    CatIcon("🖨", "Печать", "печать принтер"),
+    CatIcon("🖨️", "Печать", "печать принтер"),
     CatIcon("🧑‍🏫", "Репетитор", "репетитор учитель"),
     CatIcon("🧑‍💻", "IT и фриланс", "айти программирование фриланс"),
     CatIcon("🚚", "Грузоперевозки", "грузоперевозки доставка груз"),
@@ -2425,17 +2426,19 @@ private val CAT_ICONS = listOf(
     CatIcon("🐹", "Грызуны", "хомяк грызун"),
     CatIcon("🌱", "Семена и рассада", "семена рассада"),
     CatIcon("🥋", "Единоборства", "единоборства карате"),
-    CatIcon("⛷", "Лыжи", "лыжи снег"),
+    CatIcon("⛷️", "Лыжи", "лыжи снег"),
     CatIcon("🏓", "Настольный теннис", "теннис"),
     CatIcon("🎸", "Гитара", "гитара музыка"),
     CatIcon("🎹", "Фортепиано", "фортепиано пианино музыка"),
     CatIcon("🎤", "Караоке", "караоке пение"),
     CatIcon("🧴", "Уход за кожей", "крем косметика"),
     CatIcon("🪒", "Бритьё", "бритва"),
-    CatIcon("🛣", "Платные дороги", "дорога платная"),
+    CatIcon("🛣️", "Платные дороги", "дорога платная"),
     CatIcon("🚔", "Штрафы", "штрафы гибдд"),
     CatIcon("🧑‍🎨", "Творчество и курсы", "творчество рисование курсы"),
-    CatIcon("🛏", "Спальня", "кровать спальня"),
+    CatIcon("🛏️", "Спальня", "кровать спальня"),
+    CatIcon("🍵", "Чай", "чай напитки"),
+    CatIcon("🫖", "Чайник", "чайник чай заварка"),
     CatIcon("🛞", "Шины", "шины колеса авто"),
     CatIcon("🧰", "Инструменты", "инструменты ремонт"),
     CatIcon("🧑‍🔧", "Мастер", "мастер ремонт"),
@@ -2510,6 +2513,19 @@ private fun dedupeCategoryIcons(w: Workspace): Workspace {
     return if (changed) w.copy(finCategories = next) else w
 }
 
+private fun deleteFinanceCategory(vm: MainViewModel, c: app.calstats.work.FinCategory) {
+    vm.updateWork { ws ->
+        ws.copy(
+            finCategories = ws.finCategories.filter { it.id != c.id },
+            transactions = ws.transactions.map { if (it.categoryId == c.id) it.copy(categoryId = null) else it },
+            budgets = ws.budgets.filter { it.categoryId != c.id },
+            recurrings = ws.recurrings.map { if (it.categoryId == c.id) it.copy(categoryId = null) else it },
+            catRules = ws.catRules.filter { it.categoryId != c.id },
+        )
+    }
+    vm.message = "Категория удалена; операции перенесены в «Без категории»"
+}
+
 private fun LazyListScope.categories(vm: MainViewModel) {
     val w = vm.work
     item(key = "cats_head") {
@@ -2536,7 +2552,11 @@ private fun LazyListScope.categories(vm: MainViewModel) {
         }
         items(list, key = { "cat_" + it.id }) { c ->
             var edit by remember { mutableStateOf(false) }
-            Card(onClick = { edit = true }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            var askDelete by remember { mutableStateOf(false) }
+            Card(
+                modifier = Modifier.combinedClickable(onClick = { edit = true }, onLongClick = { askDelete = true }),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(c.emoji, fontSize = 20.sp)
                     Spacer(Modifier.width(10.dp))
@@ -2548,6 +2568,15 @@ private fun LazyListScope.categories(vm: MainViewModel) {
                 }
             }
             if (edit) CategoryEditDialog(vm, c) { edit = false }
+            if (askDelete) AlertDialog(
+                onDismissRequest = { askDelete = false },
+                title = { Text("Удалить категорию «${c.name}»?") },
+                text = { Text("Операции останутся «Без категории», бюджеты и правила категории удалятся. Действие нельзя отменить.") },
+                confirmButton = {
+                    TextButton(onClick = { deleteFinanceCategory(vm, c); askDelete = false }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Отмена") } },
+            )
         }
     }
 }
@@ -2641,16 +2670,7 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
         text = { Text("Операции этой категории останутся, но станут «Без категории». Бюджеты и правила категории будут удалены. Действие нельзя отменить.") },
         confirmButton = {
             TextButton(onClick = {
-                vm.updateWork { ws ->
-                    ws.copy(
-                        finCategories = ws.finCategories.filter { it.id != c.id },
-                        transactions = ws.transactions.map { if (it.categoryId == c.id) it.copy(categoryId = null) else it },
-                        budgets = ws.budgets.filter { it.categoryId != c.id },
-                        recurrings = ws.recurrings.map { if (it.categoryId == c.id) it.copy(categoryId = null) else it },
-                        catRules = ws.catRules.filter { it.categoryId != c.id },
-                    )
-                }
-                vm.message = "Категория удалена; операции перенесены в «Без категории»"
+                deleteFinanceCategory(vm, c)
                 onDismiss()
             }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
         },
