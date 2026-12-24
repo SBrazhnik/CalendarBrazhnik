@@ -807,6 +807,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     var sel by rememberSaveable { mutableStateOf<String?>(null) }
     val car = w.cars.firstOrNull { it.id == sel } ?: w.cars.firstOrNull()
     var carDialog by remember { mutableStateOf<Car?>(null) }
+    var photoDialog by remember { mutableStateOf(false) }
     var event by remember { mutableStateOf<CarEvent?>(null) }
     ModuleScaffold("Авто", snackbar, fab = if (car != null) "Запись" to { event = CarEvent(newId(), car.id, CarEventType.FUEL, vm.today.toString(), km = CarMath.lastKm(w.carEvents, car.id)) } else null) {
         item {
@@ -824,7 +825,17 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         item {
             Flat(onClick = { carDialog = car }) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(car.name + if (car.fuel.isNotBlank()) " · ${car.fuel}" else "", style = MaterialTheme.typography.titleMedium)
+                    if (car.photo.isNotBlank()) {
+                        CarPhoto(car.photo, Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            car.name + if (car.fuel.isNotBlank()) " · ${car.fuel}" else "",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { photoDialog = true }) { Text(if (car.photo.isBlank()) "📷 Фото" else "Изменить фото") }
+                    }
                     Row {
                         Column(Modifier.weight(1f)) {
                             Text("Пробег", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1007,6 +1018,9 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             },
             dismissButton = { TextButton(onClick = { carDialog = null }) { Text("Отмена") } },
         )
+    }
+    if (photoDialog) {
+        w.cars.firstOrNull { it.id == car?.id }?.let { c -> CarPhotoDialog(vm, c) { photoDialog = false } }
     }
     event?.let { e ->
         val ctx = LocalContext.current
