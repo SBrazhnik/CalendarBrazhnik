@@ -670,19 +670,19 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                     Text("Выгрузить события в CSV")
                 }
             }
-            Section("Финансы") {
+            Section("Категории") {
                 Text(
-                    "Категории расходов и доходов относятся к настройкам финансов, а не к ежедневному обзору. Здесь же можно вернуться к их значкам, цветам, скрытию и добавлению.",
+                    "Настройки категорий по модулям. Сейчас здесь категории расходов и доходов: значки, цвета, скрытие, добавление и удаление. Категории гардероба и типы записей авто будут добавляться сюда же.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedButton(onClick = { vm.push(app.calstats.Screen.FinanceCategories) }) {
-                    Text("Категории расходов и доходов →")
+                    Text("Категории финансов →")
                 }
                 OutlinedButton(onClick = {
                     vm.pop()
                     vm.tab = app.calstats.Tab.FINANCE
                 }) { Text("Открыть финансы →") }
-                Text("Счета, бюджеты, долги, платежи, цели и настройка обзора — в самом модуле «Финансы». Здесь — категории и их значки/цвета/скрытие.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Счета, бюджеты, долги, платежи, цели и настройка обзора — в самом модуле «Финансы».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Section("Журнал ошибок") {
                 var crash by remember { mutableStateOf(app.calstats.CrashLog.read(ctx)) }
@@ -907,13 +907,13 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
     }
 }
 
-private val SETTINGS_TABS = listOf("Профиль", "Общие", "Уведомления", "Календарь", "Копии", "Финансы")
+private val SETTINGS_TABS = listOf("Профиль", "Общие", "Уведомления", "Календарь", "Копии", "Категории")
 private val SECTION_TAB = mapOf(
     "Модули" to 1, "Защита" to 1, "Корзина" to 1, "Синхронизация с Google" to 3, "Какие календари считать" to 3, "Подсчёт" to 3,
     "Даты из модулей в календаре" to 3, "Уведомления" to 2, "Учёт алкоголя" to 2, "Резервная копия" to 4, "Направления и цвета" to 3, "Корзина событий" to 3,
     "Импорт из календаря" to 3,
     "Дорога к событиям" to 3,
-    "Финансы" to 5,
+    "Категории" to 5,
     "Журнал ошибок" to 1,
     "Доступность и производительность" to 1,
     "Права на уровне модулей" to 1,
