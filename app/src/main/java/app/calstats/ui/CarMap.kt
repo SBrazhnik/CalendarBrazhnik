@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -76,29 +77,48 @@ fun CarServiceCard(vm: MainViewModel, car: Car) {
                         val ww = size.width
                         val hh = size.height
                         val stroke = 3.dp.toPx()
-                        // кузов
+                        // Кузов в духе современного shooting brake: длинная крыша, низкий клиренс.
                         val body = Path().apply {
-                            moveTo(ww * 0.07f, hh * 0.60f)
-                            lineTo(ww * 0.14f, hh * 0.45f)
-                            lineTo(ww * 0.32f, hh * 0.42f)
-                            lineTo(ww * 0.44f, hh * 0.28f)
-                            lineTo(ww * 0.66f, hh * 0.28f)
-                            lineTo(ww * 0.80f, hh * 0.43f)
-                            lineTo(ww * 0.92f, hh * 0.46f)
-                            lineTo(ww * 0.94f, hh * 0.60f)
+                            moveTo(ww * 0.05f, hh * 0.62f)
+                            quadraticBezierTo(ww * 0.07f, hh * 0.55f, ww * 0.13f, hh * 0.49f)
+                            lineTo(ww * 0.24f, hh * 0.45f)
+                            lineTo(ww * 0.36f, hh * 0.33f)
+                            quadraticBezierTo(ww * 0.41f, hh * 0.27f, ww * 0.49f, hh * 0.27f)
+                            lineTo(ww * 0.69f, hh * 0.27f)
+                            quadraticBezierTo(ww * 0.80f, hh * 0.28f, ww * 0.87f, hh * 0.37f)
+                            lineTo(ww * 0.94f, hh * 0.42f)
+                            quadraticBezierTo(ww * 0.98f, hh * 0.45f, ww * 0.98f, hh * 0.57f)
+                            lineTo(ww * 0.95f, hh * 0.64f)
+                            lineTo(ww * 0.06f, hh * 0.64f)
                             close()
                         }
+                        drawPath(body, Brush.verticalGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.08f))))
                         drawPath(body, line, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                        // окна
-                        drawLine(line, Offset(ww * 0.36f, hh * 0.42f), Offset(ww * 0.47f, hh * 0.31f), strokeWidth = stroke, cap = StrokeCap.Round)
-                        drawLine(line, Offset(ww * 0.53f, hh * 0.31f), Offset(ww * 0.76f, hh * 0.43f), strokeWidth = stroke, cap = StrokeCap.Round)
-                        // колёса
-                        drawCircle(line, hh * 0.085f, Offset(ww * 0.27f, hh * 0.69f), style = Stroke(stroke))
-                        drawCircle(line, hh * 0.038f, Offset(ww * 0.27f, hh * 0.69f), style = Stroke(stroke))
-                        drawCircle(line, hh * 0.085f, Offset(ww * 0.73f, hh * 0.69f), style = Stroke(stroke))
-                        drawCircle(line, hh * 0.038f, Offset(ww * 0.73f, hh * 0.69f), style = Stroke(stroke))
-                        // дорога
-                        drawLine(line.copy(alpha = 0.35f), Offset(ww * 0.03f, hh * 0.80f), Offset(ww * 0.97f, hh * 0.80f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                        // Стеклянная линия крыши.
+                        val glass = Path().apply {
+                            moveTo(ww * 0.40f, hh * 0.44f)
+                            lineTo(ww * 0.46f, hh * 0.32f)
+                            lineTo(ww * 0.71f, hh * 0.32f)
+                            lineTo(ww * 0.82f, hh * 0.44f)
+                            close()
+                        }
+                        drawPath(glass, accent.copy(alpha = 0.35f))
+                        drawPath(glass, line, style = Stroke(stroke * 0.7f, join = StrokeJoin.Round))
+                        drawLine(line, Offset(ww * 0.56f, hh * 0.32f), Offset(ww * 0.56f, hh * 0.44f), strokeWidth = stroke * 0.6f)
+                        // Дверные ручки и свет.
+                        drawLine(line.copy(alpha = 0.55f), Offset(ww * 0.52f, hh * 0.50f), Offset(ww * 0.60f, hh * 0.50f), strokeWidth = stroke * 0.6f, cap = StrokeCap.Round)
+                        drawLine(accent, Offset(ww * 0.89f, hh * 0.46f), Offset(ww * 0.94f, hh * 0.48f), strokeWidth = stroke * 1.3f, cap = StrokeCap.Round)
+                        drawLine(accent, Offset(ww * 0.07f, hh * 0.56f), Offset(ww * 0.10f, hh * 0.56f), strokeWidth = stroke * 1.3f, cap = StrokeCap.Round)
+                        // Колёса с дисками.
+                        listOf(ww * 0.26f, ww * 0.76f).forEach { wheelX ->
+                            drawCircle(accent.copy(alpha = 0.15f), hh * 0.095f, Offset(wheelX, hh * 0.70f))
+                            drawCircle(line, hh * 0.095f, Offset(wheelX, hh * 0.70f), style = Stroke(stroke))
+                            drawCircle(accent.copy(alpha = 0.7f), hh * 0.045f, Offset(wheelX, hh * 0.70f))
+                            drawCircle(line.copy(alpha = 0.6f), hh * 0.028f, Offset(wheelX, hh * 0.70f), style = Stroke(stroke * 0.55f))
+                        }
+                        // Дорога и тень.
+                        drawLine(line.copy(alpha = 0.22f), Offset(ww * 0.04f, hh * 0.82f), Offset(ww * 0.96f, hh * 0.82f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(line.copy(alpha = 0.10f), Offset(ww * 0.12f, hh * 0.87f), Offset(ww * 0.88f, hh * 0.87f), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
                     }
                     CAR_SPOTS.forEach { spot ->
                         val isActive = spot.key == selected

@@ -261,7 +261,7 @@ object CarHints {
 }
 
 enum class CarEventType(val title: String, val emoji: String) {
-    FUEL("Заправка", "⛽"), SERVICE("ТО", "🔧"), REPAIR("Ремонт", "🛠"), TIRES("Шины", "🛞"), WASH("Мойка", "🧽"),
+    FUEL("Заправка", "⛽"), SERVICE("ТО", "🔧"), REPAIR("Ремонт", "🧰"), TIRES("Шины", "🛞"), WASH("Мойка", "🧽"),
     INSURANCE("Страховка", "🛡"), FINE("Штраф", "🚓"), PARKING("Парковка", "🅿"), OTHER("Другое", "🚗"),
 }
 
