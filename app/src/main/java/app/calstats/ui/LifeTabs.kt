@@ -95,6 +95,7 @@ import app.calstats.work.foodDaysLeft
 import app.calstats.work.Car
 import app.calstats.work.CarEvent
 import app.calstats.work.CarEventType
+import app.calstats.work.carEventTitle
 import app.calstats.work.CarMath
 import app.calstats.work.GOAL_AREAS
 import app.calstats.work.GoalStep
@@ -808,12 +809,14 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val car = w.cars.firstOrNull { it.id == sel } ?: w.cars.firstOrNull()
     var carDialog by remember { mutableStateOf<Car?>(null) }
     var photoDialog by remember { mutableStateOf(false) }
+    var namesDialog by remember { mutableStateOf(false) }
     var event by remember { mutableStateOf<CarEvent?>(null) }
     ModuleScaffold("Авто", snackbar, fab = if (car != null) "Запись" to { event = CarEvent(newId(), car.id, CarEventType.FUEL, vm.today.toString(), km = CarMath.lastKm(w.carEvents, car.id)) } else null) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 w.cars.forEach { c -> FilterChip(selected = car?.id == c.id, onClick = { sel = c.id }, label = { Text("🚗 ${c.name}") }) }
                 FilterChip(selected = false, onClick = { carDialog = Car(newId(), "") }, label = { Text("+ машина") })
+                TextButton(onClick = { namesDialog = true }) { Text("⚙ Названия") }
             }
         }
         item(key = "car_cal") { CalendarExportCard(vm, app.calstats.CalendarExport.Source.CAR) }
@@ -931,7 +934,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                     Text(e.type.emoji, fontSize = 20.sp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(e.type.title + (e.liters?.let { " · %.1f л".format(it) } ?: "") + if (e.note.isNotBlank()) " · ${e.note}" else "", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(carEventTitle(w, e.type) + (e.liters?.let { " · %.1f л".format(it) } ?: "") + if (e.note.isNotBlank()) " · ${e.note}" else "", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Fmt.date(LocalDate.parse(e.date)) + (e.km?.let { " · ${groupDigits(it.toString())} км" } ?: ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (e.cost > 0) Text(SplitMath.money(e.cost), style = MaterialTheme.typography.labelLarge)
@@ -1022,6 +1025,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     if (photoDialog) {
         w.cars.firstOrNull { it.id == car?.id }?.let { c -> CarPhotoDialog(vm, c) { photoDialog = false } }
     }
+    if (namesDialog) CarEventNamesDialog(vm) { namesDialog = false }
     event?.let { e ->
         val ctx = LocalContext.current
         val exists = w.carEvents.any { it.id == e.id }
@@ -1039,7 +1043,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        CarEventType.entries.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text("${t.emoji} ${t.title}") }) }
+            CarEventType.entries.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text("${t.emoji} ${carEventTitle(w, t)}") }) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(cost, { cost = it }, Modifier.weight(1f), label = { Text("Сумма, ₽") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
