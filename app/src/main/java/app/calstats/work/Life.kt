@@ -285,19 +285,9 @@ data class CarEvent(
 object CarMath {
     fun lastKm(events: List<CarEvent>, carId: String) = events.filter { it.carId == carId }.mapNotNull { it.km }.maxOrNull()
 
-    /** Пробег на сегодня: последний известный плюс оценка по среднему темпу после последней записи. */
+    /** Текущий пробег — только последнее значение, которое ввёл пользователь. Автоматически не растёт. */
     fun currentKm(c: Car, events: List<CarEvent>, today: LocalDate): Int? {
-        val withKm = events.filter { it.carId == c.id && it.km != null }.sortedBy { it.date }
-        val last = withKm.lastOrNull()
-        if (last == null) return c.startKm.takeIf { it > 0 }
-        val first = withKm.first()
-        val lastDate = runCatching { LocalDate.parse(last.date) }.getOrNull() ?: return last.km
-        val firstDate = runCatching { LocalDate.parse(first.date) }.getOrNull() ?: return last.km
-        val days = ChronoUnit.DAYS.between(firstDate, lastDate)
-        if (days < 7) return last.km
-        val perDay = (last.km!! - first.km!!).coerceAtLeast(0).toDouble() / days
-        val since = ChronoUnit.DAYS.between(lastDate, today).coerceAtLeast(0)
-        return last.km!! + (since * perDay).toInt()
+        return lastKm(events, c.id) ?: c.startKm.takeIf { it > 0 }
     }
 
     /** Средний расход л/100 км по заправкам «до полного бака» (по всем заправкам с пробегом). */
