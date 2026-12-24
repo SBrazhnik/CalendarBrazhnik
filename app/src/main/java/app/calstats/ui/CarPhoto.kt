@@ -83,7 +83,7 @@ suspend fun downloadCarPhoto(ctx: Context, url: String): String? = withContext(D
 suspend fun loadCarBitmap(ctx: Context, path: String, sample: Int = 2): Bitmap? = withContext(Dispatchers.IO) {
     runCatching {
         val file = AtRestFiles.materialize(ctx, File(ctx.filesDir, path))
-        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.let { fixExifOrientation(file, it) }
     }.getOrNull()
 }
 

@@ -27,7 +27,7 @@ private fun wardrobePhotoFile(ctx: Context): File =
 suspend fun loadWardrobeBitmap(ctx: Context, path: String, sample: Int = 4): Bitmap? = withContext(Dispatchers.IO) {
     fun decode(s: Int): Bitmap? = runCatching {
         val file = AtRestFiles.materialize(ctx, File(ctx.filesDir, path))
-        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = s })
+        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = s })?.let { fixExifOrientation(file, it) }
     }.getOrNull()
     decode(sample) ?: if (sample == 1) decode(2) else null
 }
