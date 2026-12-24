@@ -2,6 +2,8 @@ package app.calstats.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -19,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.calstats.MainViewModel
 import app.calstats.work.CarEventType
 import app.calstats.work.carEventTitle
+import app.calstats.work.carEventIcon
 
 @Composable
 fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
@@ -26,19 +29,32 @@ fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var names by remember {
         mutableStateOf(CarEventType.entries.associate { it.name to carEventTitle(current, it) })
     }
+    var icons by remember {
+        mutableStateOf(CarEventType.entries.associate { it.name to carEventIcon(current, it) })
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Названия типов записей авто") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Можно переименовать типы записей: ТО, ремонт, заправка и другие. Иконки остаются стандартными.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Можно переименовать типы записей и указать свою иконку (например 🧰 или 🛞).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 CarEventType.entries.forEach { t ->
-                    OutlinedTextField(
-                        names[t.name].orEmpty(),
-                        { v -> names = names + (t.name to v) },
-                        label = { Text("${t.emoji} ${t.title} → новое название") },
-                        singleLine = true,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            icons[t.name].orEmpty(),
+                            { v -> icons = icons + (t.name to v.take(4)) },
+                            modifier = Modifier.width(76.dp),
+                            label = { Text("Иконка") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            names[t.name].orEmpty(),
+                            { v -> names = names + (t.name to v) },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("${t.title} → новое название") },
+                            singleLine = true,
+                        )
+                    }
                 }
             }
         },
@@ -48,7 +64,10 @@ fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     val map = names.mapValues { (k, v) ->
                         v.trim().ifBlank { CarEventType.entries.firstOrNull { it.name == k }?.title ?: v }
                     }
-                    ws.copy(carTypeNames = map)
+                    val iconMap = icons.mapValues { (k, v) ->
+                        v.trim().ifBlank { CarEventType.entries.firstOrNull { it.name == k }?.emoji ?: v }
+                    }
+                    ws.copy(carTypeNames = map, carTypeIcons = iconMap)
                 }
                 vm.message = "Названия типов записей авто сохранены"
                 onDismiss()

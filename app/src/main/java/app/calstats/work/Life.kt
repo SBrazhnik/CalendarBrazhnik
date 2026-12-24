@@ -268,6 +268,9 @@ enum class CarEventType(val title: String, val emoji: String) {
 fun carEventTitle(w: Workspace, type: CarEventType): String =
     w.carTypeNames[type.name]?.trim()?.takeIf { it.isNotBlank() } ?: type.title
 
+fun carEventIcon(w: Workspace, type: CarEventType): String =
+    w.carTypeIcons[type.name]?.trim()?.takeIf { it.isNotBlank() } ?: type.emoji
+
 @Serializable
 data class CarEvent(
     val id: String,
