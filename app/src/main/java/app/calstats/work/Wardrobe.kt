@@ -41,6 +41,13 @@ data class PersonSize(
     val back: String = "",
     val inseam: String = "",
     val foot: String = "",
+    /** Ладони и пальцы: обхват ладони и обхват пальца (для перчаток/колец), длина пальца. */
+    val leftPalm: String = "",
+    val rightPalm: String = "",
+    val leftFinger: String = "",
+    val rightFinger: String = "",
+    val leftFingerLength: String = "",
+    val rightFingerLength: String = "",
     val note: String = "",
     val updated: Long = System.currentTimeMillis(),
 )
