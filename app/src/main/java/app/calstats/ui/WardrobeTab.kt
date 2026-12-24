@@ -116,8 +116,7 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(selected = view == 0, onClick = { view = 0 }, label = { Text("Вещи") })
-                FilterChip(selected = view == 1, onClick = { view = 1 }, label = { Text("Список") })
-                FilterChip(selected = view == 2, onClick = { view = 2 }, label = { Text("Силуэт") })
+                FilterChip(selected = view == 1 || view == 2, onClick = { view = 2 }, label = { Text("Параметры") })
                 FilterChip(selected = view == 3, onClick = { view = 3 }, label = { Text("Образы") })
             }
         }
@@ -235,6 +234,36 @@ fun WardrobeTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             val person = w.personSizes.firstOrNull { it.id == selPerson } ?: w.personSizes.firstOrNull()
             if (person != null) item(key = "silhouette_" + person.id) {
                 WardrobeSilhouetteCard(person, selMeasure, onSelect = { selMeasure = it }, onEdit = { editPerson = person })
+            }
+            if (person != null) item(key = "params_" + person.id) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Все параметры · ${person.name}", style = MaterialTheme.typography.titleSmall)
+                        val all = listOfNotNull(
+                            person.clothing.takeIf { it.isNotBlank() }?.let { "Одежда: $it" },
+                            person.shoes.takeIf { it.isNotBlank() }?.let { "Обувь: $it" },
+                            person.height.takeIf { it.isNotBlank() }?.let { "Рост: $it см" },
+                            person.chest.takeIf { it.isNotBlank() }?.let { "Грудь: $it" },
+                            person.waist.takeIf { it.isNotBlank() }?.let { "Талия: $it" },
+                            person.hips.takeIf { it.isNotBlank() }?.let { "Бёдра: $it" },
+                            person.neck.takeIf { it.isNotBlank() }?.let { "Шея: $it" },
+                            person.sleeve.takeIf { it.isNotBlank() }?.let { "Рукав: $it" },
+                            person.back.takeIf { it.isNotBlank() }?.let { "Спина: $it" },
+                            person.inseam.takeIf { it.isNotBlank() }?.let { "Шаговый шов: $it" },
+                            person.foot.takeIf { it.isNotBlank() }?.let { "Стопа: $it" },
+                        )
+                        if (all.isNotEmpty()) Text(all.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                        val hands = listOfNotNull(
+                            person.leftPalm.takeIf { it.isNotBlank() }?.let { "левая ладонь: $it" },
+                            person.rightPalm.takeIf { it.isNotBlank() }?.let { "правая ладонь: $it" },
+                            person.leftFinger.takeIf { it.isNotBlank() }?.let { "палец лев.: $it" },
+                            person.rightFinger.takeIf { it.isNotBlank() }?.let { "палец прав.: $it" },
+                            person.leftFingerLength.takeIf { it.isNotBlank() }?.let { "длина пальца лев.: $it" },
+                            person.rightFingerLength.takeIf { it.isNotBlank() }?.let { "длина пальца прав.: $it" },
+                        )
+                        Text(if (hands.isEmpty()) "Ладони и пальцы: не заполнено" else "Ладони и пальцы, см: " + hands.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             } else item {
                 Text(
                     "Добавьте человека кнопкой «Добавить» сверху — появится силуэт с мерками: нажимайте на точки, чтобы увидеть значения.",
@@ -465,6 +494,12 @@ private fun PersonSizeDialog(vm: MainViewModel, p: PersonSize, onDismiss: () -> 
     var back by remember { mutableStateOf(p.back) }
     var inseam by remember { mutableStateOf(p.inseam) }
     var foot by remember { mutableStateOf(p.foot) }
+    var leftPalm by remember { mutableStateOf(p.leftPalm) }
+    var rightPalm by remember { mutableStateOf(p.rightPalm) }
+    var leftFinger by remember { mutableStateOf(p.leftFinger) }
+    var rightFinger by remember { mutableStateOf(p.rightFinger) }
+    var leftFingerLength by remember { mutableStateOf(p.leftFingerLength) }
+    var rightFingerLength by remember { mutableStateOf(p.rightFingerLength) }
     var note by remember { mutableStateOf(p.note) }
     fun num(v: String) = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' || it == '+' || it == ' ' }
     AlertDialog(
@@ -496,6 +531,19 @@ private fun PersonSizeDialog(vm: MainViewModel, p: PersonSize, onDismiss: () -> 
                     OutlinedTextField(inseam, { inseam = num(it) }, Modifier.weight(1f), label = { Text("Шаг. шов") }, singleLine = true)
                     OutlinedTextField(foot, { foot = num(it) }, Modifier.weight(1f), label = { Text("Стопа") }, singleLine = true)
                 }
+                Text("Ладони и пальцы, см (для перчаток и колец)", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(leftPalm, { leftPalm = num(it) }, Modifier.weight(1f), label = { Text("Обхват левой ладони") }, singleLine = true)
+                    OutlinedTextField(rightPalm, { rightPalm = num(it) }, Modifier.weight(1f), label = { Text("Обхват правой ладони") }, singleLine = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(leftFinger, { leftFinger = num(it) }, Modifier.weight(1f), label = { Text("Обхват пальца лев.") }, singleLine = true)
+                    OutlinedTextField(rightFinger, { rightFinger = num(it) }, Modifier.weight(1f), label = { Text("Обхват пальца прав.") }, singleLine = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(leftFingerLength, { leftFingerLength = num(it) }, Modifier.weight(1f), label = { Text("Длина пальца лев.") }, singleLine = true)
+                    OutlinedTextField(rightFingerLength, { rightFingerLength = num(it) }, Modifier.weight(1f), label = { Text("Длина пальца прав.") }, singleLine = true)
+                }
                 OutlinedTextField(note, { note = it }, label = { Text("Заметка: любимые марки, пожелания…") })
             }
         },
@@ -506,6 +554,9 @@ private fun PersonSizeDialog(vm: MainViewModel, p: PersonSize, onDismiss: () -> 
                         name = name.trim(), clothing = clothing.trim(), shoes = shoes.trim(), height = height.trim(),
                         chest = chest.trim(), waist = waist.trim(), hips = hips.trim(), neck = neck.trim(),
                         sleeve = sleeve.trim(), back = back.trim(), inseam = inseam.trim(), foot = foot.trim(),
+                        leftPalm = leftPalm.trim(), rightPalm = rightPalm.trim(),
+                        leftFinger = leftFinger.trim(), rightFinger = rightFinger.trim(),
+                        leftFingerLength = leftFingerLength.trim(), rightFingerLength = rightFingerLength.trim(),
                         note = note.trim(), updated = System.currentTimeMillis(),
                     )
                     if (ws.personSizes.any { it.id == item.id }) ws.copy(personSizes = ws.personSizes.map { if (it.id == item.id) item else it })
