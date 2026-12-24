@@ -87,6 +87,16 @@ suspend fun loadCarBitmap(ctx: Context, path: String, sample: Int = 2): Bitmap? 
     }.getOrNull()
 }
 
+suspend fun saveCarBitmap(ctx: Context, bmp: Bitmap): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val bytes = java.io.ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 95, bytes)
+        val dest = carPhotoFile(ctx)
+        AtRestFiles.writeFromStream(ctx, dest, bytes.toByteArray().inputStream(), 10L * 1024 * 1024)
+        dest.relativeTo(ctx.filesDir).path
+    }.getOrNull()
+}
+
 @Composable
 fun CarPhoto(path: String, modifier: Modifier) {
     val ctx = LocalContext.current
@@ -102,6 +112,7 @@ fun CarPhotoDialog(vm: MainViewModel, car: Car, onDismiss: () -> Unit) {
     var url by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var aiOpen by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             busy = true; error = null
@@ -145,6 +156,7 @@ fun CarPhotoDialog(vm: MainViewModel, car: Car, onDismiss: () -> Unit) {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Загрузка…" else "Скачать по ссылке") }
                 if (photo.isNotBlank()) TextButton(enabled = !busy, onClick = { photo = "" }) { Text("Убрать фото") }
+                if (photo.isNotBlank()) OutlinedButton(enabled = !busy, onClick = { aiOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("✨ ИИ-обработать фото") }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Text("Фото хранится зашифрованно на телефоне.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -158,4 +170,13 @@ fun CarPhotoDialog(vm: MainViewModel, car: Car, onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Отмена") } },
     )
+    if (aiOpen && photo.isNotBlank()) {
+        AiPhotoEditDialog(
+            vm = vm,
+            path = photo,
+            onDismiss = { aiOpen = false },
+            save = { bmp -> saveCarBitmap(ctx, bmp) },
+            onSaved = { newPath -> photo = newPath; aiOpen = false },
+        )
+    }
 }
