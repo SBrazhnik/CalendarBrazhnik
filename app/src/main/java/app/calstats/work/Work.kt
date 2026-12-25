@@ -418,6 +418,8 @@ data class Workspace(
     val carTypeNames: Map<String, String> = emptyMap(),
     /** Пользовательские иконки типов записей авто: ключ — имя CarEventType. */
     val carTypeIcons: Map<String, String> = emptyMap(),
+    /** Значки, скрытые пользователем из общей палитры категорий. */
+    val hiddenCatIcons: List<String> = emptyList(),
     /** Дома и квартиры, к которым привязаны счётчики. */
     val homes: List<Home> = emptyList(),
     val meters: List<Meter> = emptyList(),

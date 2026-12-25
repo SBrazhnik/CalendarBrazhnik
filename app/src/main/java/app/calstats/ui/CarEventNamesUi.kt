@@ -79,7 +79,7 @@ fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
             title = { Text("Иконка: ${names[t.name].orEmpty()}") },
             text = {
                 val taken = icons.filterKeys { it != t.name }.values.filter { vectorCatRes(it) != null }.toSet()
-                CatIconPicker(icons[t.name].orEmpty(), taken) { key -> icons = icons + (t.name to key); pickFor = null }
+                CatIconPicker(vm, icons[t.name].orEmpty(), taken) { key -> icons = icons + (t.name to key); pickFor = null }
             },
             confirmButton = { TextButton(onClick = { pickFor = null }) { Text("Готово") } },
             dismissButton = { TextButton(onClick = { pickFor = null }) { Text("Отмена") } },
