@@ -2025,6 +2025,9 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                     )
                 }
             }
+            OutlinedButton(onClick = { onDismiss(); vm.newDebt = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("💳 Долг — открыть форму долга")
+            }
             OutlinedTextField(
                 value = amount,
                 onValueChange = { v -> amount = v.filter { it.isDigit() || it == ',' || it == '.' } },
@@ -2523,17 +2526,15 @@ internal fun CatIconPicker(vm: MainViewModel, emoji: String, taken: Set<String> 
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         icons.forEach { ic ->
-            Box(Modifier.pointerInput(ic.key) {
-                detectTapGestures(
-                    onTap = { onEmoji(ic.key) },
-                    onLongPress = { vm.updateWork { ws -> ws.copy(hiddenCatIcons = (ws.hiddenCatIcons + ic.key).distinct()) } },
-                )
-            }) {
-                FilterChip(selected = emoji == ic.key, onClick = {}, label = {
-                    Icon(androidx.compose.ui.res.painterResource(ic.res), ic.label, Modifier.size(22.dp))
-                })
-            }
+            FilterChip(selected = emoji == ic.key, onClick = { onEmoji(ic.key) }, label = {
+                Icon(androidx.compose.ui.res.painterResource(ic.res), ic.label, Modifier.size(22.dp))
+            })
         }
+    }
+    if (emoji.isNotBlank() && VECTOR_CAT_ICONS.any { it.key == emoji }) {
+        TextButton(onClick = {
+            vm.updateWork { ws -> ws.copy(hiddenCatIcons = (ws.hiddenCatIcons + emoji).distinct()) }
+        }) { Text("Скрыть выбранный значок из палитры") }
     }
     if (hidden.isNotEmpty()) {
         Text("Скрытые значки — нажмите, чтобы вернуть", style = MaterialTheme.typography.labelLarge)
