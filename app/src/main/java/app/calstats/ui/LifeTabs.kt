@@ -102,6 +102,7 @@ import app.calstats.work.GOAL_AREAS
 import app.calstats.work.GoalStep
 import app.calstats.work.Home
 import app.calstats.work.Homes
+import app.calstats.work.homeKindList
 import app.calstats.work.Journal
 import app.calstats.work.JournalEntry
 import app.calstats.work.LifeGoal
@@ -1327,7 +1328,7 @@ internal fun HomeDialog(vm: MainViewModel, home: Home?, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название: квартира, дача, дом…") }, singleLine = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Homes.KINDS.forEach { k -> FilterChip(kind == k, { kind = k }, label = { Text(k) }) }
+                vm.work.homeKindList().forEach { k -> FilterChip(kind == k, { kind = k }, label = { Text(k) }) }
                 }
                 OutlinedTextField(address, { address = it }, label = { Text("Адрес (необязательно)") }, singleLine = true)
                 if (exists && linkedCount > 0) {

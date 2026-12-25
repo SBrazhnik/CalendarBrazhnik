@@ -409,6 +409,7 @@ data class Workspace(
     val stockCategoryNames: List<String> = emptyList(),
     val propertyCategoryNames: List<String> = emptyList(),
     val serviceKindNames: List<String> = emptyList(),
+    val homeKindNames: List<String> = emptyList(),
     /** Люди и их размеры: одежда, обувь, объёмы и длины. */
     val personSizes: List<PersonSize> = emptyList(),
     /** Готовые образы: какие вещи вместе и как часто их носят. */

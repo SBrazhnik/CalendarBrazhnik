@@ -23,12 +23,14 @@ import app.calstats.MainViewModel
 import app.calstats.work.propertyCategoryList
 import app.calstats.work.serviceKindList
 import app.calstats.work.stockCategoryList
+import app.calstats.work.homeKindList
 
 @Composable
 fun OtherCategoryListsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var stockNew by remember { mutableStateOf("") }
     var propertyNew by remember { mutableStateOf("") }
     var serviceNew by remember { mutableStateOf("") }
+    var homeNew by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Другие списки") },
@@ -43,6 +45,9 @@ fun OtherCategoryListsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 })
                 EditableListSection("Типы работ", vm.work.serviceKindList(), serviceNew, { serviceNew = it }, { list ->
                     vm.updateWork { ws -> ws.copy(serviceKindNames = list) }
+                })
+                EditableListSection("Типы жилья", vm.work.homeKindList(), homeNew, { homeNew = it }, { list ->
+                    vm.updateWork { ws -> ws.copy(homeKindNames = list) }
                 })
             }
         },
