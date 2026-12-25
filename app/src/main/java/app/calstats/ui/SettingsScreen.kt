@@ -675,6 +675,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 var showCarNames by remember { mutableStateOf(false) }
                 var showCarCustom by remember { mutableStateOf(false) }
                 var showPetTypes by remember { mutableStateOf(false) }
+                var showOtherLists by remember { mutableStateOf(false) }
                 Text(
                     "Настройки категорий по модулям. Финансы: значки, цвета, скрытие, добавление и удаление. Гардероб: названия категорий вещей, добавление и удаление. Типы записей авто будут добавлены сюда же.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -690,6 +691,8 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 if (showCarCustom) CarCustomTypesDialog(vm) { showCarCustom = false }
                 OutlinedButton(onClick = { showPetTypes = true }) { Text("Типы событий питомцев →") }
                 if (showPetTypes) PetEventTypesDialog(vm) { showPetTypes = false }
+                OutlinedButton(onClick = { showOtherLists = true }) { Text("Другие списки →") }
+                if (showOtherLists) OtherCategoryListsDialog(vm) { showOtherLists = false }
                 OutlinedButton(onClick = {
                     vm.pop()
                     vm.tab = app.calstats.Tab.FINANCE

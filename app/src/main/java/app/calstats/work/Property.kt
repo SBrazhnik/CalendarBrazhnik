@@ -22,6 +22,9 @@ data class PropertyItem(
 
 val PROPERTY_CATEGORIES = listOf("Техника", "Электроника", "Мебель", "Быт", "Другое")
 
+fun app.calstats.work.Workspace.propertyCategoryList(): List<String> =
+    propertyCategoryNames.map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { PROPERTY_CATEGORIES }
+
 /** Обслуживание имущества и дома: фильтр воды, ТО техники, замена батарей и т. п. */
 @Serializable
 data class ServiceItem(
@@ -66,3 +69,6 @@ data class ServiceItem(
 }
 
 val SERVICE_KINDS = listOf("Осмотр", "Ремонт", "Расходник", "Другое")
+
+fun app.calstats.work.Workspace.serviceKindList(): List<String> =
+    serviceKindNames.map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { SERVICE_KINDS }

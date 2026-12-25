@@ -24,3 +24,6 @@ data class StockItem(
 )
 
 val STOCK_CATEGORIES = listOf("Продукты", "Бытовая химия", "Аптека", "Другое")
+
+fun app.calstats.work.Workspace.stockCategoryList(): List<String> =
+    stockCategoryNames.map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { STOCK_CATEGORIES }
