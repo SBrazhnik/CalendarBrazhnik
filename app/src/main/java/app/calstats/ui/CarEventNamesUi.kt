@@ -22,6 +22,7 @@ import app.calstats.MainViewModel
 import app.calstats.work.CarEventType
 import app.calstats.work.carEventTitle
 import app.calstats.work.carEventIcon
+import app.calstats.work.CAR_EVENT_DEFAULT_ICONS
 
 @Composable
 fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
@@ -32,21 +33,18 @@ fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var icons by remember {
         mutableStateOf(CarEventType.entries.associate { it.name to carEventIcon(current, it) })
     }
+    var pickFor by remember { mutableStateOf<CarEventType?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Названия типов записей авто") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Можно переименовать типы записей и указать свою иконку (например 🧰 или 🛞).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Можно переименовать типы записей и выбрать векторную иконку из общей палитры. Занятые другими типами иконки скрыты.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 CarEventType.entries.forEach { t ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            icons[t.name].orEmpty(),
-                            { v -> icons = icons + (t.name to v.take(4)) },
-                            modifier = Modifier.width(76.dp),
-                            label = { Text("Иконка") },
-                            singleLine = true,
-                        )
+                        TextButton(onClick = { pickFor = t }, modifier = Modifier.width(76.dp)) {
+                            CatGlyph(icons[t.name].orEmpty(), t.emoji)
+                        }
                         OutlinedTextField(
                             names[t.name].orEmpty(),
                             { v -> names = names + (t.name to v) },
@@ -65,7 +63,7 @@ fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         v.trim().ifBlank { CarEventType.entries.firstOrNull { it.name == k }?.title ?: v }
                     }
                     val iconMap = icons.mapValues { (k, v) ->
-                        v.trim().ifBlank { CarEventType.entries.firstOrNull { it.name == k }?.emoji ?: v }
+                        v.trim().ifBlank { CAR_EVENT_DEFAULT_ICONS[k] ?: "x_tag" }
                     }
                     ws.copy(carTypeNames = map, carTypeIcons = iconMap)
                 }
@@ -75,4 +73,16 @@ fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+    pickFor?.let { t ->
+        AlertDialog(
+            onDismissRequest = { pickFor = null },
+            title = { Text("Иконка: ${names[t.name].orEmpty()}") },
+            text = {
+                val taken = icons.filterKeys { it != t.name }.values.filter { vectorCatRes(it) != null }.toSet()
+                CatIconPicker(icons[t.name].orEmpty(), taken) { key -> icons = icons + (t.name to key); pickFor = null }
+            },
+            confirmButton = { TextButton(onClick = { pickFor = null }) { Text("Готово") } },
+            dismissButton = { TextButton(onClick = { pickFor = null }) { Text("Отмена") } },
+        )
+    }
 }

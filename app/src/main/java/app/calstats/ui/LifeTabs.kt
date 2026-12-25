@@ -932,7 +932,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         items(ev, key = { it.id }) { e ->
             Flat(onClick = { event = e }) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(carEventIcon(w, e.type), fontSize = 20.sp)
+                    CatGlyph(carEventIcon(w, e.type), e.type.emoji)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(carEventTitle(w, e.type) + (e.liters?.let { " · %.1f л".format(it) } ?: "") + if (e.note.isNotBlank()) " · ${e.note}" else "", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1045,7 +1045,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CarEventType.entries.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text("${carEventIcon(w, t)} ${carEventTitle(w, t)}") }) }
+            CarEventType.entries.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(carEventIcon(w, t), t.emoji); Spacer(Modifier.width(4.dp)); Text(carEventTitle(w, t)) } }) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(cost, { cost = it }, Modifier.weight(1f), label = { Text("Сумма, ₽") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
