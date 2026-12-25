@@ -21,11 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.calstats.MainViewModel
 import app.calstats.work.garmentCategoryList
+import app.calstats.work.garmentSeasonList
 
 @Composable
 fun WardrobeCategoriesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val cats = vm.work.garmentCategoryList()
+    val seasons = vm.work.garmentSeasonList()
     var name by remember { mutableStateOf("") }
+    var seasonName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Категории гардероба") },
@@ -45,6 +48,20 @@ fun WardrobeCategoriesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     vm.updateWork { ws -> ws.copy(garmentCategories = cats + name.trim()) }
                     name = ""
                 }) { Text("Добавить категорию") }
+                Text("Сезоны одежды", style = MaterialTheme.typography.titleSmall)
+                seasons.forEach { s ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(s, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(enabled = seasons.size > 1, onClick = {
+                            vm.updateWork { ws -> ws.copy(garmentSeasons = seasons.filter { it != s }) }
+                        }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+                OutlinedTextField(seasonName, { seasonName = it }, label = { Text("Новый сезон") }, singleLine = true)
+                TextButton(enabled = seasonName.isNotBlank() && seasons.none { it.equals(seasonName.trim(), true) }, onClick = {
+                    vm.updateWork { ws -> ws.copy(garmentSeasons = seasons + seasonName.trim()) }
+                    seasonName = ""
+                }) { Text("Добавить сезон") }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },

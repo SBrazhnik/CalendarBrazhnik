@@ -401,6 +401,8 @@ data class Workspace(
     val wardrobe: List<Garment> = emptyList(),
     /** Пользовательские категории гардероба; пусто — стандартный набор. */
     val garmentCategories: List<String> = emptyList(),
+    /** Пользовательские сезоны гардероба; пусто — стандартный набор. */
+    val garmentSeasons: List<String> = emptyList(),
     /** Люди и их размеры: одежда, обувь, объёмы и длины. */
     val personSizes: List<PersonSize> = emptyList(),
     /** Готовые образы: какие вещи вместе и как часто их носят. */
