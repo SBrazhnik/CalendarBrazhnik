@@ -53,6 +53,7 @@ import app.calstats.R
 import app.calstats.work.ShopItem
 import app.calstats.work.ShopList
 import app.calstats.work.STOCK_CATEGORIES
+import app.calstats.work.stockCategoryList
 import app.calstats.work.StockItem
 import app.calstats.work.newId
 import java.time.LocalDate
@@ -153,7 +154,7 @@ fun PantryTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 }
             }
             } else {
-                val cats = (STOCK_CATEGORIES + w.stock.map { it.category }).distinct().filter { c -> w.stock.any { it.category == c } }
+                val cats = (vm.work.stockCategoryList() + w.stock.map { it.category }).distinct().filter { c -> w.stock.any { it.category == c } }
                 cats.forEach { cat ->
                     val items = w.stock.filter { it.category == cat }.sortedBy { exp(it) ?: LocalDate.MAX }
                     if (items.isNotEmpty()) item(key = "shelf_$cat") {
@@ -292,7 +293,7 @@ private fun StockDialog(vm: MainViewModel, s: StockItem, onDismiss: () -> Unit) 
                 OutlinedTextField(name, { name = it }, label = { Text("Название: молоко, стиральный порошок…") }, singleLine = true)
                 OutlinedTextField(qty, { qty = it }, label = { Text("Сколько: 2 шт, 1 л…") }, singleLine = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    STOCK_CATEGORIES.forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) }) }
+                    vm.work.stockCategoryList().forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) }) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = {

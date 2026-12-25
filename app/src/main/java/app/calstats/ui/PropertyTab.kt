@@ -50,6 +50,8 @@ import app.calstats.MainViewModel
 import app.calstats.R
 import app.calstats.work.PROPERTY_CATEGORIES
 import app.calstats.work.SERVICE_KINDS
+import app.calstats.work.serviceKindList
+import app.calstats.work.propertyCategoryList
 import app.calstats.work.PropertyItem
 import app.calstats.work.ServiceItem
 import app.calstats.work.SplitMath
@@ -246,7 +248,7 @@ private fun ServiceDialog(vm: MainViewModel, s: ServiceItem, onDismiss: () -> Un
                 }
                 Text("Тип работы", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SERVICE_KINDS.forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) }) }
+                    vm.work.serviceKindList().forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) }) }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Что: фильтр воды, ТО кондиционера…") }, singleLine = true)
                 Text("Как часто", style = MaterialTheme.typography.labelLarge)
@@ -392,7 +394,7 @@ private fun PropertyDialog(vm: MainViewModel, p: PropertyItem, onDismiss: () -> 
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название: холодильник, ноутбук…") }, singleLine = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PROPERTY_CATEGORIES.forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) }) }
+                    vm.work.propertyCategoryList().forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) }) }
                 }
                 OutlinedTextField(place, { place = it }, label = { Text("Папка: квартира, дача…") }, singleLine = true)
                 val places = remember(vm.work.property) {
