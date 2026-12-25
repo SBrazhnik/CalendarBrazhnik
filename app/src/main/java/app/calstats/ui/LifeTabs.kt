@@ -932,10 +932,10 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         items(ev, key = { it.id }) { e ->
             Flat(onClick = { event = e }) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CatGlyph(carEventIcon(w, e.type), e.type.emoji)
+                    CatGlyph(carEventIcon(w, e), e.type.emoji)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(carEventTitle(w, e.type) + (e.liters?.let { " · %.1f л".format(it) } ?: "") + if (e.note.isNotBlank()) " · ${e.note}" else "", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(carEventTitle(w, e) + (e.liters?.let { " · %.1f л".format(it) } ?: "") + if (e.note.isNotBlank()) " · ${e.note}" else "", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Fmt.date(LocalDate.parse(e.date)) + (e.km?.let { " · ${groupDigits(it.toString())} км" } ?: ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (e.cost > 0) Text(SplitMath.money(e.cost), style = MaterialTheme.typography.labelLarge)
@@ -1031,6 +1031,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
         val ctx = LocalContext.current
         val exists = w.carEvents.any { it.id == e.id }
         var type by remember { mutableStateOf(e.type) }
+        var customTypeId by remember { mutableStateOf(e.customTypeId) }
         var date by remember { mutableStateOf(LocalDate.parse(e.date)) }
         var km by remember { mutableStateOf(e.km?.toString().orEmpty()) }
         var cost by remember { mutableStateOf(if (e.cost > 0) (e.cost / 100).toString() else "") }
@@ -1045,7 +1046,8 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CarEventType.entries.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(carEventIcon(w, t), t.emoji); Spacer(Modifier.width(4.dp)); Text(carEventTitle(w, t)) } }) }
+            CarEventType.entries.forEach { t -> FilterChip(selected = type == t && customTypeId.isBlank(), onClick = { type = t; customTypeId = "" }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(carEventIcon(w, t), t.emoji); Spacer(Modifier.width(4.dp)); Text(carEventTitle(w, t)) } }) }
+            w.carCustomTypes.forEach { ct -> FilterChip(selected = customTypeId == ct.id, onClick = { type = CarEventType.OTHER; customTypeId = ct.id }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(ct.icon, "x_tag"); Spacer(Modifier.width(4.dp)); Text(ct.name) } }) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(cost, { cost = it }, Modifier.weight(1f), label = { Text("Сумма, ₽") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -1061,7 +1063,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val ne = e.copy(type = type, date = date.toString(), km = if (needsKm) km.toIntOrNull() else null, cost = BankImport.parseAmount(cost) ?: 0,
+                    val ne = e.copy(type = type, customTypeId = customTypeId, date = date.toString(), km = if (needsKm) km.toIntOrNull() else null, cost = BankImport.parseAmount(cost) ?: 0,
                         liters = liters.replace(',', '.').toDoubleOrNull(), note = note.trim(), unpaid = type == CarEventType.FINE && unpaid)
                     vm.updateWork { w0 ->
                         var out = w0.copy(carEvents = if (exists) w0.carEvents.map { if (it.id == e.id) ne else it } else w0.carEvents + ne)
