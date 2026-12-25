@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +46,7 @@ import app.calstats.MainViewModel
 import app.calstats.work.GARMENT_CATEGORIES
 import app.calstats.work.GARMENT_SEASONS
 import app.calstats.work.garmentCategoryList
+import app.calstats.work.garmentCategoryIcon
 import app.calstats.work.garmentSeasonList
 import app.calstats.work.Garment
 import app.calstats.work.Outfit
@@ -417,7 +420,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
                 }
                 Text("Категория", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    vm.work.garmentCategoryList().forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) }) }
+                    vm.work.garmentCategoryList().forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(vm.work.garmentCategoryIcon(c), "x_tag"); Spacer(Modifier.width(4.dp)); Text(c) } }) }
                 }
                 Text("Сезон", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

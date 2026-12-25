@@ -75,3 +75,11 @@ fun Workspace.garmentCategoryList(): List<String> =
 
 fun Workspace.garmentSeasonList(): List<String> =
     garmentSeasons.map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { GARMENT_SEASONS }
+
+val GARMENT_DEFAULT_ICONS = mapOf(
+    "Верх" to "wardrobe", "Низ" to "x_scale", "Обувь" to "x_steps",
+    "Верхняя одежда" to "x_snow", "Аксессуар" to "x_star", "Другое" to "x_tag",
+)
+
+fun Workspace.garmentCategoryIcon(name: String): String =
+    garmentCategoryIcons[name]?.takeIf { it.isNotBlank() } ?: GARMENT_DEFAULT_ICONS[name] ?: "x_tag"
