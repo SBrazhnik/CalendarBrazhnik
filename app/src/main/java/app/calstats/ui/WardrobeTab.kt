@@ -44,6 +44,7 @@ import app.calstats.MainViewModel
 import app.calstats.work.GARMENT_CATEGORIES
 import app.calstats.work.GARMENT_SEASONS
 import app.calstats.work.garmentCategoryList
+import app.calstats.work.garmentSeasonList
 import app.calstats.work.Garment
 import app.calstats.work.Outfit
 import app.calstats.work.PersonSize
@@ -420,7 +421,7 @@ private fun GarmentDialog(vm: MainViewModel, g: Garment, onDismiss: () -> Unit) 
                 }
                 Text("Сезон", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GARMENT_SEASONS.forEach { s -> FilterChip(selected = season == s, onClick = { season = s }, label = { Text(s) }) }
+                    vm.work.garmentSeasonList().forEach { s -> FilterChip(selected = season == s, onClick = { season = s }, label = { Text(s) }) }
                 }
                 OutlinedTextField(color, { color = it }, label = { Text("Цвет") }, singleLine = true)
                 OutlinedTextField(size, { size = it }, label = { Text("Размер вещи: S, M, 48, 42…") }, singleLine = true)

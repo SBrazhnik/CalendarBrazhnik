@@ -72,3 +72,6 @@ val GARMENT_SEASONS = listOf("Круглый год", "Лето", "Зима", "�
 
 fun Workspace.garmentCategoryList(): List<String> =
     garmentCategories.map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { GARMENT_CATEGORIES }
+
+fun Workspace.garmentSeasonList(): List<String> =
+    garmentSeasons.map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { GARMENT_SEASONS }
