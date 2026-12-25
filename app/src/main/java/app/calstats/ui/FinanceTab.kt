@@ -2505,12 +2505,13 @@ private val CAT_ICONS = listOf(
 )
 
 @Composable
-internal fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoji: (String) -> Unit) {
+internal fun CatIconPicker(vm: MainViewModel, emoji: String, taken: Set<String> = emptySet(), onEmoji: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val q = query.trim().lowercase().replace('ё', 'е')
+    val hidden = vm.work.hiddenCatIcons.toSet()
     val icons = (if (q.isBlank()) VECTOR_CAT_ICONS else VECTOR_CAT_ICONS.filter {
         it.label.lowercase().replace('ё', 'е').contains(q) || it.keys.lowercase().replace('ё', 'е').contains(q)
-    }).distinctBy { it.key }.filter { it.key !in taken }
+    }).distinctBy { it.key }.filter { it.key !in taken && it.key !in hidden }
     Text(
         "Значки одного линейного стиля — как в разделах приложения. Значки, уже занятые другими категориями этого типа, скрыты.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2522,9 +2523,26 @@ internal fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmo
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         icons.forEach { ic ->
-            FilterChip(selected = emoji == ic.key, onClick = { onEmoji(ic.key) }, label = {
-                Icon(androidx.compose.ui.res.painterResource(ic.res), ic.label, Modifier.size(22.dp))
-            })
+            Box(Modifier.pointerInput(ic.key) {
+                detectTapGestures(
+                    onTap = { onEmoji(ic.key) },
+                    onLongPress = { vm.updateWork { ws -> ws.copy(hiddenCatIcons = (ws.hiddenCatIcons + ic.key).distinct()) } },
+                )
+            }) {
+                FilterChip(selected = emoji == ic.key, onClick = {}, label = {
+                    Icon(androidx.compose.ui.res.painterResource(ic.res), ic.label, Modifier.size(22.dp))
+                })
+            }
+        }
+    }
+    if (hidden.isNotEmpty()) {
+        Text("Скрытые значки — нажмите, чтобы вернуть", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            hidden.mapNotNull { key -> VECTOR_CAT_ICONS.firstOrNull { it.key == key } }.forEach { ic ->
+                FilterChip(selected = false, onClick = {
+                    vm.updateWork { ws -> ws.copy(hiddenCatIcons = ws.hiddenCatIcons - ic.key) }
+                }, label = { Icon(androidx.compose.ui.res.painterResource(ic.res), ic.label, Modifier.size(22.dp)) })
+            }
         }
     }
 }
@@ -2662,7 +2680,7 @@ private fun CategoryDialog(vm: MainViewModel, income: Boolean, onDismiss: () -> 
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
-                CatIconPicker(emoji, taken) { emoji = it }
+                CatIconPicker(vm, emoji, taken) { emoji = it }
             }
         },
         confirmButton = {
@@ -2700,7 +2718,7 @@ private fun CategoryEditDialog(vm: MainViewModel, c: app.calstats.work.FinCatego
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
-                CatIconPicker(emoji, taken) { emoji = it }
+                CatIconPicker(vm, emoji, taken) { emoji = it }
                 Text(
                     if (used) "Категория используется в операциях, бюджетах или платежах. При удалении операции останутся без категории, а бюджеты и правила для неё будут удалены."
                     else "Категория не используется — её можно удалить.",
