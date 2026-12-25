@@ -589,7 +589,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val reply = withContext(Dispatchers.IO) {
-                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, AiModule.CAR_SYSTEM + "\n\n" + context, emptyList(), getApplication())
+                    RemoteConfig.refresh(getApplication())
+                    val system = RemoteConfig.modulePrompt(getApplication(), "car").ifBlank { AiModule.CAR_SYSTEM }
+                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, system + "\n\n" + context, emptyList(), getApplication())
                 }
                 carAiAdvice = carAiAdvice + (carId to reply)
             } catch (e: Exception) {
@@ -615,7 +617,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val reply = withContext(Dispatchers.IO) {
-                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, AiModule.systemFor(module) + "\n\n" + context, emptyList(), getApplication())
+                    RemoteConfig.refresh(getApplication())
+                    val system = RemoteConfig.modulePrompt(getApplication(), module).ifBlank { AiModule.systemFor(module) }
+                    app.calstats.AiClient.ask(aiEndpoint, aiKey, aiModel, system + "\n\n" + context, emptyList(), getApplication())
                 }
                 moduleAiAdvice = moduleAiAdvice + (module to reply)
             } catch (e: Exception) {

@@ -1044,9 +1044,12 @@ switch ($route) {
 
     // ---------- общий ключ ИИ для «Помощника»: один ключ на сервере, свой ключ в приложении важнее ----------
     case 'config': {
+        $prompts = [];
+        foreach (['car', 'finance', 'home', 'health'] as $m) $prompts[$m] = meta_get('ai_prompt_' . $m, '');
         $cfg = [
             'image_ai_model' => meta_get('image_ai_model', 'gpt-image-2'),
             'image_ai_prompt' => meta_get('image_ai_prompt', ''),
+            'ai_prompts' => $prompts,
         ];
         out(['ok' => true, 'config' => $cfg]);
     }
@@ -1399,6 +1402,10 @@ switch ($route) {
         if (array_key_exists('image_ai_key', $b)) meta_set('image_ai_key', trim((string) $b['image_ai_key']));
         if (isset($b['image_ai_model'])) meta_set('image_ai_model', preg_replace('~[^a-zA-Z0-9._/-]~', '', (string) $b['image_ai_model']));
         if (isset($b['image_ai_prompt'])) meta_set('image_ai_prompt', clean_text($b['image_ai_prompt'], 255));
+        foreach (['car', 'finance', 'home', 'health'] as $m) {
+            $pk = 'ai_prompt_' . $m;
+            if (isset($b[$pk])) meta_set($pk, clean_text($b[$pk], 255));
+        }
         if (isset($b['ai_model'])) meta_set('ai_model', preg_replace('~[^a-zA-Z0-9._/-]~', '', (string) $b['ai_model']));
         out(['ok' => true]);
     }
