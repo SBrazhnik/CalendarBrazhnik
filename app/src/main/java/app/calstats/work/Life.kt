@@ -265,6 +265,9 @@ enum class CarEventType(val title: String, val emoji: String) {
     INSURANCE("Страховка", "🛡"), FINE("Штраф", "🚓"), PARKING("Парковка", "🅿"), OTHER("Другое", "🚗"),
 }
 
+@Serializable
+data class CarCustomType(val id: String, val name: String, val icon: String = "x_tag")
+
 fun carEventTitle(w: Workspace, type: CarEventType): String =
     w.carTypeNames[type.name]?.trim()?.takeIf { it.isNotBlank() } ?: type.title
 
@@ -289,7 +292,19 @@ data class CarEvent(
     val note: String = "",
     /** Штраф ещё не оплачен. */
     val unpaid: Boolean = false,
+    /** Если задан — запись относится к пользовательскому типу из Workspace.carCustomTypes. */
+    val customTypeId: String = "",
 )
+
+fun carEventTitle(w: Workspace, e: CarEvent): String {
+    if (e.customTypeId.isNotBlank()) w.carCustomTypes.firstOrNull { it.id == e.customTypeId }?.name?.takeIf { it.isNotBlank() }?.let { return it }
+    return carEventTitle(w, e.type)
+}
+
+fun carEventIcon(w: Workspace, e: CarEvent): String {
+    if (e.customTypeId.isNotBlank()) w.carCustomTypes.firstOrNull { it.id == e.customTypeId }?.icon?.takeIf { it.isNotBlank() }?.let { return it }
+    return carEventIcon(w, e.type)
+}
 
 object CarMath {
     fun lastKm(events: List<CarEvent>, carId: String) = events.filter { it.carId == carId }.mapNotNull { it.km }.maxOrNull()
