@@ -2505,7 +2505,7 @@ private val CAT_ICONS = listOf(
 )
 
 @Composable
-private fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoji: (String) -> Unit) {
+internal fun CatIconPicker(emoji: String, taken: Set<String> = emptySet(), onEmoji: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val q = query.trim().lowercase().replace('ё', 'е')
     val icons = (if (q.isBlank()) VECTOR_CAT_ICONS else VECTOR_CAT_ICONS.filter {

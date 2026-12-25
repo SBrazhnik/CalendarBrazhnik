@@ -268,8 +268,14 @@ enum class CarEventType(val title: String, val emoji: String) {
 fun carEventTitle(w: Workspace, type: CarEventType): String =
     w.carTypeNames[type.name]?.trim()?.takeIf { it.isNotBlank() } ?: type.title
 
+/** Векторные ключи по умолчанию для типов записей авто. */
+val CAR_EVENT_DEFAULT_ICONS = mapOf(
+    "FUEL" to "x_water", "SERVICE" to "x_wrench", "REPAIR" to "chores", "TIRES" to "x_refresh",
+    "WASH" to "x_shower", "INSURANCE" to "x_shield", "FINE" to "x_flag", "PARKING" to "x_map_pin", "OTHER" to "x_tag",
+)
+
 fun carEventIcon(w: Workspace, type: CarEventType): String =
-    w.carTypeIcons[type.name]?.trim()?.takeIf { it.isNotBlank() } ?: type.emoji
+    w.carTypeIcons[type.name]?.trim()?.takeIf { it.isNotBlank() } ?: CAR_EVENT_DEFAULT_ICONS[type.name] ?: "x_tag"
 
 @Serializable
 data class CarEvent(
