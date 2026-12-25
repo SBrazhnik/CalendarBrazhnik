@@ -222,6 +222,11 @@ private fun FinanceContent(vm: MainViewModel, snackbar: SnackbarHostState) {
     LaunchedEffect(Unit) {
         val cur = vm.work
         if (FinanceOps.ensureDefaults(cur) != cur) vm.updateWork { FinanceOps.ensureDefaults(it) }
+        val keys = VECTOR_CAT_ICONS.map { it.key }.toSet()
+        if (vm.work.finCategories.any { !it.vectorMapped || it.vector !in keys } ||
+            vm.work.finCategories.groupBy { it.vector }.any { it.value.size > 1 }) {
+            vm.updateWork { ws -> dedupeCategoryIcons(ws) }
+        }
     }
     val w = vm.work
     var view by navView(vm, "fin", "OVERVIEW")
