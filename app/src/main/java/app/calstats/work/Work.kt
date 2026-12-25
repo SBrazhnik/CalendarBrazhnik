@@ -403,6 +403,8 @@ data class Workspace(
     val garmentCategories: List<String> = emptyList(),
     /** Пользовательские сезоны гардероба; пусто — стандартный набор. */
     val garmentSeasons: List<String> = emptyList(),
+    /** Векторные иконки категорий гардероба по названию категории. */
+    val garmentCategoryIcons: Map<String, String> = emptyMap(),
     /** Люди и их размеры: одежда, обувь, объёмы и длины. */
     val personSizes: List<PersonSize> = emptyList(),
     /** Готовые образы: какие вещи вместе и как часто их носят. */
