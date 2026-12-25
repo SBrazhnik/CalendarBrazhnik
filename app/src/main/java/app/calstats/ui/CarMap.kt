@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,20 +48,21 @@ import app.calstats.work.Car
 import app.calstats.work.CarEventType
 import app.calstats.work.CarHints
 import app.calstats.work.CarMath
+import app.calstats.work.carEventIcon
 import app.calstats.work.SplitMath
 import app.calstats.work.newId
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
-private data class CarSpot(val key: String, val label: String, val emoji: String, val x: Float, val y: Float)
+private data class CarSpot(val key: String, val label: String, val emoji: String, val x: Float, val y: Float, val type: CarEventType? = null)
 
 private val CAR_SPOTS = listOf(
-    CarSpot("service", "ТО", "🔧", 0.79f, 0.48f),
-    CarSpot("tires", "Шины", "🛞", 0.70f, 0.77f),
-    CarSpot("insurance", "Страховка", "🛡", 0.50f, 0.25f),
-    CarSpot("fuel", "Топливо", "⛽", 0.18f, 0.55f),
-    CarSpot("fines", "Штрафы", "🚓", 0.50f, 0.65f),
+    CarSpot("service", "ТО", "🔧", 0.79f, 0.48f, CarEventType.SERVICE),
+    CarSpot("tires", "Шины", "🛞", 0.70f, 0.77f, CarEventType.TIRES),
+    CarSpot("insurance", "Страховка", "🛡", 0.50f, 0.25f, CarEventType.INSURANCE),
+    CarSpot("fuel", "Топливо", "⛽", 0.18f, 0.55f, CarEventType.FUEL),
+    CarSpot("fines", "Штрафы", "🚓", 0.50f, 0.65f, CarEventType.FINE),
 )
 
 /** Схема обслуживания авто: нажмите на метку на машине — покажу сроки и суммы. */
@@ -140,7 +143,7 @@ fun CarServiceCard(vm: MainViewModel, car: Car) {
                                 .border(1.dp, if (isActive) accent else accent.copy(alpha = 0.45f), CircleShape)
                                 .clickable { selected = spot.key },
                             contentAlignment = Alignment.Center,
-                        ) { Text(spot.emoji, fontSize = 15.sp) }
+                        ) { CatGlyph(spot.type?.let { carEventIcon(w, it) }.orEmpty(), spot.emoji) }
                     }
                 }
             }
@@ -182,7 +185,11 @@ fun CarServiceCard(vm: MainViewModel, car: Car) {
                 }
                 else -> emptyList()
             }
-            Text("${active.emoji} ${active.label}", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CatGlyph(active.type?.let { carEventIcon(w, it) }.orEmpty(), active.emoji)
+                Spacer(Modifier.width(6.dp))
+                Text(active.label, style = MaterialTheme.typography.titleSmall)
+            }
             lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
         }
     }
