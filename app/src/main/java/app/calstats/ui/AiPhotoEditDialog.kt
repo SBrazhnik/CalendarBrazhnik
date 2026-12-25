@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import app.calstats.AiImage
 import app.calstats.AtRestFiles
 import app.calstats.MainViewModel
+import app.calstats.RemoteConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,7 +50,8 @@ fun AiPhotoEditDialog(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var source by remember(path) { mutableStateOf<Bitmap?>(null) }
-    var prompt by remember { mutableStateOf("Аккуратно подкорректируй фото: выровняй освещение и цвет, убери мелкие дефекты, сделай фон аккуратным. Сохрани объект и его форму без изменений.") }
+    var prompt by remember { mutableStateOf(RemoteConfig.imagePrompt(ctx).ifBlank { "Аккуратно подкорректируй фото: выровняй освещение и цвет, убери мелкие дефекты, сделай фон аккуратным. Сохрани объект и его форму без изменений." }) }
+    var imageModel by remember { mutableStateOf(RemoteConfig.imageModel(ctx)) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(path) {
@@ -59,6 +61,12 @@ fun AiPhotoEditDialog(
                 val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
                 BitmapFactory.decodeFile(file.path, opts)?.let { fixExifOrientation(file, it) }
             }.getOrNull()
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (RemoteConfig.refresh(ctx)) {
+            RemoteConfig.imagePrompt(ctx).takeIf { it.isNotBlank() }?.let { prompt = it }
+            imageModel = RemoteConfig.imageModel(ctx)
         }
     }
     AlertDialog(
@@ -86,7 +94,7 @@ fun AiPhotoEditDialog(
                             bmp.height > bmp.width * 1.15 -> "1024x1536"
                             else -> "1024x1024"
                         }
-                        val result = withContext(Dispatchers.IO) { AiImage.edit(vm.aiEndpoint, vm.aiKey, prompt.trim(), bytes, size, filename = "photo.jpg", mime = "image/jpeg", ctx = ctx) }
+                        val result = withContext(Dispatchers.IO) { AiImage.edit(vm.aiEndpoint, vm.aiKey, prompt.trim(), bytes, size, filename = "photo.jpg", mime = "image/jpeg", ctx = ctx, model = imageModel) }
                         val edited = BitmapFactory.decodeByteArray(result, 0, result.size) ?: throw IllegalStateException("Не удалось прочитать ответ ИИ")
                         val saved = save(edited)
                         if (saved != null) onSaved(saved) else error = "Не удалось сохранить обработанное фото"

@@ -22,6 +22,7 @@ object AiImage {
         filename: String = "photo.png",
         mime: String = "image/png",
         ctx: android.content.Context? = null,
+        model: String = "gpt-image-2",
     ): ByteArray = withContext(Dispatchers.IO) {
         // Если своего OpenAI-ключа нет — идём через общий серверный прокси zritm.ru (нужен вход).
         val isOpenAi = endpoint.contains("api.openai.com", ignoreCase = true)
@@ -45,7 +46,7 @@ object AiImage {
         fun field(name: String, value: String) {
             out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n").toByteArray(Charsets.UTF_8))
         }
-        field("model", "gpt-image-2")
+        field("model", model.ifBlank { "gpt-image-2" })
         field("prompt", prompt)
         field("size", size)
         out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"image\"; filename=\"$filename\"\r\nContent-Type: $mime\r\n\r\n").toByteArray(Charsets.UTF_8))

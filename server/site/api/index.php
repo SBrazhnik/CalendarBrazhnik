@@ -1043,6 +1043,14 @@ switch ($route) {
     }
 
     // ---------- общий ключ ИИ для «Помощника»: один ключ на сервере, свой ключ в приложении важнее ----------
+    case 'config': {
+        $cfg = [
+            'image_ai_model' => meta_get('image_ai_model', 'gpt-image-2'),
+            'image_ai_prompt' => meta_get('image_ai_prompt', ''),
+        ];
+        out(['ok' => true, 'config' => $cfg]);
+    }
+
     case 'ai_image': {
         if ($method !== 'POST') fail(405, 'Нужен POST');
         $u = auth();
@@ -1390,6 +1398,7 @@ switch ($route) {
         if (array_key_exists('ai_key', $b)) meta_set('ai_key', trim((string) $b['ai_key']));
         if (array_key_exists('image_ai_key', $b)) meta_set('image_ai_key', trim((string) $b['image_ai_key']));
         if (isset($b['image_ai_model'])) meta_set('image_ai_model', preg_replace('~[^a-zA-Z0-9._/-]~', '', (string) $b['image_ai_model']));
+        if (isset($b['image_ai_prompt'])) meta_set('image_ai_prompt', clean_text($b['image_ai_prompt'], 255));
         if (isset($b['ai_model'])) meta_set('ai_model', preg_replace('~[^a-zA-Z0-9._/-]~', '', (string) $b['ai_model']));
         out(['ok' => true]);
     }
