@@ -112,6 +112,8 @@ import app.calstats.work.Meters
 import app.calstats.work.Pet
 import app.calstats.work.PetEvent
 import app.calstats.work.PetEventType
+import app.calstats.work.petEventIcon
+import app.calstats.work.petEventTitle
 import app.calstats.work.Pets
 import app.calstats.work.Shop
 import app.calstats.work.ShopItem
@@ -1393,11 +1395,15 @@ fun PetsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         upcoming.forEach { e ->
                             val p = w.pets.firstOrNull { it.id == e.petId }
                             val d = ChronoUnit.DAYS.between(vm.today, LocalDate.parse(e.next))
-                            Text(
-                                "${e.type.emoji} ${p?.name ?: ""}: ${e.type.title.lowercase()} — " + when { d < 0 -> "просрочено на ${-d} дн."; d == 0L -> "сегодня"; else -> "через ${Fmt.days(d)}" },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (d < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CatGlyph(petEventIcon(w, e.type), e.type.emoji)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "${p?.name ?: ""}: ${petEventTitle(w, e.type).lowercase()} — " + when { d < 0 -> "просрочено на ${-d} дн."; d == 0L -> "сегодня"; else -> "через ${Fmt.days(d)}" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (d < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }
@@ -1435,9 +1441,13 @@ fun PetsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                             color = if (left <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     }
                     ev.take(4).forEach { e ->
-                        Text("${e.type.emoji} ${Fmt.dateNoYear(LocalDate.parse(e.date))} · ${e.type.title}" + (e.note.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "") +
-                            (e.next?.let { " → след. ${Fmt.dateNoYear(LocalDate.parse(it))}" } ?: ""),
-                            Modifier.clickable { event = e }, style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.clickable { event = e }, verticalAlignment = Alignment.CenterVertically) {
+                            CatGlyph(petEventIcon(w, e.type), e.type.emoji)
+                            Spacer(Modifier.width(4.dp))
+                            Text("${Fmt.dateNoYear(LocalDate.parse(e.date))} · ${petEventTitle(w, e.type)}" + (e.note.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "") +
+                                (e.next?.let { " → след. ${Fmt.dateNoYear(LocalDate.parse(it))}" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     val pctx = LocalContext.current
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1516,7 +1526,7 @@ fun PetsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PetEventType.entries.forEach { t ->
-                            FilterChip(selected = type == t, onClick = { type = t; next = t.repeatMonths?.let { date.plusMonths(it.toLong()) } }, label = { Text("${t.emoji} ${t.title}") })
+                            FilterChip(selected = type == t, onClick = { type = t; next = t.repeatMonths?.let { date.plusMonths(it.toLong()) } }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(petEventIcon(w, t), t.emoji); Spacer(Modifier.width(4.dp)); Text(petEventTitle(w, t)) } })
                         }
                     }
                     OutlinedButton(onClick = { pickDate(ctx, date) { date = it; next = type.repeatMonths?.let { m -> it.plusMonths(m.toLong()) } ?: next } }) { Text("Дата: ${Fmt.date(date)}") }

@@ -420,6 +420,9 @@ data class Workspace(
     val carTypeIcons: Map<String, String> = emptyMap(),
     /** Пользовательские типы записей авто (в дополнение к встроенным CarEventType). */
     val carCustomTypes: List<CarCustomType> = emptyList(),
+    /** Пользовательские названия и векторные иконки типов событий питомцев. */
+    val petTypeNames: Map<String, String> = emptyMap(),
+    val petTypeIcons: Map<String, String> = emptyMap(),
     /** Значки, скрытые пользователем из общей палитры категорий. */
     val hiddenCatIcons: List<String> = emptyList(),
     /** Дома и квартиры, к которым привязаны счётчики. */

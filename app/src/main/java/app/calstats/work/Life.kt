@@ -377,6 +377,17 @@ enum class PetEventType(val title: String, val emoji: String, val repeatMonths: 
     GROOMING("Груминг", "✂", 2), WEIGHT("Вес", "⚖", null), MEDS("Лекарство", "💊", null), OTHER("Другое", "🐾", null),
 }
 
+val PET_EVENT_DEFAULT_ICONS = mapOf(
+    "VACCINE" to "x_pill", "PARASITES" to "x_shield", "VET" to "x_heart", "GROOMING" to "x_scissors",
+    "WEIGHT" to "x_scale", "MEDS" to "x_apple", "OTHER" to "x_tag",
+)
+
+fun petEventTitle(w: Workspace, type: PetEventType): String =
+    w.petTypeNames[type.name]?.trim()?.takeIf { it.isNotBlank() } ?: type.title
+
+fun petEventIcon(w: Workspace, type: PetEventType): String =
+    w.petTypeIcons[type.name]?.trim()?.takeIf { it.isNotBlank() } ?: PET_EVENT_DEFAULT_ICONS[type.name] ?: "x_tag"
+
 @Serializable
 data class PetEvent(
     val id: String,
