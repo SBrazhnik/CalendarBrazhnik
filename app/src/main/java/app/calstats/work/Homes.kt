@@ -43,3 +43,6 @@ object Homes {
             w.chores.count { it.homeId == homeId } + w.plants.count { it.homeId == homeId } + w.pets.count { it.homeId == homeId } +
             w.stock.count { it.homeId == homeId } + w.shopLists.count { it.homeId == homeId }
 }
+
+fun Workspace.homeKindList(): List<String> =
+    homeKindNames.map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { Homes.KINDS }
