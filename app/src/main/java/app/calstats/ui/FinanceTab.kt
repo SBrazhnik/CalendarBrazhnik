@@ -50,6 +50,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -1365,16 +1367,13 @@ internal fun RecurringDialog(vm: MainViewModel, r: Recurring, onDismiss: () -> U
                     },
                     confirmButton = { TextButton(onClick = { calsPicker = false }) { Text("Готово") } },
                 )
-                Text("Счёт", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    w.accounts.filter { !it.archived }.forEach { a -> FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text(a.name) }) }
-                }
-                Text("Категория", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FinanceOps.sortedCategories(w.finCategories.filter { !it.income && !it.archived }).forEach { c ->
-                        FilterChip(selected = category == c.id, onClick = { category = c.id }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(c.vector, c.emoji); Spacer(Modifier.width(4.dp)); Text(c.name) } })
-                    }
-                }
+                val recAccounts = w.accounts.filter { !it.archived }
+                val recAccount = recAccounts.firstOrNull { it.id == account }
+                CompactDropdown("Счёт", recAccount?.let { "${it.type.emoji} ${it.name}" } ?: "Выберите счёт", recAccounts, { "${it.type.emoji} ${it.name}" }, { account = it.id })
+                val recCats = FinanceOps.sortedCategories(w.finCategories.filter { !it.income && !it.archived })
+                val recCat = recCats.firstOrNull { it.id == category }
+                val recCatLeading: (@Composable () -> Unit)? = if (recCat != null) { { CatGlyph(recCat.vector, recCat.emoji) } } else null
+                CompactDropdown("Категория", recCat?.name ?: "Без категории", recCats, { it.name }, { category = it.id }, recCatLeading, { c -> CatGlyph(c.vector, c.emoji) })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(subscription, { subscription = it })
                     Text("Подписка")
@@ -1861,6 +1860,41 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
 
 // ======================= ОПЕРАЦИЯ =======================
 
+/** Компактный выпадающий выбор — вместо длинного ряда чипов. */
+@Composable
+private fun <T> CompactDropdown(
+    label: String, selectedText: String, items: List<T>, itemLabel: (T) -> String,
+    onPick: (T) -> Unit, leading: (@Composable () -> Unit)? = null,
+    itemLeading: (@Composable (T) -> Unit)? = null,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded, onExpandedChange = { expanded = !expanded }) {
+        OutlinedTextField(
+            value = selectedText,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label) },
+            leadingIcon = leading,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            items.forEach { item ->
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            itemLeading?.invoke(item)
+                            Text(itemLabel(item))
+                        }
+                    },
+                    onClick = { onPick(item); expanded = false },
+                )
+            }
+        }
+    }
+}
+
 /** Добавление и изменение операции; закрыли окно — введённое сохраняется. */
 @Composable
 fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
@@ -2043,11 +2077,12 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(if (type == TxType.TRANSFER) "Откуда" else "Счёт", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                accounts.forEach { a -> FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text("${a.type.emoji} ${a.name}") }) }
-            }
             val selectedAcc = accounts.firstOrNull { it.id == account }
+            CompactDropdown(
+                label = if (type == TxType.TRANSFER) "Откуда" else "Счёт",
+                selectedText = selectedAcc?.let { "${it.type.emoji} ${it.name}" } ?: "Выберите счёт",
+                items = accounts, itemLabel = { "${it.type.emoji} ${it.name}" }, onPick = { account = it.id },
+            )
             val cutoff = selectedAcc?.balanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             if (cutoff != null && date.isBefore(cutoff)) {
                 Text(
@@ -2062,22 +2097,23 @@ fun TxSheet(vm: MainViewModel, t: Transaction, onDismiss: () -> Unit) {
                 )
             }
             if (type == TxType.TRANSFER) {
-                Text("Куда", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    accounts.filter { it.id != account }.forEach { a -> FilterChip(selected = toAccount == a.id, onClick = { toAccount = a.id }, label = { Text("${a.type.emoji} ${a.name}") }) }
-                }
+                val destinations = accounts.filter { it.id != account }
+                val selectedTo = destinations.firstOrNull { it.id == toAccount }
+                CompactDropdown(
+                    label = "Куда", selectedText = selectedTo?.let { "${it.type.emoji} ${it.name}" } ?: "Выберите счёт",
+                    items = destinations, itemLabel = { "${it.type.emoji} ${it.name}" }, onPick = { toAccount = it.id },
+                )
             } else {
-                Text("Категория", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    FinanceOps.sortedCategories(w.finCategories.filter { it.income == (type == TxType.INCOME) && !it.archived }).forEach { c ->
-                        FilterChip(selected = category == c.id, onClick = {
-                            category = c.id
-                            categoryTouched = true
-                            autoCategory = null
-                        }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(c.vector, c.emoji); Spacer(Modifier.width(4.dp)); Text(c.name) } })
-                    }
-                    FilterChip(selected = false, onClick = { addCategory = true }, label = { Text("+ Своя категория") })
-                }
+                val catOptions = FinanceOps.sortedCategories(w.finCategories.filter { it.income == (type == TxType.INCOME) && !it.archived })
+                val selectedCat = catOptions.firstOrNull { it.id == category }
+                val catLeading: (@Composable () -> Unit)? = if (selectedCat != null) { { CatGlyph(selectedCat.vector, selectedCat.emoji) } } else null
+                CompactDropdown(
+                    label = "Категория", selectedText = selectedCat?.name ?: "Без категории",
+                    items = catOptions, itemLabel = { it.name },
+                    onPick = { c -> category = c.id; categoryTouched = true; autoCategory = null },
+                    leading = catLeading, itemLeading = { c -> CatGlyph(c.vector, c.emoji) },
+                )
+                TextButton(onClick = { addCategory = true }) { Text("+ Своя категория") }
                 if (!categoryTouched && category != null) Text(
                     "Категория подобрана автоматически — нажмите другую, чтобы поправить.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2217,11 +2253,10 @@ private fun ImportDialog(vm: MainViewModel, rows: List<BankImport.Row>, onDismis
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Найдено операций: ${rows.size}\n${Fmt.range(from, to)}\nРасходы ${money(exp)} · доходы ${money(inc)}")
-                Text("На какой счёт загрузить", style = MaterialTheme.typography.titleSmall)
                 if (w.accounts.none { !it.archived }) Text("Сначала создайте счёт", color = MaterialTheme.colorScheme.error)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    w.accounts.filter { !it.archived }.forEach { a -> FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text(a.name) }) }
-                }
+                val impAccounts = w.accounts.filter { !it.archived }
+                val impAccount = impAccounts.firstOrNull { it.id == account }
+                CompactDropdown("На какой счёт загрузить", impAccount?.let { "${it.type.emoji} ${it.name}" } ?: "Выберите счёт", impAccounts, { "${it.type.emoji} ${it.name}" }, { account = it.id })
                 Text(
                     "Категории подберутся автоматически, их можно поправить. Повторная загрузка той же выписки дублей не создаст.",
                     style = MaterialTheme.typography.bodySmall,
