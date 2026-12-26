@@ -59,6 +59,8 @@ import app.calstats.work.SplitMath
 import app.calstats.work.Status
 import app.calstats.work.WorkOps
 import app.calstats.work.newId
+import app.calstats.work.bookKindTitle
+import app.calstats.work.docKindTitle
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -602,7 +604,7 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
             "Чтение" -> w.readBooks.map { b ->
                 Triple(
                     b.title + if (b.author.isNotBlank()) " — ${b.author}" else "",
-                    listOfNotNull(b.status.title, b.kind.title, if (b.total > 0) "${b.current}/${b.total}" else null).joinToString(" · "),
+                    listOfNotNull(b.status.title, vm.work.bookKindTitle(b.kind), if (b.total > 0) "${b.current}/${b.total}" else null).joinToString(" · "),
                     "reading:${b.id}",
                 )
             }
@@ -637,7 +639,7 @@ private fun FamilyShareDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 Triple(e.title + " — " + app.calstats.work.SplitMath.money(e.amount), (w.books.firstOrNull { it.id == e.bookId }?.name ?: "") + " · " + e.date, "expense:${e.id}")
             }
             "Документы" -> w.documents.filter { !it.archived }.map { d ->
-                Triple(d.kind.title + ": " + d.name, d.expires?.let { e -> "до $e" } ?: "", "doc:${d.id}")
+                Triple(vm.work.docKindTitle(d.kind) + ": " + d.name, d.expires?.let { e -> "до $e" } ?: "", "doc:${d.id}")
             }
             else -> emptyList()
         }

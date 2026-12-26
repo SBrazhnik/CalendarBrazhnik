@@ -188,6 +188,14 @@ object Trips {
 // ======================= ЧТЕНИЕ И ОБУЧЕНИЕ =======================
 
 enum class BookKind(val title: String, val emoji: String, val unit: String) { BOOK("Книга", "📖", "стр."), AUDIO("Аудиокнига", "🎧", "ч"), COURSE("Курс", "🎓", "уроков") }
+
+val BOOK_KIND_DEFAULT_ICONS = mapOf("BOOK" to "x_bookmark", "AUDIO" to "x_voice", "COURSE" to "x_star")
+
+fun Workspace.bookKindTitle(kind: BookKind): String =
+    bookTypeNames[kind.name]?.trim()?.takeIf { it.isNotBlank() } ?: kind.title
+
+fun Workspace.bookKindIcon(kind: BookKind): String =
+    bookTypeIcons[kind.name]?.trim()?.takeIf { it.isNotBlank() } ?: BOOK_KIND_DEFAULT_ICONS[kind.name] ?: "x_bookmark"
 enum class BookStatus(val title: String) { PLAN("Хочу"), ACTIVE("Читаю"), DONE("Прочитано"), DROPPED("Бросил") }
 
 @Serializable

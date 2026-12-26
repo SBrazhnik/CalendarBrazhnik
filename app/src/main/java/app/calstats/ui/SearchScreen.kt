@@ -43,6 +43,8 @@ import app.calstats.Screen
 import app.calstats.Tab
 import app.calstats.work.SplitMath
 import app.calstats.work.TxType
+import app.calstats.work.bookKindTitle
+import app.calstats.work.docKindTitle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -91,7 +93,7 @@ object SearchIndex {
             }
             w.goals.filter { m(it.name) }.forEach { g -> out += Hit("Накопления", g.emoji, g.name, "${SplitMath.money(g.saved)} из ${SplitMath.money(g.target)}", 0) { go(Tab.FINANCE) } }
         }
-        if (vm.isEnabled(Tab.DOCS)) w.documents.filter { m(it.title, it.owner, it.number, it.issuer, it.note, it.kind.title) }.forEach { doc ->
+        if (vm.isEnabled(Tab.DOCS)) w.documents.filter { m(it.title, it.owner, it.number, it.issuer, it.note, vm.work.docKindTitle(it.kind)) }.forEach { doc ->
             val hide = vm.docsLock && !vm.docsUnlocked
             out += Hit("Документы", doc.kind.emoji, doc.title, if (hide) "защищено" else listOf(doc.owner, doc.expires?.let { "до " + Fmt.date(LocalDate.parse(it)) }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
                 ep(d(doc.expires))) { vm.push(Screen.DocEdit(doc.id)) }
@@ -126,7 +128,7 @@ object SearchIndex {
             out += Hit("Рецепты", r.emoji, r.title, r.ingredients.take(4).joinToString { it.name }, 0) { vm.subViews["meals"] = "RECIPES"; go(Tab.MEALS) }
         }
         if (vm.isEnabled(Tab.READING)) w.readBooks.filter { m(it.title, it.author, it.note) }.forEach { b ->
-            out += Hit("Чтение", b.kind.emoji, b.title, listOf(b.author, b.status.title).filter { it.isNotBlank() }.joinToString(" · "), b.created / 86_400_000) { go(Tab.READING) }
+            out += Hit("Чтение", b.kind.emoji, b.title, listOf(b.author, vm.work.bookKindTitle(b.kind), b.status.title).filter { it.isNotBlank() }.joinToString(" · "), b.created / 86_400_000) { go(Tab.READING) }
         }
         if (vm.isEnabled(Tab.TRIPS)) w.trips.filter { m(it.title, it.place, it.note, it.packing.joinToString(" ") { i -> i.text }) }.forEach { t ->
             out += Hit("Поездки", "✈", t.title, Fmt.date(t.startDate) + if (t.place.isNotBlank()) " · ${t.place}" else "", t.startDate.toEpochDay()) { vm.subViews["trip"] = t.id; go(Tab.TRIPS) }

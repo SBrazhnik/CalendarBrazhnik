@@ -53,6 +53,8 @@ import app.calstats.MainViewModel
 import app.calstats.Tab
 import app.calstats.work.Book
 import app.calstats.work.BookKind
+import app.calstats.work.bookKindIcon
+import app.calstats.work.bookKindTitle
 import app.calstats.work.BookStatus
 import app.calstats.work.Chore
 import app.calstats.work.Chores
@@ -753,7 +755,11 @@ fun ReadingTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("${b.kind.emoji} ${b.title}", style = MaterialTheme.typography.titleSmall)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CatGlyph(vm.work.bookKindIcon(b.kind), b.kind.emoji)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(b.title, style = MaterialTheme.typography.titleSmall)
+                                    }
                                     if (b.author.isNotBlank()) Tip(b.author)
                                 }
                                 if (b.isEbook) Button(onClick = { vm.push(app.calstats.Screen.Reader(b.id)) }) { Text("📖 Читать") }
@@ -866,7 +872,7 @@ private fun ReadBookDialog(vm: MainViewModel, b: Book, onDismiss: () -> Unit) {
         title = { Text(if (exists) "Книга" else "Новая книга или курс") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { BookKind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, label = { Text("${k.emoji} ${k.title}") }) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { BookKind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(vm.work.bookKindIcon(k), k.emoji); Spacer(Modifier.width(4.dp)); Text(vm.work.bookKindTitle(k)) } }) } }
                 if (!exists) OutlinedButton(onClick = { scanIsbn() }) { Text("📷 Штрихкод на обложке (ISBN)") }
                 OutlinedTextField(title, { title = it }, label = { Text("Название") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                 OutlinedTextField(author, { author = it }, label = { Text(if (kind == BookKind.COURSE) "Школа / автор" else "Автор") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))

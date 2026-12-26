@@ -29,6 +29,20 @@ enum class DocKind(val title: String, val emoji: String, val expires: Boolean, v
     OTHER("Другое", "📁", true, 30),
 }
 
+val DOC_KIND_DEFAULT_ICONS = mapOf(
+    "PASSPORT" to "x_user", "INTL_PASSPORT" to "x_plane", "DRIVER" to "car", "STS" to "x_file",
+    "OSAGO" to "x_shield", "KASKO" to "x_shield", "TECH" to "x_wrench", "OMS" to "health",
+    "DMS" to "x_heart", "SNILS" to "x_card", "INN" to "x_file", "VISA" to "x_globe",
+    "BIRTH" to "x_cake", "INSURANCE" to "x_shield", "WARRANTY" to "x_receipt",
+    "CONTRACT" to "x_file", "OTHER" to "x_folder",
+)
+
+fun Workspace.docKindTitle(kind: DocKind): String =
+    docTypeNames[kind.name]?.trim()?.takeIf { it.isNotBlank() } ?: kind.title
+
+fun Workspace.docKindIcon(kind: DocKind): String =
+    docTypeIcons[kind.name]?.trim()?.takeIf { it.isNotBlank() } ?: DOC_KIND_DEFAULT_ICONS[kind.name] ?: "x_file"
+
 @Serializable
 data class Document(
     val id: String,

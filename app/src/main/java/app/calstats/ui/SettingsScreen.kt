@@ -674,6 +674,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 var showWardrobeCats by remember { mutableStateOf(false) }
                 var showCarNames by remember { mutableStateOf(false) }
                 var showPetTypes by remember { mutableStateOf(false) }
+                var showDocBookTypes by remember { mutableStateOf(false) }
                 var showOtherLists by remember { mutableStateOf(false) }
                 var showIconsInCats by remember { mutableStateOf(false) }
                 Text(
@@ -689,6 +690,8 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 if (showCarNames) CarEventNamesDialog(vm) { showCarNames = false }
                 OutlinedButton(onClick = { showPetTypes = true }) { Text("Категории питомцев →") }
                 if (showPetTypes) PetEventTypesDialog(vm) { showPetTypes = false }
+                OutlinedButton(onClick = { showDocBookTypes = true }) { Text("Типы документов и книг →") }
+                if (showDocBookTypes) DocBookTypesDialog(vm) { showDocBookTypes = false }
                 OutlinedButton(onClick = { showOtherLists = true }) { Text("Другие списки →") }
                 if (showOtherLists) OtherCategoryListsDialog(vm) { showOtherLists = false }
                 OutlinedButton(onClick = { showIconsInCats = true }) { Text("Значки →") }
