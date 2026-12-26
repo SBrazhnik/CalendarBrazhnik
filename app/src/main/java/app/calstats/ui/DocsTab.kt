@@ -100,6 +100,8 @@ import app.calstats.MainViewModel
 import app.calstats.Screen
 import app.calstats.Tab
 import app.calstats.work.DocKind
+import app.calstats.work.docKindIcon
+import app.calstats.work.docKindTitle
 import app.calstats.work.DocState
 import app.calstats.work.DocsMath
 import app.calstats.work.DocsOps
@@ -291,7 +293,7 @@ private fun DocsTimeline(vm: MainViewModel) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(d.kind.emoji, fontSize = 22.sp)
+                        CatGlyph(vm.work.docKindIcon(d.kind), d.kind.emoji)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(d.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -361,7 +363,7 @@ private fun DocsList(vm: MainViewModel) {
                                 val d = Document(newId(), k, remindDays = k.remindDays.coerceAtLeast(7))
                                 vm.updateWork { DocsOps.upsert(it, d) }
                                 vm.push(Screen.DocEdit(d.id))
-                            }, label = { Text("${k.emoji} ${k.title}") })
+                            }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(vm.work.docKindIcon(k), k.emoji); Spacer(Modifier.width(4.dp)); Text(vm.work.docKindTitle(k)) } })
                         }
                     }
                 }
@@ -412,13 +414,13 @@ private fun DocCard(vm: MainViewModel, d: Document) {
             Box(
                 Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(stateColor(state).copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
-            ) { Text(d.kind.emoji, fontSize = 20.sp) }
+            ) { CatGlyph(vm.work.docKindIcon(d.kind), d.kind.emoji) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(d.owner.takeIf { it.isNotBlank() }, d.number.takeIf { it.isNotBlank() }?.let { DocsMath.masked(it) })
-                        .joinToString(" · ").ifBlank { d.kind.title },
+                        .joinToString(" · ").ifBlank { vm.work.docKindTitle(d.kind) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -678,7 +680,7 @@ fun DocEditScreen(vm: MainViewModel, id: String?, snackbar: SnackbarHostState) {
                     FilterChip(selected = kind == k, onClick = {
                         kind = k
                         if (original == null) remind = k.remindDays.coerceAtLeast(7)
-                    }, label = { Text("${k.emoji} ${k.title}") })
+                    }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(vm.work.docKindIcon(k), k.emoji); Spacer(Modifier.width(4.dp)); Text(vm.work.docKindTitle(k)) } })
                 }
             }
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Название (если нужно своё)") }, placeholder = { Text(kind.title) },
@@ -955,11 +957,15 @@ fun DocsSummary(vm: MainViewModel) {
             // Номера на Главной не показываем — только названия и сроки.
             attention.take(3).forEach { d ->
                 val left = DocsMath.daysLeft(d, today) ?: 0
-                Text(
-                    "${d.kind.emoji} ${d.name}" + d.owner.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty() +
-                        " — " + if (left < 0) "истёк" else if (left == 0L) "истекает сегодня" else "через ${Fmt.days(left)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CatGlyph(vm.work.docKindIcon(d.kind), d.kind.emoji)
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "${d.name}" + d.owner.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty() +
+                            " — " + if (left < 0) "истёк" else if (left == 0L) "истекает сегодня" else "через ${Fmt.days(left)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
             soonSubs.take(3).forEach { r ->
                 val d = ChronoUnit.DAYS.between(today, r.next)

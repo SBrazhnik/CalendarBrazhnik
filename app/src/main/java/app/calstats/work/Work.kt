@@ -410,6 +410,11 @@ data class Workspace(
     val propertyCategoryNames: List<String> = emptyList(),
     val serviceKindNames: List<String> = emptyList(),
     val homeKindNames: List<String> = emptyList(),
+    /** Настраиваемые названия и векторные иконки типов документов и видов книг. */
+    val docTypeNames: Map<String, String> = emptyMap(),
+    val docTypeIcons: Map<String, String> = emptyMap(),
+    val bookTypeNames: Map<String, String> = emptyMap(),
+    val bookTypeIcons: Map<String, String> = emptyMap(),
     /** Люди и их размеры: одежда, обувь, объёмы и длины. */
     val personSizes: List<PersonSize> = emptyList(),
     /** Готовые образы: какие вещи вместе и как часто их носят. */
