@@ -676,7 +676,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 var showPetTypes by remember { mutableStateOf(false) }
                 var showOtherLists by remember { mutableStateOf(false) }
                 Text(
-                    "Настройки категорий по модулям. Финансы: значки, цвета, скрытие, добавление и удаление. Гардероб: названия категорий вещей, добавление и удаление. Типы записей авто будут добавлены сюда же.",
+                    "Настройки категорий по модулям: финансы, гардероб, авто, питомцы и другие списки.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedButton(onClick = { vm.push(app.calstats.Screen.FinanceCategories) }) {
@@ -690,11 +690,12 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 if (showPetTypes) PetEventTypesDialog(vm) { showPetTypes = false }
                 OutlinedButton(onClick = { showOtherLists = true }) { Text("Другие списки →") }
                 if (showOtherLists) OtherCategoryListsDialog(vm) { showOtherLists = false }
-                OutlinedButton(onClick = {
-                    vm.pop()
-                    vm.tab = app.calstats.Tab.FINANCE
-                }) { Text("Открыть финансы →") }
-                Text("Счета, бюджеты, долги, платежи, цели и настройка обзора — в самом модуле «Финансы».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Section("Значки") {
+                var showIcons by remember { mutableStateOf(false) }
+                Text("Общая база значков для всех категорий: все доступные иконки, поиск, скрытие и возврат.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = { showIcons = true }) { Text("Все значки →") }
+                if (showIcons) IconManagerDialog(vm) { showIcons = false }
             }
             Section("Журнал ошибок") {
                 var crash by remember { mutableStateOf(app.calstats.CrashLog.read(ctx)) }
