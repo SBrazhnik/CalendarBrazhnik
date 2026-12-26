@@ -1,13 +1,20 @@
 package app.calstats.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,105 +34,120 @@ import app.calstats.work.carEventIcon
 import app.calstats.work.carEventTitle
 import app.calstats.work.newId
 
+/** «Категории Авто» в том же формате, что и «Категории финансов»: список карточек → диалог редактирования. */
 @Composable
 fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
-    val current = vm.work
-    var names by remember { mutableStateOf(CarEventType.entries.associate { it.name to carEventTitle(current, it) }) }
-    var icons by remember { mutableStateOf(CarEventType.entries.associate { it.name to carEventIcon(current, it) }) }
-    var customNames by remember { mutableStateOf(current.carCustomTypes.associate { it.id to it.name }) }
-    var customIcons by remember { mutableStateOf(current.carCustomTypes.associate { it.id to it.icon }) }
-    var newName by remember { mutableStateOf("") }
-    var newIcon by remember { mutableStateOf("") }
-    var pickKey by remember { mutableStateOf<String?>(null) }
-    val customs = current.carCustomTypes
-    val allUsed = (icons.values + customs.map { customIcons[it.id] ?: it.icon } + newIcon)
-        .filter { vectorCatRes(it) != null }.toSet()
-    val firstFree = VECTOR_CAT_ICONS.firstOrNull { it.key !in allUsed }?.key ?: "x_tag"
+    val w = vm.work
+    var editBuiltin by remember { mutableStateOf<CarEventType?>(null) }
+    var editCustom by remember { mutableStateOf<CarCustomType?>(null) }
+    var addCustom by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Категории Авто") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val picking = pickKey
-                if (picking != null) {
-                    val editingIcon = when {
-                        picking == "new" -> newIcon.ifBlank { firstFree }
-                        picking.startsWith("b:") -> icons[picking.removePrefix("b:")].orEmpty()
-                        else -> customIcons[picking.removePrefix("c:")] ?: customs.firstOrNull { it.id == picking.removePrefix("c:") }?.icon.orEmpty()
-                    }
-                    val caption = when {
-                        picking == "new" -> newName.ifBlank { "новая категория" }
-                        picking.startsWith("b:") -> names[picking.removePrefix("b:")].orEmpty()
-                        else -> customNames[picking.removePrefix("c:")].orEmpty()
-                    }
-                    Text("Иконка: $caption", style = MaterialTheme.typography.titleSmall)
-                    CatIconPicker(vm, editingIcon, allUsed - editingIcon) { key ->
-                        when {
-                            picking == "new" -> newIcon = key
-                            picking.startsWith("b:") -> icons = icons + (picking.removePrefix("b:") to key)
-                            else -> customIcons = customIcons + (picking.removePrefix("c:") to key)
-                        }
-                        pickKey = null
-                    }
-                    TextButton(onClick = { pickKey = null }) { Text("← Назад к категориям") }
-                } else {
-                    Text("Встроенные и свои категории авто. Нажмите на иконку, чтобы выбрать её из общей палитры; свои категории можно добавить или удалить.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Встроенные категории", style = MaterialTheme.typography.titleSmall)
-                    CarEventType.entries.forEach { t ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TextButton(onClick = { pickKey = "b:${t.name}" }, modifier = Modifier.width(62.dp)) {
-                                CatGlyph(icons[t.name].orEmpty(), t.emoji)
-                            }
-                            OutlinedTextField(names[t.name].orEmpty(), { v -> names = names + (t.name to v) }, Modifier.weight(1f), label = { Text(t.title) }, singleLine = true)
+                Text("Нажмите на категорию, чтобы переименовать её и сменить иконку. Свои категории можно удалить, а также добавить новую.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Встроенные", style = MaterialTheme.typography.titleMedium)
+                CarEventType.entries.forEach { t ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { editBuiltin = t },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CatGlyph(carEventIcon(w, t), t.emoji)
+                            Spacer(Modifier.width(10.dp))
+                            Text(carEventTitle(w, t), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
-                    Text("Свои категории", style = MaterialTheme.typography.titleSmall)
-                    if (customs.isEmpty()) Text("Пока нет своих категорий.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    customs.forEach { ct ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { pickKey = "c:${ct.id}" }, modifier = Modifier.width(58.dp)) {
-                                CatGlyph(customIcons[ct.id] ?: ct.icon, "x_tag")
-                            }
-                            OutlinedTextField(customNames[ct.id].orEmpty(), { v -> customNames = customNames + (ct.id to v) }, Modifier.weight(1f), label = { Text("Название") }, singleLine = true)
-                            TextButton(onClick = {
-                                vm.updateWork { ws -> ws.copy(carCustomTypes = ws.carCustomTypes.filter { it.id != ct.id }) }
-                                customNames = customNames - ct.id
-                                customIcons = customIcons - ct.id
-                            }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
-                        }
-                    }
-                    Text("Новая категория", style = MaterialTheme.typography.titleSmall)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { pickKey = "new" }) { CatGlyph(newIcon.ifBlank { firstFree }, "x_tag") }
-                        OutlinedTextField(newName, { newName = it }, Modifier.weight(1f), label = { Text("Название") }, singleLine = true)
-                    }
-                    TextButton(enabled = newName.isNotBlank(), onClick = {
-                        val id = newId()
-                        val chosen = newIcon.ifBlank { firstFree }
-                        vm.updateWork { ws -> ws.copy(carCustomTypes = ws.carCustomTypes + CarCustomType(id, newName.trim(), chosen)) }
-                        customNames = customNames + (id to newName.trim())
-                        customIcons = customIcons + (id to chosen)
-                        newName = ""
-                        newIcon = ""
-                    }) { Text("+ Добавить категорию") }
                 }
+                Text("Свои", style = MaterialTheme.typography.titleMedium)
+                if (w.carCustomTypes.isEmpty()) Text("Своих категорий пока нет.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                w.carCustomTypes.forEach { ct ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { editCustom = ct },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CatGlyph(ct.icon, "x_tag")
+                            Spacer(Modifier.width(10.dp))
+                            Text(ct.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { addCustom = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Своя категория") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+    )
+    editBuiltin?.let { t -> CarBuiltinEditDialog(vm, t) { editBuiltin = null } }
+    editCustom?.let { ct -> CarCustomEditDialog(vm, ct) { editCustom = null } }
+    if (addCustom) CarCustomEditDialog(vm, null) { addCustom = false }
+}
+
+@Composable
+private fun CarBuiltinEditDialog(vm: MainViewModel, t: CarEventType, onDismiss: () -> Unit) {
+    val w = vm.work
+    var name by remember { mutableStateOf(carEventTitle(w, t)) }
+    var icon by remember { mutableStateOf(carEventIcon(w, t)) }
+    val taken = (CarEventType.entries.filter { it != t }.map { carEventIcon(w, it) } + w.carCustomTypes.map { it.icon }).toSet()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t.title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+                Text("Значок", style = MaterialTheme.typography.labelLarge)
+                CatIconPicker(vm, icon, taken) { icon = it }
             }
         },
         confirmButton = {
-            TextButton(enabled = pickKey == null, onClick = {
-                vm.updateWork { ws ->
-                    ws.copy(
-                        carTypeNames = names.mapValues { (k, v) -> v.trim().ifBlank { CarEventType.entries.firstOrNull { it.name == k }?.title ?: v } },
-                        carTypeIcons = icons.mapValues { (k, v) -> v.trim().ifBlank { CAR_EVENT_DEFAULT_ICONS[k] ?: "x_tag" } },
-                        carCustomTypes = ws.carCustomTypes.map { ct ->
-                            ct.copy(name = customNames[ct.id]?.trim()?.ifBlank { ct.name } ?: ct.name, icon = customIcons[ct.id]?.trim()?.ifBlank { ct.icon } ?: ct.icon)
-                        },
-                    )
-                }
-                vm.message = "Категории Авто сохранены"
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                vm.updateWork { ws -> ws.copy(carTypeNames = ws.carTypeNames + (t.name to name.trim()), carTypeIcons = ws.carTypeIcons + (t.name to icon)) }
+                vm.message = "Категория сохранена"
                 onDismiss()
             }) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun CarCustomEditDialog(vm: MainViewModel, ct: CarCustomType?, onDismiss: () -> Unit) {
+    val w = vm.work
+    var name by remember { mutableStateOf(ct?.name.orEmpty()) }
+    var icon by remember { mutableStateOf(ct?.icon.orEmpty()) }
+    val taken = (CarEventType.entries.map { carEventIcon(w, it) } + w.carCustomTypes.filter { it.id != ct?.id }.map { it.icon }).toSet()
+    val firstFree = VECTOR_CAT_ICONS.firstOrNull { it.key !in taken && it.key !in icon }?.key ?: "x_tag"
+    val shownIcon = icon.ifBlank { firstFree }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (ct == null) "Новая категория" else ct.name) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+                Text("Значок", style = MaterialTheme.typography.labelLarge)
+                CatIconPicker(vm, shownIcon, taken) { icon = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                vm.updateWork { ws ->
+                    if (ct == null) ws.copy(carCustomTypes = ws.carCustomTypes + CarCustomType(newId(), name.trim(), shownIcon))
+                    else ws.copy(carCustomTypes = ws.carCustomTypes.map { if (it.id == ct.id) it.copy(name = name.trim(), icon = shownIcon) else it })
+                }
+                vm.message = if (ct == null) "Категория добавлена" else "Категория сохранена"
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                if (ct != null) TextButton(onClick = {
+                    vm.updateWork { ws -> ws.copy(carCustomTypes = ws.carCustomTypes.filter { it.id != ct.id }) }
+                    vm.message = "Категория удалена"
+                    onDismiss()
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
     )
 }

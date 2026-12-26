@@ -132,6 +132,16 @@ val VECTOR_CAT_ICONS = listOf(
     VectorCatIcon("x_voice", "Голос", "голос запись звук", R.drawable.ic_x_voice),
     VectorCatIcon("x_pause", "Пауза", "пауза отдых", R.drawable.ic_x_pause),
     VectorCatIcon("x_agenda", "План", "план расписание", R.drawable.ic_x_agenda),
+    VectorCatIcon("x_jacket", "Пуховик и куртка", "пуховик куртка верхняя одежда", R.drawable.ic_x_jacket),
+    VectorCatIcon("x_pants", "Штаны", "штаны брюки джинсы одежда", R.drawable.ic_x_pants),
+    VectorCatIcon("x_dress", "Платье", "платье юбка одежда", R.drawable.ic_x_dress),
+    VectorCatIcon("x_shorts", "Шорты", "шорты одежда", R.drawable.ic_x_shorts),
+    VectorCatIcon("x_shoes", "Обувь", "обувь туфли кроссовки ботинки", R.drawable.ic_x_shoes),
+    VectorCatIcon("x_hat", "Головной убор", "шапка кепка шляпа головной убор", R.drawable.ic_x_hat),
+    VectorCatIcon("x_scarf", "Шарф", "шарф платок одежда", R.drawable.ic_x_scarf),
+    VectorCatIcon("x_bedding", "Постельное бельё", "постельное бельё белье кровать подушка", R.drawable.ic_x_bedding),
+    VectorCatIcon("x_underwear", "Нижнее бельё", "нижнее бельё белье трусы", R.drawable.ic_x_underwear),
+    VectorCatIcon("x_tshirt", "Футболка", "футболка одежда", R.drawable.ic_x_tshirt),
 )
 
 fun vectorCatRes(key: String): Int? = VECTOR_CAT_ICONS.firstOrNull { it.key == key }?.res
