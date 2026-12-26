@@ -1862,7 +1862,7 @@ private fun AccountDialog(vm: MainViewModel, a: Account, onDismiss: () -> Unit) 
 
 /** Компактный выпадающий выбор — вместо длинного ряда чипов. */
 @Composable
-private fun <T> CompactDropdown(
+internal fun <T> CompactDropdown(
     label: String, selectedText: String, items: List<T>, itemLabel: (T) -> String,
     onPick: (T) -> Unit, leading: (@Composable () -> Unit)? = null,
     itemLeading: (@Composable (T) -> Unit)? = null,
