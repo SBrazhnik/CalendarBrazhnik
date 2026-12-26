@@ -1050,6 +1050,7 @@ switch ($route) {
             'image_ai_model' => meta_get('image_ai_model', 'gpt-image-2'),
             'image_ai_prompt' => meta_get('image_ai_prompt', ''),
             'ai_prompts' => $prompts,
+            'category_styles' => json_decode(meta_long_get('category_styles', '{}'), true) ?: new stdClass(),
         ];
         out(['ok' => true, 'config' => $cfg]);
     }
@@ -1402,6 +1403,10 @@ switch ($route) {
         if (array_key_exists('image_ai_key', $b)) meta_set('image_ai_key', trim((string) $b['image_ai_key']));
         if (isset($b['image_ai_model'])) meta_set('image_ai_model', preg_replace('~[^a-zA-Z0-9._/-]~', '', (string) $b['image_ai_model']));
         if (isset($b['image_ai_prompt'])) meta_set('image_ai_prompt', clean_text($b['image_ai_prompt'], 255));
+        if (isset($b['category_styles'])) {
+            $raw = is_string($b['category_styles']) ? $b['category_styles'] : json_encode($b['category_styles'], JSON_UNESCAPED_UNICODE);
+            if (is_array(json_decode($raw, true))) meta_long_set('category_styles', $raw);
+        }
         foreach (['car', 'finance', 'home', 'health'] as $m) {
             $pk = 'ai_prompt_' . $m;
             if (isset($b[$pk])) meta_set($pk, clean_text($b[$pk], 255));
