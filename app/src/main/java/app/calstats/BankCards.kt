@@ -11,7 +11,7 @@ import org.json.JSONObject
 object BankCards {
     data class Card(
         val id: String, val bank: String = "", val label: String = "", val number: String = "",
-        val holder: String = "", val expiry: String = "", val cvv: String = "",
+        val holder: String = "", val expiry: String = "",
     ) {
         val digits get() = digitsOf(number)
         val last4 get() = digits.takeLast(4)
@@ -48,13 +48,15 @@ object BankCards {
             runCatching { sp(ctx).edit().putString("cards", SecretBox.encrypt(text)).apply() }
         }
         val arr = JSONArray(text)
-        (0 until arr.length()).map { i ->
+        val result = (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             Card(
                 o.optString("id"), o.optString("bank"), o.optString("label"), o.optString("number"),
-                o.optString("holder"), o.optString("expiry"), o.optString("cvv"),
+                o.optString("holder"), o.optString("expiry"),
             )
         }
+        if ((0 until arr.length()).any { arr.getJSONObject(it).optString("cvv").isNotBlank() }) save(ctx, result)
+        result
     }.getOrDefault(emptyList())
 
     fun save(ctx: Context, list: List<Card>) {
@@ -62,7 +64,7 @@ object BankCards {
         list.forEach { c ->
             arr.put(
                 JSONObject().put("id", c.id).put("bank", c.bank).put("label", c.label).put("number", c.number)
-                    .put("holder", c.holder).put("expiry", c.expiry).put("cvv", c.cvv),
+                    .put("holder", c.holder).put("expiry", c.expiry),
             )
         }
         sp(ctx).edit().putString("cards", SecretBox.encrypt(arr.toString())).apply()
@@ -71,6 +73,23 @@ object BankCards {
     fun upsert(ctx: Context, card: Card) { save(ctx, all(ctx).filter { it.id != card.id } + card) }
 
     fun remove(ctx: Context, id: String) { save(ctx, all(ctx).filter { it.id != id }) }
+
+    /** JSON для резервной копии: без CVV/CVC, шифруется паролем копии на устройстве. */
+    fun exportJson(ctx: Context): JSONArray = JSONArray().apply {
+        all(ctx).forEach { c ->
+            put(JSONObject().put("id", c.id).put("bank", c.bank).put("label", c.label).put("number", c.number)
+                .put("holder", c.holder).put("expiry", c.expiry))
+        }
+    }
+
+    fun restoreJson(ctx: Context, arr: JSONArray) {
+        val list = (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Card(o.optString("id"), o.optString("bank"), o.optString("label"), o.optString("number"),
+                o.optString("holder"), o.optString("expiry"))
+        }
+        save(ctx, list)
+    }
 
     /** Включён ли наш сервис автозаполнения в системных настройках. */
     fun autofillEnabled(ctx: Context): Boolean {
