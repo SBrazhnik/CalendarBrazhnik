@@ -1,12 +1,18 @@
 package app.calstats.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -25,43 +31,61 @@ import app.calstats.work.PetEventType
 import app.calstats.work.petEventIcon
 import app.calstats.work.petEventTitle
 
+/** «Категории питомцев» в формате категорий финансов: список карточек → диалог редактирования. */
 @Composable
 fun PetEventTypesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
-    val current = vm.work
-    var names by remember { mutableStateOf(PetEventType.entries.associate { it.name to petEventTitle(current, it) }) }
-    var icons by remember { mutableStateOf(PetEventType.entries.associate { it.name to petEventIcon(current, it) }) }
-    var pickFor by remember { mutableStateOf<PetEventType?>(null) }
+    val w = vm.work
+    var editType by remember { mutableStateOf<PetEventType?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Типы событий питомцев") },
+        title = { Text("Категории питомцев") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val picking = pickFor
-                if (picking != null) {
-                    Text("Иконка: ${names[picking.name].orEmpty()}", style = MaterialTheme.typography.titleSmall)
-                    val taken = (PET_EVENT_DEFAULT_ICONS.values + icons.filterKeys { it != picking.name }.values).filter { vectorCatRes(it) != null }.toSet()
-                    CatIconPicker(vm, icons[picking.name].orEmpty(), taken) { key -> icons = icons + (picking.name to key); pickFor = null }
-                    TextButton(onClick = { pickFor = null }) { Text("← Назад к типам событий") }
-                } else {
-                    Text("Переименуйте типы событий и выберите векторные иконки из общей палитры.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PetEventType.entries.forEach { t ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { pickFor = t }, modifier = Modifier.width(62.dp)) { CatGlyph(icons[t.name].orEmpty(), t.emoji) }
-                            OutlinedTextField(names[t.name].orEmpty(), { v -> names = names + (t.name to v) }, Modifier.weight(1f), label = { Text("${t.title} → новое название") }, singleLine = true)
+                Text("Нажмите на категорию, чтобы переименовать её и сменить иконку.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PetEventType.entries.forEach { t ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { editType = t },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CatGlyph(petEventIcon(w, t), t.emoji)
+                            Spacer(Modifier.width(10.dp))
+                            Text(petEventTitle(w, t), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
             }
         },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+    )
+    editType?.let { t -> PetEventTypeEditDialog(vm, t) { editType = null } }
+}
+
+@Composable
+private fun PetEventTypeEditDialog(vm: MainViewModel, t: PetEventType, onDismiss: () -> Unit) {
+    val w = vm.work
+    var name by remember { mutableStateOf(petEventTitle(w, t)) }
+    var icon by remember { mutableStateOf(petEventIcon(w, t)) }
+    val taken = PetEventType.entries.filter { it != t }.map { petEventIcon(w, it) }.toSet()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t.title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+                Text("Значок", style = MaterialTheme.typography.labelLarge)
+                CatIconPicker(vm, icon, taken) { icon = it }
+            }
+        },
         confirmButton = {
-            TextButton(enabled = pickFor == null, onClick = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
                 vm.updateWork { ws ->
                     ws.copy(
-                        petTypeNames = names.mapValues { (k, v) -> v.trim().ifBlank { PetEventType.entries.firstOrNull { it.name == k }?.title ?: v } },
-                        petTypeIcons = icons.mapValues { (k, v) -> v.trim().ifBlank { PET_EVENT_DEFAULT_ICONS[k] ?: "x_tag" } },
+                        petTypeNames = ws.petTypeNames + (t.name to name.trim()),
+                        petTypeIcons = ws.petTypeIcons + (t.name to icon.ifBlank { PET_EVENT_DEFAULT_ICONS[t.name] ?: "x_tag" }),
                     )
                 }
-                vm.message = "Типы событий питомцев сохранены"
+                vm.message = "Категория сохранена"
                 onDismiss()
             }) { Text("Сохранить") }
         },
