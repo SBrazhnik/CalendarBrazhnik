@@ -687,7 +687,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 if (showWardrobeCats) WardrobeCategoriesDialog(vm) { showWardrobeCats = false }
                 OutlinedButton(onClick = { showCarNames = true }) { Text("Категории Авто →") }
                 if (showCarNames) CarEventNamesDialog(vm) { showCarNames = false }
-                OutlinedButton(onClick = { showPetTypes = true }) { Text("Типы событий питомцев →") }
+                OutlinedButton(onClick = { showPetTypes = true }) { Text("Категории питомцев →") }
                 if (showPetTypes) PetEventTypesDialog(vm) { showPetTypes = false }
                 OutlinedButton(onClick = { showOtherLists = true }) { Text("Другие списки →") }
                 if (showOtherLists) OtherCategoryListsDialog(vm) { showOtherLists = false }
