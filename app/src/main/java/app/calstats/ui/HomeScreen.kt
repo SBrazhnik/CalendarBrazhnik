@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.calstats.DrinkReminder
 import app.calstats.MainViewModel
+import app.calstats.RemoteConfig
+import app.calstats.applyRemoteCategoryStyles
 import app.calstats.R
 import app.calstats.Screen
 import app.calstats.Tab
@@ -99,6 +101,10 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
             vm.notificationAsked = true
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+    LaunchedEffect(Unit) {
+        RemoteConfig.refresh(ctx)
+        applyRemoteCategoryStyles(vm, ctx)
     }
     // Выключенный модуль открыт — уходим на главную.
     LaunchedEffect(vm.disabledModules) { if (!vm.isEnabled(vm.tab)) vm.tab = Tab.HOME }

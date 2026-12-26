@@ -329,6 +329,22 @@ function meta_set(string $k, string $v): void {
     db()->prepare('DELETE FROM zr_meta WHERE k = ?')->execute([$k]);
     db()->prepare('INSERT INTO zr_meta (k, v) VALUES (?, ?)')->execute([$k, mb_substr($v, 0, 255)]);
 }
+/** Длинные серверные настройки (JSON категорий/иконок): отдельная таблица без лимита 255 байт. */
+function meta_long_get(string $k, string $def = ''): string {
+    try {
+        db()->exec('CREATE TABLE IF NOT EXISTS zr_meta_long (k VARCHAR(64) PRIMARY KEY, v TEXT NOT NULL)');
+        $st = db()->prepare('SELECT v FROM zr_meta_long WHERE k = ?');
+        $st->execute([$k]);
+        $v = $st->fetchColumn();
+        return $v === false ? $def : (string) $v;
+    } catch (Throwable $e) { return $def; }
+}
+
+function meta_long_set(string $k, string $v): void {
+    db()->exec('CREATE TABLE IF NOT EXISTS zr_meta_long (k VARCHAR(64) PRIMARY KEY, v TEXT NOT NULL)');
+    db()->prepare('DELETE FROM zr_meta_long WHERE k = ?')->execute([$k]);
+    db()->prepare('INSERT INTO zr_meta_long (k, v) VALUES (?, ?)')->execute([$k, $v]);
+}
 /** Общий ключ ИИ: сначала заданный в кабинете (zr_meta), иначе из config.php (секрет AI_KEY). */
 function ai_key(): string {
     $k = meta_get('ai_key');
