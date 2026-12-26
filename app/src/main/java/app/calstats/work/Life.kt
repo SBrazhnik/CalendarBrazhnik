@@ -306,6 +306,9 @@ fun carEventIcon(w: Workspace, e: CarEvent): String {
     return carEventIcon(w, e.type)
 }
 
+fun Workspace.carEventTypeList(): List<CarEventType> =
+    CarEventType.entries.filter { it.name !in carHiddenTypes }
+
 object CarMath {
     fun lastKm(events: List<CarEvent>, carId: String) = events.filter { it.carId == carId }.mapNotNull { it.km }.maxOrNull()
 
