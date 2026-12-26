@@ -142,6 +142,7 @@ val VECTOR_CAT_ICONS = listOf(
     VectorCatIcon("x_bedding", "Постельное бельё", "постельное бельё белье кровать подушка", R.drawable.ic_x_bedding),
     VectorCatIcon("x_underwear", "Нижнее бельё", "нижнее бельё белье трусы", R.drawable.ic_x_underwear),
     VectorCatIcon("x_tshirt", "Футболка", "футболка одежда", R.drawable.ic_x_tshirt),
+    VectorCatIcon("x_umbrella", "Зонт и страховка", "зонт страховка защита дождь", R.drawable.ic_x_umbrella),
 )
 
 fun vectorCatRes(key: String): Int? = VECTOR_CAT_ICONS.firstOrNull { it.key == key }?.res

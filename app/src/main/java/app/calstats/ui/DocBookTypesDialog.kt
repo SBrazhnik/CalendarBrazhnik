@@ -91,7 +91,7 @@ private fun DocKindEditDialog(vm: MainViewModel, k: DocKind, onDismiss: () -> Un
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
-                CatIconPicker(vm, icon, taken) { icon = it }
+                CatIconPicker(vm, icon, taken - icon) { icon = it }
             }
         },
         confirmButton = {
@@ -118,7 +118,7 @@ private fun BookKindEditDialog(vm: MainViewModel, k: BookKind, onDismiss: () -> 
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
                 Text("Значок", style = MaterialTheme.typography.labelLarge)
-                CatIconPicker(vm, icon, taken) { icon = it }
+                CatIconPicker(vm, icon, taken - icon) { icon = it }
             }
         },
         confirmButton = {

@@ -31,10 +31,10 @@ enum class DocKind(val title: String, val emoji: String, val expires: Boolean, v
 
 val DOC_KIND_DEFAULT_ICONS = mapOf(
     "PASSPORT" to "x_user", "INTL_PASSPORT" to "x_plane", "DRIVER" to "car", "STS" to "x_file",
-    "OSAGO" to "x_shield", "KASKO" to "x_shield", "TECH" to "x_wrench", "OMS" to "health",
-    "DMS" to "x_heart", "SNILS" to "x_card", "INN" to "x_file", "VISA" to "x_globe",
-    "BIRTH" to "x_cake", "INSURANCE" to "x_shield", "WARRANTY" to "x_receipt",
-    "CONTRACT" to "x_file", "OTHER" to "x_folder",
+    "OSAGO" to "x_shield", "KASKO" to "x_lock", "TECH" to "x_wrench", "OMS" to "health",
+    "DMS" to "x_heart", "SNILS" to "x_card", "INN" to "x_tag", "VISA" to "x_globe",
+    "BIRTH" to "x_cake", "INSURANCE" to "x_umbrella", "WARRANTY" to "x_receipt",
+    "CONTRACT" to "x_pin", "OTHER" to "x_folder",
 )
 
 fun Workspace.docKindTitle(kind: DocKind): String =
