@@ -123,6 +123,12 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
     ) {
         CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
             Box(Modifier.fillMaxSize()) {
+                val lockMod = when (vm.tab) {
+                    Tab.DOCS, Tab.CARDS -> app.calstats.ModuleLock.Mod.DOCS
+                    Tab.NOTES, Tab.JOURNAL -> app.calstats.ModuleLock.Mod.NOTES
+                    else -> null
+                }
+                val showTabs: @Composable () -> Unit = {
                 Crossfade(
                     targetState = vm.tab,
                     label = "tab",
@@ -176,6 +182,8 @@ fun HomeScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                     }
                     }
                 }
+                }
+                if (lockMod != null) ModuleLockGate(lockMod) { showTabs() } else showTabs()
                 vm.update?.let { UpdateBar(vm, it, Modifier.align(Alignment.BottomCenter)) }
             }
         }
