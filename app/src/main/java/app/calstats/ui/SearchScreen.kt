@@ -45,6 +45,8 @@ import app.calstats.work.SplitMath
 import app.calstats.work.TxType
 import app.calstats.work.bookKindTitle
 import app.calstats.work.docKindTitle
+import app.calstats.work.bookKindIcon
+import app.calstats.work.docKindIcon
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -82,7 +84,7 @@ object SearchIndex {
             w.transactions.filter { m(it.note, w.category(it.categoryId)?.name, w.accounts.firstOrNull { a -> a.id == it.accountId }?.name, SplitMath.money(it.amount)) }
                 .sortedByDescending { it.date }.take(40).forEach { t ->
                     val sign = when (t.type) { TxType.INCOME -> "+"; TxType.EXPENSE -> "−"; else -> "" }
-                    out += Hit("Финансы", w.category(t.categoryId)?.emoji ?: "💸", "$sign${SplitMath.money(t.amount)} ${t.note}".trim(),
+            out += Hit("Финансы", w.category(t.categoryId)?.let { it.vector.ifBlank { it.emoji } } ?: "💸", "$sign${SplitMath.money(t.amount)} ${t.note}".trim(),
                         (w.category(t.categoryId)?.name ?: "") + " · " + Fmt.date(t.localDate), ep(t.localDate)) { go(Tab.FINANCE) }
                 }
             w.debts.filter { d -> m(d.title, w.counterparties.firstOrNull { it.id == d.partyId }?.name, w.counterparties.firstOrNull { it.id == d.partyId }?.phone) }.forEach { d ->
@@ -95,7 +97,7 @@ object SearchIndex {
         }
         if (vm.isEnabled(Tab.DOCS)) w.documents.filter { m(it.title, it.owner, it.number, it.issuer, it.note, vm.work.docKindTitle(it.kind)) }.forEach { doc ->
             val hide = vm.docsLock && !vm.docsUnlocked
-            out += Hit("Документы", doc.kind.emoji, doc.title, if (hide) "защищено" else listOf(doc.owner, doc.expires?.let { "до " + Fmt.date(LocalDate.parse(it)) }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+            out += Hit("Документы", vm.work.docKindIcon(doc.kind), doc.title, if (hide) "защищено" else listOf(doc.owner, doc.expires?.let { "до " + Fmt.date(LocalDate.parse(it)) }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
                 ep(d(doc.expires))) { vm.push(Screen.DocEdit(doc.id)) }
         }
         if (vm.isEnabled(Tab.CARDS)) w.cards.filter { m(it.store, it.note, it.number) }.forEach { c ->
@@ -115,11 +117,11 @@ object SearchIndex {
             out += Hit("Цели", g.emoji, g.title, "${g.steps.count { it.done }} из ${g.steps.size} шагов", 0) { go(Tab.GOALS) }
         }
         if (vm.isEnabled(Tab.CAR)) w.carEvents.filter { m(it.note, it.type.title) }.forEach { e ->
-            out += Hit("Авто", e.type.emoji, e.type.title + if (e.note.isNotBlank()) " · ${e.note}" else "", Fmt.date(LocalDate.parse(e.date)) + " · " + SplitMath.money(e.cost), ep(d(e.date))) { go(Tab.CAR) }
+            out += Hit("Авто", app.calstats.work.carEventIcon(w, e), app.calstats.work.carEventTitle(w, e) + if (e.note.isNotBlank()) " · ${e.note}" else "", Fmt.date(LocalDate.parse(e.date)) + " · " + SplitMath.money(e.cost), ep(d(e.date))) { go(Tab.CAR) }
         }
         if (vm.isEnabled(Tab.PETS)) {
             w.pets.filter { m(it.name, it.breed, it.chip) }.forEach { p -> out += Hit("Питомцы", "🐾", p.name, p.breed, 0) { go(Tab.PETS) } }
-            w.petEvents.filter { m(it.note, it.type.title) }.forEach { e -> out += Hit("Питомцы", e.type.emoji, e.type.title + " · " + e.note, Fmt.date(LocalDate.parse(e.date)), ep(d(e.date))) { go(Tab.PETS) } }
+            w.petEvents.filter { m(it.note, it.type.title) }.forEach { e -> out += Hit("Питомцы", app.calstats.work.petEventIcon(w, e.type), app.calstats.work.petEventTitle(w, e.type) + " · " + e.note, Fmt.date(LocalDate.parse(e.date)), ep(d(e.date))) { go(Tab.PETS) } }
         }
         if (vm.isEnabled(Tab.WISHES)) w.wishes.filter { m(it.title, it.note, it.link) }.forEach { x ->
             out += Hit("Желания", "🎁", x.title, w.wishLists.firstOrNull { it.id == x.listId }?.title ?: "", x.updated / 86_400_000) { vm.push(Screen.WishListDetail(x.listId)) }
@@ -128,7 +130,7 @@ object SearchIndex {
             out += Hit("Рецепты", r.emoji, r.title, r.ingredients.take(4).joinToString { it.name }, 0) { vm.subViews["meals"] = "RECIPES"; go(Tab.MEALS) }
         }
         if (vm.isEnabled(Tab.READING)) w.readBooks.filter { m(it.title, it.author, it.note) }.forEach { b ->
-            out += Hit("Чтение", b.kind.emoji, b.title, listOf(b.author, vm.work.bookKindTitle(b.kind), b.status.title).filter { it.isNotBlank() }.joinToString(" · "), b.created / 86_400_000) { go(Tab.READING) }
+            out += Hit("Чтение", vm.work.bookKindIcon(b.kind), b.title, listOf(b.author, vm.work.bookKindTitle(b.kind), b.status.title).filter { it.isNotBlank() }.joinToString(" · "), b.created / 86_400_000) { go(Tab.READING) }
         }
         if (vm.isEnabled(Tab.TRIPS)) w.trips.filter { m(it.title, it.place, it.note, it.packing.joinToString(" ") { i -> i.text }) }.forEach { t ->
             out += Hit("Поездки", "✈", t.title, Fmt.date(t.startDate) + if (t.place.isNotBlank()) " · ${t.place}" else "", t.startDate.toEpochDay()) { vm.subViews["trip"] = t.id; go(Tab.TRIPS) }
@@ -210,7 +212,7 @@ fun SearchScreen(vm: MainViewModel, snackbar: SnackbarHostState) {
                         Modifier.fillMaxWidth().clickable { vm.pop(); h.open() }.padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(h.emoji, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 12.dp))
+            CatGlyph(h.emoji, h.emoji, Modifier.padding(end = 12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(h.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                             if (h.sub.isNotBlank()) Text(h.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
