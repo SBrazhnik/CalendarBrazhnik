@@ -1049,10 +1049,21 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             title = { Text(if (exists) "Запись" else "Новая запись") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            w.carEventTypeList().forEach { t -> FilterChip(selected = type == t && customTypeId.isBlank(), onClick = { type = t; customTypeId = "" }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(carEventIcon(w, t), t.emoji); Spacer(Modifier.width(4.dp)); Text(carEventTitle(w, t)) } }) }
-            w.carCustomTypes.forEach { ct -> FilterChip(selected = customTypeId == ct.id, onClick = { type = CarEventType.OTHER; customTypeId = ct.id }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(ct.icon, "x_tag"); Spacer(Modifier.width(4.dp)); Text(ct.name) } }) }
-                    }
+                    val carOptions = w.carEventTypeList().map { Triple("b:${it.name}", carEventTitle(w, it), carEventIcon(w, it)) } +
+                        w.carCustomTypes.map { Triple("c:${it.id}", it.name, it.icon) }
+                    val selectedCarKey = if (customTypeId.isNotBlank()) "c:$customTypeId" else "b:${type.name}"
+                    val selectedCar = carOptions.firstOrNull { it.first == selectedCarKey }
+                    CompactDropdown(
+                        label = "Категория", selectedText = selectedCar?.second ?: "Выберите категорию",
+                        items = carOptions, itemLabel = { it.second },
+                        onPick = { opt ->
+                            val key = opt.first
+                            if (key.startsWith("c:")) { type = CarEventType.OTHER; customTypeId = key.removePrefix("c:") }
+                            else { type = CarEventType.valueOf(key.removePrefix("b:")); customTypeId = "" }
+                        },
+                        leading = { CatGlyph(selectedCar?.third ?: "x_tag", "x_tag") },
+                        itemLeading = { CatGlyph(it.third, "x_tag") },
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(cost, { cost = it }, Modifier.weight(1f), label = { Text("Сумма, ₽") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                         if (needsKm) OutlinedTextField(km, { km = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("Пробег, км") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -1526,11 +1537,13 @@ fun PetsTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             title = { Text("Событие") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PetEventType.entries.forEach { t ->
-                            FilterChip(selected = type == t, onClick = { type = t; next = t.repeatMonths?.let { date.plusMonths(it.toLong()) } }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(petEventIcon(w, t), t.emoji); Spacer(Modifier.width(4.dp)); Text(petEventTitle(w, t)) } })
-                        }
-                    }
+                    CompactDropdown(
+                        label = "Тип события", selectedText = petEventTitle(w, type),
+                        items = PetEventType.entries, itemLabel = { petEventTitle(w, it) },
+                        onPick = { t -> type = t; next = t.repeatMonths?.let { date.plusMonths(it.toLong()) } },
+                        leading = { CatGlyph(petEventIcon(w, type), type.emoji) },
+                        itemLeading = { CatGlyph(petEventIcon(w, it), it.emoji) },
+                    )
                     OutlinedButton(onClick = { pickDate(ctx, date) { date = it; next = type.repeatMonths?.let { m -> it.plusMonths(m.toLong()) } ?: next } }) { Text("Дата: ${Fmt.date(date)}") }
                     if (type == PetEventType.WEIGHT) OutlinedTextField(weight, { weight = it }, label = { Text("Вес, кг") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(note, { note = it }, label = { Text("Препарат, клиника, комментарий") })
