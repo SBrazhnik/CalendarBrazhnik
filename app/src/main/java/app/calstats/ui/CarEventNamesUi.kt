@@ -56,7 +56,10 @@ fun CarEventNamesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             CatGlyph(carEventIcon(w, t), t.emoji)
                             Spacer(Modifier.width(10.dp))
-                            Text(carEventTitle(w, t), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                carEventTitle(w, t), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                                color = if (t.name in w.carHiddenTypes) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     }
                 }
@@ -107,7 +110,17 @@ private fun CarBuiltinEditDialog(vm: MainViewModel, t: CarEventType, onDismiss: 
                 onDismiss()
             }) { Text("Сохранить") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    vm.updateWork { ws ->
+                        ws.copy(carHiddenTypes = if (t.name in ws.carHiddenTypes) ws.carHiddenTypes - t.name else ws.carHiddenTypes + t.name)
+                    }
+                    onDismiss()
+                }) { Text(if (t.name in w.carHiddenTypes) "Показать" else "Скрыть") }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
     )
 }
 

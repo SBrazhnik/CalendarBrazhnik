@@ -95,6 +95,7 @@ import app.calstats.work.foodDaysLeft
 import app.calstats.work.Car
 import app.calstats.work.CarEvent
 import app.calstats.work.CarEventType
+import app.calstats.work.carEventTypeList
 import app.calstats.work.carEventTitle
 import app.calstats.work.carEventIcon
 import app.calstats.work.CarMath
@@ -1049,7 +1050,7 @@ fun CarTab(vm: MainViewModel, snackbar: SnackbarHostState) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CarEventType.entries.forEach { t -> FilterChip(selected = type == t && customTypeId.isBlank(), onClick = { type = t; customTypeId = "" }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(carEventIcon(w, t), t.emoji); Spacer(Modifier.width(4.dp)); Text(carEventTitle(w, t)) } }) }
+            w.carEventTypeList().forEach { t -> FilterChip(selected = type == t && customTypeId.isBlank(), onClick = { type = t; customTypeId = "" }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(carEventIcon(w, t), t.emoji); Spacer(Modifier.width(4.dp)); Text(carEventTitle(w, t)) } }) }
             w.carCustomTypes.forEach { ct -> FilterChip(selected = customTypeId == ct.id, onClick = { type = CarEventType.OTHER; customTypeId = ct.id }, label = { Row(verticalAlignment = Alignment.CenterVertically) { CatGlyph(ct.icon, "x_tag"); Spacer(Modifier.width(4.dp)); Text(ct.name) } }) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
