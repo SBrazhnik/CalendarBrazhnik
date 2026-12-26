@@ -13,6 +13,7 @@ object ModuleLock {
     enum class Mod(val key: String, val title: String) {
         FINANCE("finance", "Финансы"),
         DOCS("docs", "Документы"),
+        NOTES("notes", "Заметки"),
         MESSAGES("messages", "Чат"),
     }
 

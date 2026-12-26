@@ -28,8 +28,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun ModuleLockGate(mod: app.calstats.ModuleLock.Mod, content: @Composable () -> Unit) {
     val ctx = LocalContext.current
-    var hasPin by remember { mutableStateOf(app.calstats.ModuleLock.has(ctx, mod)) }
-    var unlocked by remember { mutableStateOf(false) }
+    var hasPin by remember(mod) { mutableStateOf(app.calstats.ModuleLock.has(ctx, mod)) }
+    var unlocked by remember(mod) { mutableStateOf(false) }
+    val activity = ctx as? android.app.Activity
+    DisposableEffect(hasPin) {
+        if (hasPin) activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    }
     @Suppress("DEPRECATION") val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         var stoppedAt = 0L
