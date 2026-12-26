@@ -675,6 +675,7 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 var showCarNames by remember { mutableStateOf(false) }
                 var showPetTypes by remember { mutableStateOf(false) }
                 var showOtherLists by remember { mutableStateOf(false) }
+                var showIconsInCats by remember { mutableStateOf(false) }
                 Text(
                     "Настройки категорий по модулям: финансы, гардероб, авто, питомцы и другие списки.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -690,6 +691,8 @@ fun SettingsScreen(vm: MainViewModel, snackbar: SnackbarHostState, startTab: Int
                 if (showPetTypes) PetEventTypesDialog(vm) { showPetTypes = false }
                 OutlinedButton(onClick = { showOtherLists = true }) { Text("Другие списки →") }
                 if (showOtherLists) OtherCategoryListsDialog(vm) { showOtherLists = false }
+                OutlinedButton(onClick = { showIconsInCats = true }) { Text("Значки →") }
+                if (showIconsInCats) IconManagerDialog(vm) { showIconsInCats = false }
             }
             Section("Значки") {
                 var showIcons by remember { mutableStateOf(false) }

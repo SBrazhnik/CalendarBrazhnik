@@ -1,13 +1,20 @@
 package app.calstats.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,43 +35,30 @@ import app.calstats.work.garmentSeasonList
 fun WardrobeCategoriesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val cats = vm.work.garmentCategoryList()
     val seasons = vm.work.garmentSeasonList()
-    var name by remember { mutableStateOf("") }
+    var editCat by remember { mutableStateOf<String?>(null) }
+    var addCat by remember { mutableStateOf(false) }
     var seasonName by remember { mutableStateOf("") }
-    var pickCat by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Категории гардероба") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val picking = pickCat
-                if (picking != null) {
-                    Text("Иконка категории «$picking»", style = MaterialTheme.typography.titleSmall)
-                    val used = cats.map { vm.work.garmentCategoryIcon(it) }.toSet()
-                    CatIconPicker(vm, vm.work.garmentCategoryIcon(picking), used - vm.work.garmentCategoryIcon(picking)) { key ->
-                        vm.updateWork { ws -> ws.copy(garmentCategoryIcons = ws.garmentCategoryIcons + (picking to key)) }
-                        pickCat = null
-                    }
-                    TextButton(onClick = { pickCat = null }) { Text("← Назад к категориям") }
-                } else {
-                    Text("Названия и иконки категорий вещей. Удалённая категория исчезнет из выбора; старые вещи сохранят своё значение.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    cats.forEach { c ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { pickCat = c }) { CatGlyph(vm.work.garmentCategoryIcon(c), "x_tag") }
-                            Text(c, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            TextButton(enabled = cats.size > 1, onClick = {
-                                vm.updateWork { ws -> ws.copy(garmentCategories = ws.garmentCategories.ifEmpty { cats }.filter { it != c }) }
-                            }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Нажмите на категорию, чтобы переименовать её и сменить иконку. Сезоны одежды тоже можно добавлять и удалять.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Категории вещей", style = MaterialTheme.typography.titleMedium)
+                cats.forEach { c ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { editCat = c },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CatGlyph(vm.work.garmentCategoryIcon(c), "x_tag")
+                            Spacer(Modifier.width(10.dp))
+                            Text(c, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
-                    OutlinedTextField(name, { name = it }, label = { Text("Новая категория") }, singleLine = true)
-                    TextButton(enabled = name.isNotBlank() && cats.none { it.equals(name.trim(), true) }, onClick = {
-                        val used = cats.map { vm.work.garmentCategoryIcon(it) }.toSet()
-                        val icon = VECTOR_CAT_ICONS.firstOrNull { it.key !in used }?.key ?: "x_tag"
-                        vm.updateWork { ws -> ws.copy(garmentCategories = cats + name.trim(), garmentCategoryIcons = ws.garmentCategoryIcons + (name.trim() to icon)) }
-                        name = ""
-                    }) { Text("Добавить категорию") }
                 }
-                Text("Сезоны одежды", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(onClick = { addCat = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Новая категория") }
+                Text("Сезоны одежды", style = MaterialTheme.typography.titleMedium)
                 seasons.forEach { s ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(s, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -81,5 +75,51 @@ fun WardrobeCategoriesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+    )
+    editCat?.let { c -> WardrobeCategoryEditDialog(vm, c) { editCat = null } }
+    if (addCat) WardrobeCategoryEditDialog(vm, null) { addCat = false }
+}
+
+@Composable
+private fun WardrobeCategoryEditDialog(vm: MainViewModel, category: String?, onDismiss: () -> Unit) {
+    val cats = vm.work.garmentCategoryList()
+    var name by remember { mutableStateOf(category.orEmpty()) }
+    var icon by remember { mutableStateOf(category?.let { vm.work.garmentCategoryIcon(it) }.orEmpty()) }
+    val taken = cats.filter { it != category }.map { vm.work.garmentCategoryIcon(it) }.toSet()
+    val firstFree = VECTOR_CAT_ICONS.firstOrNull { it.key !in taken && it.key !in icon }?.key ?: "x_tag"
+    val shownIcon = icon.ifBlank { firstFree }
+    val duplicate = cats.any { it != category && it.equals(name.trim(), true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(category ?: "Новая категория") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+                Text("Значок", style = MaterialTheme.typography.labelLarge)
+                CatIconPicker(vm, shownIcon, taken) { icon = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank() && !duplicate, onClick = {
+                vm.updateWork { ws ->
+                    val newName = name.trim()
+                    val newCats = if (category == null) cats + newName else cats.map { if (it == category) newName else it }
+                    val newIcons = (ws.garmentCategoryIcons - category.orEmpty()) + (newName to shownIcon)
+                    ws.copy(garmentCategories = newCats, garmentCategoryIcons = newIcons)
+                }
+                vm.message = if (category == null) "Категория добавлена" else "Категория сохранена"
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                if (category != null && cats.size > 1) TextButton(onClick = {
+                    vm.updateWork { ws -> ws.copy(garmentCategories = cats.filter { it != category }, garmentCategoryIcons = ws.garmentCategoryIcons - category) }
+                    vm.message = "Категория удалена"
+                    onDismiss()
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
     )
 }
