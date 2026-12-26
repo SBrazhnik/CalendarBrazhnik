@@ -119,7 +119,6 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
     var number by remember { mutableStateOf(app.calstats.BankCards.digitsOf(c.number).take(19)) }
     var holder by remember { mutableStateOf(c.holder) }
     var expiry by remember { mutableStateOf(app.calstats.BankCards.digitsOf(c.expiry).take(4)) }
-    var cvv by remember { mutableStateOf(c.cvv) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -140,13 +139,9 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                     label = { Text("Срок ММ/ГГ") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     visualTransformation = GroupedTransformation(2, '/'),
                 )
-                OutlinedTextField(
-                    cvv, { v -> cvv = v.filter(Char::isDigit).take(4) }, label = { Text("CVV/CVC (необязательно)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 Text(
-                    "Хранится на телефоне в зашифрованном виде и входит в зашифрованную резервную копию. CVV нужен для автозаполнения платёжных форм — если не хотите его хранить, оставьте поле пустым.",
+                    "Хранится на телефоне в зашифрованном виде и входит в зашифрованную резервную копию (пароль копии). CVV/CVC не запрашивается и не хранится ни на телефоне, ни на сервере.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -161,7 +156,7 @@ fun BankCardDialog(vm: MainViewModel, c: app.calstats.BankCards.Card, onDismiss:
                         ctx,
                         c.copy(
                             bank = bank.trim(), label = label.trim(), number = d, holder = holder.trim(),
-                            expiry = app.calstats.BankCards.formatExpiryWhileTyping(expiry), cvv = cvv.trim(),
+                            expiry = app.calstats.BankCards.formatExpiryWhileTyping(expiry),
                         ),
                     )
                     onSave()

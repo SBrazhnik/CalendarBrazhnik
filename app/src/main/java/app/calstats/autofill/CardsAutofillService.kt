@@ -72,7 +72,6 @@ class CardsAutofillService : AutofillService() {
                 if (mm.length == 2) fields["expMonth"]?.let { b.setValue(it, AutofillValue.forText(mm)); has = true }
                 if (yy.length == 2) fields["expYear"]?.let { b.setValue(it, AutofillValue.forText("20$yy")); has = true }
                 if (mm.length == 2 && yy.length == 2) fields["expiry"]?.let { b.setValue(it, AutofillValue.forText("$mm/$yy")); has = true }
-                if (c.cvv.length >= 3) fields["cvv"]?.let { b.setValue(it, AutofillValue.forText(c.cvv)); has = true }
                 if (has) datasets.add(b.build())
             }
             if (datasets.isEmpty()) { callback.onSuccess(null); return }

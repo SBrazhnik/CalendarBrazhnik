@@ -2896,6 +2896,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun backupJson(): JSONObject {
         val json = DataStore.toJson(data)
         json.put("work", JSONObject(WorkStore.json.encodeToString(Workspace.serializer(), work)))
+        json.put("bank_cards", BankCards.exportJson(getApplication()))
         json.put("sobriety", sobrietyStore.backupJson())
         json.put("prefs", Backup.prefsJson(getApplication()))
         val app = getApplication<Application>()
@@ -3007,6 +3008,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             reminderTime = sobrietyStore.reminderTime
             DrinkReminder.schedule(getApplication())
         }
+        json.optJSONArray("bank_cards")?.let { BankCards.restoreJson(getApplication(), it) }
         val prefs = json.optJSONObject("prefs")
         prefs?.let { Backup.restorePrefs(getApplication(), it) }
         Messenger.clearUploadedFlags(getApplication())
