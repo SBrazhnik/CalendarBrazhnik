@@ -40,6 +40,7 @@ class BankListener : NotificationListenerService() {
         val raw = listOfNotNull(title, text).joinToString(" ")
         val tx = BankNotify.parse(pkg, if (pkg in BankNotify.MESSAGING) null else title, text, date, "$pkg:${sbn.postTime}:${text.hashCode()}", bank)
             ?.takeIf { !BankQueue.ignored(this, raw) }
+        runCatching { BankBalances.check(this, bank, tx?.card ?: BankNotify.CARD.find(raw)?.groupValues?.get(1).orEmpty(), raw) }
         BankQueue.log(this, bank, listOfNotNull(title, text).joinToString(" · "), tx)
         if (tx != null) BankQueue.add(this, tx)
     }

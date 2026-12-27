@@ -16,4 +16,6 @@
     <string name="cards_widget_description">Бонусные карты: открыть штрихкод в одно нажатие</string>
     <string name="shopping_widget_description">Список покупок: отметить купленное с рабочего стола</string>
     <string name="weather_widget_description">Погода на сегодня и завтра</string>
+    <string name="finance_widget_description">Баланс счетов, траты сегодня и за месяц</string>
+    <string name="operations_widget_description">Последние операции: сумма, категория и дата</string>
 </resources>

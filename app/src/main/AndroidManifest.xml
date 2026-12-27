@@ -209,6 +209,30 @@
         </receiver>
 
         <receiver
+            android:name=".widget.FinanceWidgetReceiver"
+            android:exported="true"
+            android:label="Финансы">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/finance_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.OperationsWidgetReceiver"
+            android:exported="true"
+            android:label="Операции">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/operations_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.QuickWidgetReceiver"
             android:exported="true"
             android:label="Быстрое добавление">
