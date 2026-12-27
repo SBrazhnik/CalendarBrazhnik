@@ -94,6 +94,7 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path != "/zritm/state") return
         val text = String(event.data, Charsets.UTF_8)
+        getSharedPreferences("watch_state", MODE_PRIVATE).edit().putString("state", text).apply()
         runOnUiThread { render(text) }
     }
 
