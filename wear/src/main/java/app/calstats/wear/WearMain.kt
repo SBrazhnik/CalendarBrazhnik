@@ -85,12 +85,31 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         setPadding(0, 18, 0, 4)
     }
 
+    private fun info(text: String, color: Int = Color.WHITE): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(color)
+        textSize = 13f
+        setPadding(0, 2, 0, 2)
+    }
+
     private fun render(json: String) {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return
         val streak = o.optInt("drinkStreak", -1)
         status.text = "Вода: ${o.optInt("water")} мл" + if (streak >= 0) " · без алкоголя: $streak дн." else ""
         content.removeAllViews()
         content.addView(button("+250 мл воды") { sendAction("water") })
+
+        content.addView(header("Финансы"))
+        content.addView(info("Баланс: " + o.optString("balance", "—"), Color.WHITE))
+        content.addView(info("Сегодня: " + o.optString("todaySpend", "—") + " · за месяц: " + o.optString("monthSpend", "—")))
+        val operations = o.optJSONArray("operations")
+        if (operations != null && operations.length() > 0) {
+            content.addView(header("Последние операции"))
+            for (i in 0 until operations.length()) {
+                val op = operations.getJSONObject(i)
+                content.addView(info(op.optString("title") + " — " + op.optString("amount")))
+            }
+        }
 
         content.addView(header("Алкоголь сегодня"))
         val drank = o.optInt("drank", -1)
@@ -131,6 +150,26 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
             for (i in 0 until tasks.length()) {
                 val t = tasks.getJSONObject(i)
                 content.addView(button("✓ " + t.optString("title")) { sendAction("task:" + t.optString("id")) })
+            }
+        }
+
+        content.addView(header("Документы"))
+        if (o.optBoolean("docsLocked", false)) {
+            content.addView(info("Документы защищены замком на телефоне", Color.LTGRAY))
+        } else {
+            val docs = o.optJSONArray("docs")
+            if (docs == null || docs.length() == 0) content.addView(info("Документов нет", Color.GRAY))
+            else for (i in 0 until docs.length()) {
+                val d = docs.getJSONObject(i)
+                val days = d.optLong("days", Long.MIN_VALUE)
+                val until = when {
+                    d.optString("until").isBlank() -> "без срока"
+                    days < 0 -> "истёк " + d.optString("until")
+                    days == 0L -> "сегодня"
+                    days > 0 -> "через $days дн."
+                    else -> d.optString("until")
+                }
+                content.addView(info("${d.optString("name")} · ${d.optString("kind")}\n$until"))
             }
         }
     }

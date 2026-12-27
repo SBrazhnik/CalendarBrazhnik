@@ -6,6 +6,8 @@ import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.YearMonth
+import app.calstats.work.docKindTitle
 
 /**
  * Мост с часами Wear OS: часы спрашивают сводку («sync») и присылают быстрые действия
@@ -75,9 +77,40 @@ class WearBridgeService : WearableListenerService() {
         val drank = when (days[today]) { true -> 1; false -> 0; null -> -1 }
         val streak = Sobriety.summary(days, today).streak ?: -1
         val water = w.waterLog.filter { it.date == today.toString() }.sumOf { it.ml }
+        val month = YearMonth.from(today)
+        val exp = w.transactions.filter { it.type == app.calstats.work.TxType.EXPENSE }
+        val operations = JSONArray()
+        w.transactions.sortedWith(compareByDescending<app.calstats.work.Transaction> { it.date }.thenByDescending { it.created })
+            .take(3).forEach { t ->
+                val sign = when (t.type) {
+                    app.calstats.work.TxType.EXPENSE -> "−"
+                    app.calstats.work.TxType.INCOME -> "+"
+                    app.calstats.work.TxType.TRANSFER -> "↔"
+                }
+                operations.put(
+                    JSONObject().put("id", t.id)
+                        .put("title", w.category(t.categoryId)?.name?.takeIf { it.isNotBlank() } ?: t.note.ifBlank { t.type.title })
+                        .put("amount", sign + app.calstats.work.SplitMath.money(t.amount)),
+                )
+            }
+        val docsLocked = ModuleLock.has(this, ModuleLock.Mod.DOCS)
+        val docs = JSONArray()
+        if (!docsLocked) {
+            w.documents.filter { !it.archived }.sortedWith(compareBy({ it.expires ?: "9999-12-31" }, { it.name })).take(8).forEach { d ->
+                val left = app.calstats.work.DocsMath.daysLeft(d, today)
+                docs.put(
+                    JSONObject().put("id", d.id).put("name", d.name).put("kind", w.docKindTitle(d.kind))
+                        .put("until", d.expires.orEmpty()).put("days", left ?: Long.MIN_VALUE),
+                )
+            }
+        }
         val json = JSONObject()
             .put("habits", habits).put("tasks", tasks).put("water", water)
             .put("finance", finance).put("drank", drank).put("drinkStreak", streak)
+            .put("balance", app.calstats.work.SplitMath.money(app.calstats.work.FinanceMath.total(w)))
+            .put("todaySpend", app.calstats.work.SplitMath.money(exp.filter { it.localDate == today }.sumOf { it.amount }))
+            .put("monthSpend", app.calstats.work.SplitMath.money(exp.filter { YearMonth.from(it.localDate) == month }.sumOf { it.amount }))
+            .put("operations", operations).put("docs", docs).put("docsLocked", docsLocked)
             .toString()
         com.google.android.gms.wearable.Wearable.getMessageClient(this)
             .sendMessage(nodeId, "/zritm/state", json.toByteArray(Charsets.UTF_8))
