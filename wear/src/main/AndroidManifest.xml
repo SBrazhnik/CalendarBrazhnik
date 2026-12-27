@@ -5,8 +5,10 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_watch_logo"
+        android:roundIcon="@drawable/ic_watch_logo"
         android:label="Зелёный ритм"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/WearTheme">
         <activity
             android:name=".WearMain"
             android:exported="true">
