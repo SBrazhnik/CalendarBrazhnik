@@ -9,7 +9,7 @@ import java.time.LocalDate
 
 /**
  * Мост с часами Wear OS: часы спрашивают сводку («sync») и присылают быстрые действия
- * (вода, привычка, задача). Данные лежат в том же work.json, что и у телефона.
+ * (вода, привычка, задача, алкоголь, оплата регулярного платежа). Данные те же, что на телефоне.
  */
 class WearBridgeService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
@@ -26,34 +26,60 @@ class WearBridgeService : WearableListenerService() {
                     }
                     data.startsWith("habit:") -> {
                         val id = data.removePrefix("habit:")
-                        w.habits.firstOrNull { it.id == id }?.let { h -> store.save(app.calstats.work.HabitOps.tap(w, h, today)) }
+                        w.habits.firstOrNull { it.id == id }?.let { h -> w = app.calstats.work.HabitOps.tap(w, h, today); store.save(w) }
                     }
                     data.startsWith("task:") -> {
                         val id = data.removePrefix("task:")
-                        store.save(w.copy(issues = w.issues.map {
+                        w = w.copy(issues = w.issues.map {
                             if (it.id == id) it.copy(status = app.calstats.work.Status.DONE) else it
-                        }))
+                        })
+                        store.save(w)
+                    }
+                    data.startsWith("pay:") -> {
+                        val id = data.removePrefix("pay:")
+                        w = app.calstats.work.FinanceOps.payRecurring(w, id, today)
+                        store.save(w)
+                    }
+                    data.startsWith("drink:") -> {
+                        val d = when (data.removePrefix("drink:")) { "yes" -> true; "no" -> false; else -> null }
+                        SobrietyStore(this).set(today, d)
                     }
                 }
                 // Просим открытое приложение перечитать данные, чтобы не затереть правку с часов
                 sendBroadcast(Intent("app.calstats.WORK_CHANGED").setPackage(packageName))
+                sendState(event.sourceNodeId, w, today)
             }
-            "/zritm/sync" -> {
-                val w = store.load()
-                val habits = JSONArray()
-                w.habits.filter { !it.archived }.forEach { h ->
-                    val v = app.calstats.work.HabitMath.values(w.habitLogs, h.id)[today] ?: 0
-                    habits.put(JSONObject().put("id", h.id).put("name", h.name).put("v", v).put("target", h.target))
-                }
-                val tasks = JSONArray()
-                w.issues.filter { it.status != app.calstats.work.Status.DONE }.take(5).forEach {
-                    tasks.put(JSONObject().put("id", it.id).put("title", it.title))
-                }
-                val water = w.waterLog.filter { it.date == today.toString() }.sumOf { it.ml }
-                val json = JSONObject().put("habits", habits).put("tasks", tasks).put("water", water).toString()
-                com.google.android.gms.wearable.Wearable.getMessageClient(this)
-                    .sendMessage(event.sourceNodeId, "/zritm/state", json.toByteArray(Charsets.UTF_8))
-            }
+            "/zritm/sync" -> sendState(event.sourceNodeId, store.load(), today)
         }
+    }
+
+    private fun sendState(nodeId: String, w: app.calstats.work.Workspace, today: LocalDate) {
+        val habits = JSONArray()
+        w.habits.filter { !it.archived }.forEach { h ->
+            val v = app.calstats.work.HabitMath.values(w.habitLogs, h.id)[today] ?: 0
+            habits.put(JSONObject().put("id", h.id).put("name", h.name).put("v", v).put("target", h.target))
+        }
+        val tasks = JSONArray()
+        w.issues.filter { it.status != app.calstats.work.Status.DONE }.take(5).forEach {
+            tasks.put(JSONObject().put("id", it.id).put("title", it.title))
+        }
+        val finance = JSONArray()
+        w.recurrings.filter { it.active && !it.next.isAfter(today.plusDays(7)) }.sortedBy { it.nextDate }.take(5).forEach { r ->
+            finance.put(
+                JSONObject().put("id", r.id).put("name", r.name)
+                    .put("amount", app.calstats.work.SplitMath.money(r.amount))
+                    .put("date", r.nextDate).put("overdue", r.next.isBefore(today)),
+            )
+        }
+        val days = SobrietyStore(this).load()
+        val drank = when (days[today]) { true -> 1; false -> 0; null -> -1 }
+        val streak = Sobriety.summary(days, today).streak ?: -1
+        val water = w.waterLog.filter { it.date == today.toString() }.sumOf { it.ml }
+        val json = JSONObject()
+            .put("habits", habits).put("tasks", tasks).put("water", water)
+            .put("finance", finance).put("drank", drank).put("drinkStreak", streak)
+            .toString()
+        com.google.android.gms.wearable.Wearable.getMessageClient(this)
+            .sendMessage(nodeId, "/zritm/state", json.toByteArray(Charsets.UTF_8))
     }
 }
