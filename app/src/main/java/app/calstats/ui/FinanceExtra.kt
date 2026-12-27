@@ -281,6 +281,7 @@ fun BanksScreen(vm: MainViewModel, onImport: () -> Unit, onDismiss: () -> Unit) 
     val seen = remember(tick, vm.bankPending) { BankQueue.seen(ctx).map { it.substringBefore('|') to it.substringAfter('|') } }
     val seenBanks = seen.map { it.first }.toSet()
     var test by remember { mutableStateOf("") }
+    var balanceAlertsVersion by remember { mutableStateOf(0) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -292,6 +293,26 @@ fun BanksScreen(vm: MainViewModel, onImport: () -> Unit, onDismiss: () -> Unit) 
                     item {
                         Text("Банки в России не дают сторонним приложениям прямой доступ к счетам. Поэтому «Зелёный ритм» берёт операции из уведомлений банковских приложений и SMS от банков на этом телефоне — покупки, переводы, зачисления, отмены — и записывает их в нужный счёт. Счета «к оплате» (налоги, ЖКХ, штрафы) не списываются, а попадают в блок «🔔 К оплате». Другие уведомления не читаются и никуда не отправляются.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    item(key = "balance_alerts") {
+                        val alerts = remember(tick, vm.bankPending, balanceAlertsVersion) { app.calstats.BankBalances.list(ctx) }
+                        if (alerts.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Остаток не сходится", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                                alerts.forEach { a ->
+                                    val id = a.optString("id")
+                                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("${a.optString("bank")} · ${a.optString("account")}", style = MaterialTheme.typography.titleSmall)
+                                            Text("Банк сообщает: ${app.calstats.work.SplitMath.money(a.optLong("bankBalance"))}", style = MaterialTheme.typography.bodyMedium)
+                                            Text("В приложении: ${app.calstats.work.SplitMath.money(a.optLong("appBalance"))}", style = MaterialTheme.typography.bodyMedium)
+                                            Text("Проверьте последние операции или обновите остаток счёта в финансах.", style = MaterialTheme.typography.bodySmall)
+                                            TextButton(onClick = { app.calstats.BankBalances.dismiss(ctx, id); balanceAlertsVersion++ }) { Text("Понятно") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     item {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {

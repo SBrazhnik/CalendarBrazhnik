@@ -2754,6 +2754,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { app.calstats.widget.TodayWidget.refresh(getApplication()) }
             runCatching { app.calstats.widget.CardsWidget.refresh(getApplication()) }
             runCatching { app.calstats.widget.ShoppingWidget.refresh(getApplication()) }
+            runCatching { app.calstats.widget.FinanceWidget.refresh(getApplication()) }
+            runCatching { app.calstats.widget.OperationsWidget.refresh(getApplication()) }
             runCatching { Notify.scheduleHabits(getApplication(), cur) }
             runCatching { Notify.scheduleMeds(getApplication(), cur) }
             runCatching { Notify.scheduleNotes(getApplication(), cur) }
