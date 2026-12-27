@@ -307,6 +307,12 @@ private fun UpdateCard(vm: MainViewModel) {
             }
         }
         SwitchRow("Автообновление", "Проверять новые версии и предлагать установить", vm.autoUpdate) { vm.changeAutoUpdate(it) }
+        OutlinedButton(onClick = { openUrl(ctx, Updater.watchApkUrl(ctx)) }) { Text("Скачать APK для часов") }
+        Text(
+            "Файл ZritmWear… скачается в браузере. Установить его на Galaxy Watch можно через Wear Installer 2 или Bugjaeger (один раз включите на часах отладку по Wi-Fi).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
             "Android всегда спрашивает подтверждение установки — это защита системы. В первый раз разрешите установку из «Зелёного ритма».",
             style = MaterialTheme.typography.bodySmall,
