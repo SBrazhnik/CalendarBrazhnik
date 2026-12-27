@@ -35,6 +35,12 @@ object Updater {
 
     fun versionName(ctx: Context): String = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
 
+    /** Прямая ссылка на APK приложения для часов той же версии, что установлена на телефоне. */
+    fun watchApkUrl(ctx: Context): String {
+        val v = currentVersion(ctx)
+        return "https://github.com/$REPO/releases/download/build-$v/ZritmWear-$v.apk"
+    }
+
     /** Разбор ответа GitHub API /releases/latest. */
     fun parse(json: String): Release? {
         val o = Json.parseToJsonElement(json).jsonObject
