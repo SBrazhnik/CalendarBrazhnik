@@ -2,10 +2,13 @@ package app.calstats.wear
 
 import android.app.Activity
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -28,17 +31,38 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         client = Wearable.getMessageClient(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setBackgroundColor(Color.parseColor("#0F1F17"))
+            setPadding(18, 22, 18, 18)
         }
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ImageView(this@WearMain).apply {
+                setImageResource(R.drawable.ic_watch_logo)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(34, 34)
+            })
+            addView(TextView(this@WearMain).apply {
+                text = "Зелёный ритм"
+                setTextColor(Color.parseColor("#EDE6D6"))
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(8, 0, 0, 0)
+            })
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6 }
+        }
+        root.addView(brand)
         status = TextView(this).apply {
             text = "Подключение…"
-            setTextColor(Color.WHITE)
-            textSize = 16f
+            setTextColor(Color.parseColor("#D4A960"))
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, 2, 0, 6)
         }
         root.addView(status)
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(content) }
+        val scroll = ScrollView(this).apply { addView(content); isVerticalScrollBarEnabled = false }
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
     }
@@ -73,23 +97,36 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         runOnUiThread { render(text) }
     }
 
-    private fun button(label: String, onClick: () -> Unit): Button = Button(this).apply {
+    private fun button(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
+        textSize = 14f
+        gravity = Gravity.CENTER
+        setTextColor(Color.parseColor("#EDE6D6"))
+        setPadding(14, 13, 14, 13)
+        background = GradientDrawable().apply {
+            cornerRadius = 22f
+            setColor(Color.parseColor("#1B3326"))
+            setStroke(2, Color.parseColor("#2C4737"))
+        }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6 }
         setOnClickListener { onClick() }
     }
 
     private fun header(label: String): TextView = TextView(this).apply {
-        text = label
-        setTextColor(Color.LTGRAY)
-        textSize = 13f
-        setPadding(0, 18, 0, 4)
+        text = label.uppercase()
+        setTextColor(Color.parseColor("#D4A960"))
+        textSize = 11f
+        typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = 0.05f
+        setPadding(2, 16, 0, 5)
     }
 
-    private fun info(text: String, color: Int = Color.WHITE): TextView = TextView(this).apply {
+    private fun info(text: String, color: Int = Color.parseColor("#EDE6D6")): TextView = TextView(this).apply {
         this.text = text
         setTextColor(color)
         textSize = 13f
-        setPadding(0, 2, 0, 2)
+        setLineSpacing(0f, 1.08f)
+        setPadding(2, 3, 2, 3)
     }
 
     private fun render(json: String) {
@@ -100,7 +137,7 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         content.addView(button("+250 мл воды") { sendAction("water") })
 
         content.addView(header("Финансы"))
-        content.addView(info("Баланс: " + o.optString("balance", "—"), Color.WHITE))
+        content.addView(info("Баланс: " + o.optString("balance", "—"), Color.parseColor("#EDE6D6")))
         content.addView(info("Сегодня: " + o.optString("todaySpend", "—") + " · за месяц: " + o.optString("monthSpend", "—")))
         val operations = o.optJSONArray("operations")
         if (operations != null && operations.length() > 0) {
@@ -120,7 +157,7 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         content.addView(header("Платежи на неделю"))
         val finance = o.optJSONArray("finance")
         if (finance == null || finance.length() == 0) {
-            content.addView(TextView(this).apply { text = "Нет ближайших платежей"; setTextColor(Color.GRAY); textSize = 13f })
+            content.addView(TextView(this).apply { text = "Нет ближайших платежей"; setTextColor(Color.parseColor("#A9B3A4")); textSize = 13f })
         } else {
             for (i in 0 until finance.length()) {
                 val r = finance.getJSONObject(i)
@@ -155,10 +192,10 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
 
         content.addView(header("Документы"))
         if (o.optBoolean("docsLocked", false)) {
-            content.addView(info("Документы защищены замком на телефоне", Color.LTGRAY))
+            content.addView(info("Документы защищены замком на телефоне", Color.parseColor("#A9B3A4")))
         } else {
             val docs = o.optJSONArray("docs")
-            if (docs == null || docs.length() == 0) content.addView(info("Документов нет", Color.GRAY))
+            if (docs == null || docs.length() == 0) content.addView(info("Документов нет", Color.parseColor("#A9B3A4")))
             else for (i in 0 until docs.length()) {
                 val d = docs.getJSONObject(i)
                 val days = d.optLong("days", Long.MIN_VALUE)
