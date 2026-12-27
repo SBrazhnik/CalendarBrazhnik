@@ -78,24 +78,60 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         setOnClickListener { onClick() }
     }
 
+    private fun header(label: String): TextView = TextView(this).apply {
+        text = label
+        setTextColor(Color.LTGRAY)
+        textSize = 13f
+        setPadding(0, 18, 0, 4)
+    }
+
     private fun render(json: String) {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return
-        status.text = "Вода сегодня: ${o.optInt("water")} мл"
+        val streak = o.optInt("drinkStreak", -1)
+        status.text = "Вода: ${o.optInt("water")} мл" + if (streak >= 0) " · без алкоголя: $streak дн." else ""
         content.removeAllViews()
         content.addView(button("+250 мл воды") { sendAction("water") })
-        val habits = o.optJSONArray("habits") ?: return
-        for (i in 0 until habits.length()) {
-            val h = habits.getJSONObject(i)
-            val id = h.optString("id")
-            val name = h.optString("name")
-            val v = h.optInt("v")
-            val target = h.optInt("target", 1)
-            content.addView(button("$name · $v/$target") { sendAction("habit:$id") })
+
+        content.addView(header("Алкоголь сегодня"))
+        val drank = o.optInt("drank", -1)
+        content.addView(button((if (drank == 0) "✓ " else "") + "Не пил сегодня") { sendAction("drink:no") })
+        content.addView(button((if (drank == 1) "✓ " else "") + "Пил сегодня") { sendAction("drink:yes") })
+        if (drank != -1) content.addView(button("Снять отметку") { sendAction("drink:clear") })
+
+        content.addView(header("Платежи на неделю"))
+        val finance = o.optJSONArray("finance")
+        if (finance == null || finance.length() == 0) {
+            content.addView(TextView(this).apply { text = "Нет ближайших платежей"; setTextColor(Color.GRAY); textSize = 13f })
+        } else {
+            for (i in 0 until finance.length()) {
+                val r = finance.getJSONObject(i)
+                val title = r.optString("name")
+                val sum = r.optString("amount")
+                val mark = if (r.optBoolean("overdue")) " !" else ""
+                content.addView(button("Оплатить: $title · $sum$mark") { sendAction("pay:" + r.optString("id")) })
+            }
         }
-        val tasks = o.optJSONArray("tasks") ?: return
-        for (i in 0 until tasks.length()) {
-            val t = tasks.getJSONObject(i)
-            content.addView(button("✓ " + t.optString("title")) { sendAction("task:" + t.optString("id")) })
+
+        content.addView(header("Привычки"))
+        val habits = o.optJSONArray("habits")
+        if (habits != null) {
+            for (i in 0 until habits.length()) {
+                val h = habits.getJSONObject(i)
+                val id = h.optString("id")
+                val name = h.optString("name")
+                val v = h.optInt("v")
+                val target = h.optInt("target", 1)
+                content.addView(button("$name · $v/$target") { sendAction("habit:$id") })
+            }
+        }
+
+        content.addView(header("Задачи"))
+        val tasks = o.optJSONArray("tasks")
+        if (tasks != null) {
+            for (i in 0 until tasks.length()) {
+                val t = tasks.getJSONObject(i)
+                content.addView(button("✓ " + t.optString("title")) { sendAction("task:" + t.optString("id")) })
+            }
         }
     }
 }
