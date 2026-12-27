@@ -17,5 +17,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".FinanceTileService"
+            android:exported="true"
+            android:label="Финансы"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.TILE_PROVIDER"
+                android:resource="@xml/finance_tile" />
+        </service>
     </application>
 </manifest>
