@@ -4,6 +4,7 @@ import androidx.wear.protolayout.ColorBuilders
 import androidx.wear.protolayout.DimensionBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
+import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
@@ -20,8 +21,8 @@ class FinanceTileService : TileService() {
         val balance = if (empty) "Откройте приложение на часах" else o.optString("balance", "—")
         val today = if (empty) "для получения данных" else "Сегодня: " + o.optString("todaySpend", "—")
         val month = if (empty) "" else "За месяц: " + o.optString("monthSpend", "—")
-        val streak = o.optInt("drinkStreak", -1)
         val root = LayoutElementBuilders.Column.Builder()
+            .setWidth(DimensionBuilders.expand())
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
                     .setBackground(
@@ -30,15 +31,16 @@ class FinanceTileService : TileService() {
                             .setCorner(ModifiersBuilders.Corner.Builder().setRadius(DimensionBuilders.dp(22f)).build())
                             .build(),
                     )
+                    .setPadding(
+                        ModifiersBuilders.Padding.Builder()
+                            .setStart(DimensionBuilders.dp(16f)).setEnd(DimensionBuilders.dp(16f))
+                            .setTop(DimensionBuilders.dp(14f)).setBottom(DimensionBuilders.dp(14f)).build(),
+                    )
                     .build(),
             )
-            .addContent(text("ЗЕЛЁНЫЙ РИТМ", 11f, 0xFFD4A960.toInt()))
-            .addContent(text(balance, 23f, 0xFFEDE6D6.toInt()))
-            .addContent(text(today, 13f, 0xFFEDE6D6.toInt()))
-            .apply { if (month.isNotBlank()) addContent(text(month, 13f, 0xFFEDE6D6.toInt())) }
-            .apply {
-                if (streak >= 0 && !empty) addContent(text("Без алкоголя: $streak дн.", 11f, 0xFFA9B3A4.toInt()))
-            }
+            .addContent(text("Зелёный ритм", 10f, 0xFFD4A960.toInt()))
+            .addContent(text(balance, 21f, 0xFFEDE6D6.toInt()))
+            .addContent(text(if (empty) today else "Сегодня " + o.optString("todaySpend", "—") + " · месяц " + o.optString("monthSpend", "—"), 11f, 0xFFEDE6D6.toInt()))
             .build()
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion("1")
@@ -55,6 +57,9 @@ class FinanceTileService : TileService() {
             .build()
         return Futures.immediateFuture(tile)
     }
+
+    override fun onTileResourcesRequest(requestParams: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
+        Futures.immediateFuture(ResourceBuilders.Resources.Builder().setVersion("1").build())
 
     private fun text(value: String, size: Float, color: Int): LayoutElementBuilders.Text {
         val style = LayoutElementBuilders.FontStyle.Builder()

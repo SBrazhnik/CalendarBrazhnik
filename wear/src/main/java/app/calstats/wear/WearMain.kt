@@ -32,22 +32,23 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0F1F17"))
-            setPadding(18, 22, 18, 18)
+            setPadding(26, 28, 26, 30)
         }
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            this.gravity = Gravity.CENTER_HORIZONTAL
             addView(ImageView(this@WearMain).apply {
                 setImageResource(R.drawable.ic_watch_logo)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(34, 34)
+                layoutParams = LinearLayout.LayoutParams(26, 26)
             })
             addView(TextView(this@WearMain).apply {
                 text = "Зелёный ритм"
                 setTextColor(Color.parseColor("#EDE6D6"))
-                textSize = 14f
+                textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(8, 0, 0, 0)
+                setPadding(6, 0, 0, 0)
             })
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6 }
         }
@@ -62,7 +63,7 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         }
         root.addView(status)
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(content); isVerticalScrollBarEnabled = false }
+        val scroll = ScrollView(this).apply { addView(content); isVerticalScrollBarEnabled = false; clipToPadding = false }
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
     }
@@ -100,10 +101,12 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
 
     private fun button(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        textSize = 14f
+        textSize = 13f
         gravity = Gravity.CENTER
         setTextColor(Color.parseColor("#EDE6D6"))
-        setPadding(14, 13, 14, 13)
+        setPadding(8, 11, 8, 11)
+        maxLines = 3
+        setLineSpacing(0f, 1.05f)
         background = GradientDrawable().apply {
             cornerRadius = 22f
             setColor(Color.parseColor("#1B3326"))
