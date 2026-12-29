@@ -2,6 +2,7 @@ package app.calstats.wear
 
 import androidx.wear.protolayout.ColorBuilders
 import androidx.wear.protolayout.DimensionBuilders
+import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
 import androidx.wear.protolayout.ResourceBuilders
@@ -20,7 +21,6 @@ class FinanceTileService : TileService() {
         val empty = !o.has("balance")
         val balance = if (empty) "Откройте приложение на часах" else o.optString("balance", "—")
         val today = if (empty) "для получения данных" else "Сегодня: " + o.optString("todaySpend", "—")
-        val month = if (empty) "" else "За месяц: " + o.optString("monthSpend", "—")
         val root = LayoutElementBuilders.Column.Builder()
             .setWidth(DimensionBuilders.expand())
             .setModifiers(
@@ -41,10 +41,22 @@ class FinanceTileService : TileService() {
             .addContent(text("Зелёный ритм", 10f, 0xFFD4A960.toInt()))
             .addContent(text(balance, 21f, 0xFFEDE6D6.toInt()))
             .addContent(text(if (empty) today else "Сегодня " + o.optString("todaySpend", "—") + " · месяц " + o.optString("monthSpend", "—"), 11f, 0xFFEDE6D6.toInt()))
+            .apply {
+                val habits = o.optJSONArray("habits")
+                if (habits != null) for (i in 0 until minOf(2, habits.length())) {
+                    val h = habits.getJSONObject(i)
+                    addContent(text("✓ " + h.optString("name") + " · " + h.optInt("v") + "/" + h.optInt("target", 1), 11f, 0xFFEDE6D6.toInt(), "habit:" + h.optString("id")))
+                }
+                val tasks = o.optJSONArray("tasks")
+                if (tasks != null) for (i in 0 until minOf(2, tasks.length())) {
+                    val t = tasks.getJSONObject(i)
+                    addContent(text("✓ " + t.optString("title"), 11f, 0xFFA9B3A4.toInt(), "task:" + t.optString("id")))
+                }
+            }
             .build()
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion("1")
-            .setFreshnessIntervalMillis(30 * 60 * 1000L)
+            .setFreshnessIntervalMillis(60_000L)
             .setTileTimeline(
                 TimelineBuilders.Timeline.Builder()
                     .addTimelineEntry(
@@ -61,10 +73,25 @@ class FinanceTileService : TileService() {
     override fun onTileResourcesRequest(requestParams: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
         Futures.immediateFuture(ResourceBuilders.Resources.Builder().setVersion("1").build())
 
-    private fun text(value: String, size: Float, color: Int): LayoutElementBuilders.Text {
+    private fun text(value: String, size: Float, color: Int, action: String? = null): LayoutElementBuilders.Text {
         val style = LayoutElementBuilders.FontStyle.Builder()
             .setSize(DimensionBuilders.sp(size))
             .setColor(ColorBuilders.argb(color))
-        return LayoutElementBuilders.Text.Builder().setText(value).setFontStyle(style.build()).build()
+        val builder = LayoutElementBuilders.Text.Builder().setText(value).setFontStyle(style.build())
+        if (action != null) {
+            val launch = ActionBuilders.LaunchAction.Builder().setAndroidActivity(
+                ActionBuilders.AndroidActivity.Builder()
+                    .setPackageName(packageName)
+                    .setClassName(WearMain::class.java.name)
+                    .addKeyToExtraMapping("tile_action", ActionBuilders.AndroidStringExtra.Builder().setValue(action).build())
+                    .build(),
+            ).build()
+            builder.setModifiers(
+                ModifiersBuilders.Modifiers.Builder()
+                    .setClickable(ModifiersBuilders.Clickable.Builder().setOnClick(launch).build())
+                    .build(),
+            )
+        }
+        return builder.build()
     }
 }

@@ -59,6 +59,11 @@ object Changelog {
     data class Entry(val build: Int, val date: String, val title: String, val items: List<String>)
 
     val entries = listOf(
+    Entry(378, "29.12.2026", "Wear OS: круглый экран через BoxInsetLayout и отметки привычек/задач из плитки", listOf(
+        "Экран часов помещён в BoxInsetLayout (androidx.wear:wear) — содержимое автоматически остаётся внутри круглой области",
+        "В Wear-плитке появились нажатия: до 2 привычек (habit:<id>) и до 2 задач (task:<id>) открывают приложение часов и сразу отправляют действие на телефон",
+        "WearMain обрабатывает Intent extra tile_action из плитки и отправляет команду через Wear Data Layer",
+    )),
     Entry(377, "28.12.2026", "Wear OS: плитка снова отображается; экран и плитка адаптированы под круглый циферблат", listOf(
         "FinanceTileService: реализован onTileResourcesRequest — без него Wear OS не отрисовывает плитку",
         "Плитка упрощена: название, баланс и одна строка «Сегодня … · месяц …», добавлены отступы 16 dp по краям",

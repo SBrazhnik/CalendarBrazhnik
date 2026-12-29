@@ -1,6 +1,7 @@
 package app.calstats.wear
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -25,15 +26,14 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
     private lateinit var content: LinearLayout
     private lateinit var status: TextView
     private lateinit var client: MessageClient
+    private var pendingTileAction: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingTileAction = intent?.getStringExtra("tile_action")
         client = Wearable.getMessageClient(this)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F1F17"))
-            setPadding(26, 28, 26, 30)
-        }
+        val shell = layoutInflater.inflate(R.layout.activity_wear, null)
+        val root = shell.findViewById<LinearLayout>(R.id.wear_root)
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -65,13 +65,23 @@ class WearMain : Activity(), MessageClient.OnMessageReceivedListener {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(content); isVerticalScrollBarEnabled = false; clipToPadding = false }
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        setContentView(shell)
     }
 
     override fun onResume() {
         super.onResume()
         client.addListener(this)
         requestSync()
+        pendingTileAction?.let { action ->
+            pendingTileAction = null
+            sendAction(action)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra("tile_action")?.takeIf { it.isNotBlank() }?.let { sendAction(it) }
     }
 
     override fun onPause() {
