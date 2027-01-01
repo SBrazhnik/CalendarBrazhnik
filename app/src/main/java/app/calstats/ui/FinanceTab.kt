@@ -1601,10 +1601,19 @@ private fun LazyListScope.accounts(vm: MainViewModel, openBank: String?, setBank
                 TextButton(onClick = { onEdit(Account(newId(), "", color = PALETTE[w.accounts.size % PALETTE.size], bank = "?")) }) { Text("+ Банк") }
             }
             val sav = FinanceMath.savings(w)
-            if (sav > 0) Text(
-                "Накопления: ${money(sav)} · на траты: ${money(FinanceMath.spendable(w))}",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(6.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Накоплено", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f))
+                        Text(money(sav), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Можно тратить", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f))
+                        Text(money(FinanceMath.spendable(w)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+            }
         }
         groups.entries.sortedWith(compareBy({ it.key.isEmpty() }, { it.key.lowercase() })).forEach { (b, list) ->
             item(key = "bank_$b") {

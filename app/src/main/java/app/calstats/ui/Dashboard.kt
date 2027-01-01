@@ -112,6 +112,8 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
     val vacInfo = remember(vm.now / 60_000) { app.calstats.VacationMode.info(vacCtx) }
     var txSheet by remember { mutableStateOf<app.calstats.work.Transaction?>(null) }
     txSheet?.let { t -> TxSheet(vm, t) { txSheet = null } }
+    var showYearStories by remember { mutableStateOf(false) }
+    if (showYearStories) YearStoriesDialog(vm) { showYearStories = false }
     fun startQuickExpense() {
         val acc = vm.work.accounts.firstOrNull { !it.archived }
         if (acc == null) {
@@ -192,6 +194,26 @@ fun DashboardTab(vm: MainViewModel, snackbar: SnackbarHostState) {
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+            if (!vm.editHome && vm.today.monthValue == 1 && vm.today.dayOfMonth <= 20) {
+                item(key = "year_review_banner") {
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFD4A960), Color(0xFFB98A42))))
+                            .clickable { showYearStories = true }.padding(horizontal = 18.dp, vertical = 16.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "✨ Итоги ${vm.today.year - 1} года",
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F1F17),
+                            )
+                            Text(
+                                "Сториз: потрачено, заработано, вода, тренировки и другие цифры",
+                                style = MaterialTheme.typography.bodySmall, color = Color(0xFF0F1F17).copy(alpha = 0.82f),
+                            )
+                        }
+                    }
                 }
             }
             if (!vm.editHome) {
