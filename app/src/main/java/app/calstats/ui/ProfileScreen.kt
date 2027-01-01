@@ -250,6 +250,9 @@ fun ProfileContent(vm: MainViewModel) {
             TelegramCard(vm)
 
             SectionCard("Ещё") {
+                var showYearStories by remember { mutableStateOf(false) }
+                ProfileLink("Итоги года", "Потрачено, заработано, вода, тренировки и другие цифры") { showYearStories = true }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileLink("Подключения", "Samsung Health, Google, Яндекс, Telegram") {
                     if (!vm.isEnabled(Tab.ACCOUNTS)) vm.setModuleEnabled(Tab.ACCOUNTS, true)
                     vm.pop(); vm.tab = Tab.ACCOUNTS
@@ -260,6 +263,7 @@ fun ProfileContent(vm: MainViewModel) {
                 ProfileLink("О приложении", "Что нового, история версий, статистика") { vm.push(Screen.About) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileLink("Связь с разработчиком", "Предложения, вопросы, сообщения") { vm.push(Screen.Feedback()) }
+                if (showYearStories) YearStoriesDialog(vm) { showYearStories = false }
 
             }
             Spacer(Modifier.height(24.dp))
