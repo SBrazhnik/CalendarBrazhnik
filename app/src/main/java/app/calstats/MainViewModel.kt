@@ -1388,6 +1388,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** «Назад» из любого верхнего модуля — сразу на Главную, без перебора внутренних вкладок. */
+    fun returnHomeFromBack() {
+        restoring = true
+        tabState = Tab.HOME
+        restoring = false
+        navHistory.clear()
+    }
+
     /** Сворачивание месяца в модуле «Календарь». */
     var monthCollapsed by mutableStateOf(uiPrefs.getBoolean("month_collapsed", false))
         private set
