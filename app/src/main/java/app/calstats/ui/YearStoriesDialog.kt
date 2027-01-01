@@ -53,8 +53,7 @@ private class YearSlide(val badge: String, val title: String, val big: String, v
 
 /** «Итоги года» в формате сториз: полноэкранные карточки с автопереходом и листанием. */
 @Composable
-fun YearStoriesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
-    val year = vm.today.year
+fun YearStoriesDialog(vm: MainViewModel, year: Int = vm.today.year - 1, onDismiss: () -> Unit) {
     val stats: YearStats = remember(vm.work, vm.drinks, year) { buildYearStats(vm.work, vm.drinks, year) }
     val slides = remember(stats) { buildSlides(stats) }
     val pager = rememberPagerState(pageCount = { slides.size })
