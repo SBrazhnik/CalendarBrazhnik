@@ -896,6 +896,7 @@ private fun SprintDialog(vm: MainViewModel, s: Sprint, onDismiss: () -> Unit) {
 fun IssueRow(vm: MainViewModel, i: Issue) {
     val w = vm.work
     var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     Box {
         Row(
             Modifier
@@ -922,6 +923,9 @@ fun IssueRow(vm: MainViewModel, i: Issue) {
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) { Icon(androidx.compose.ui.res.painterResource(app.calstats.R.drawable.ic_x_more), "Ещё", Modifier.size(18.dp)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Изменить") }, onClick = { menu = false; vm.push(Screen.IssueDetail(i.id)) })
+                    DropdownMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; confirmDelete = true })
+                    HorizontalDivider()
                     val sprints = w.sprints.filter { it.projectId == i.projectId && it.state != SprintState.CLOSED && it.id != i.sprintId }
                     sprints.forEach { s ->
                         DropdownMenuItem(text = { Text("В «${s.name}»") }, onClick = {
@@ -946,6 +950,19 @@ fun IssueRow(vm: MainViewModel, i: Issue) {
             }
         }
     }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Удалить задачу «${i.title}»?") },
+        text = { Text("Задача и её подзадачи будут удалены. Действие нельзя отменить.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmDelete = false
+                vm.updateWork { WorkOps.deleteIssue(it, i.id) }
+                vm.message = "Задача удалена"
+            }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+    )
 }
 
 // ======================= ТАЙМЛАЙН (ГАНТ) =======================
