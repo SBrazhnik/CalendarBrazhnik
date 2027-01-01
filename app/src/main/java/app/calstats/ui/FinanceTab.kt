@@ -901,7 +901,10 @@ private fun TxRow(vm: MainViewModel, t: Transaction, onClick: () -> Unit) {
     val w = vm.work
     val c = w.category(t.categoryId)
     val acc = w.account(t.accountId)
-    Card(onClick = onClick, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    Box {
+    Card(modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = { menu = true }), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background((c?.color?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant).copy(alpha = 0.22f)),
@@ -940,8 +943,27 @@ private fun TxRow(vm: MainViewModel, t: Transaction, onClick: () -> Unit) {
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             )
+            Text("⋮", Modifier.padding(start = 6.dp).clickable { menu = true }, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenuItem(text = { Text("Изменить") }, onClick = { menu = false; onClick() })
+        DropdownMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; confirmDelete = true })
+    }
+    }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Удалить операцию?") },
+        text = { Text("Операция будет удалена из «Финансов». Это действие нельзя отменить.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmDelete = false
+                vm.updateWork { FinanceOps.deleteTx(it, t.id) }
+                vm.message = "Операция удалена"
+            }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+    )
 }
 
 // ======================= БЮДЖЕТЫ =======================
