@@ -275,7 +275,7 @@ fun App(vm: MainViewModel) {
     BackHandler(enabled = true) {
         when {
             vm.stack.size > 1 -> vm.pop()
-            vm.navigateBack() -> {}
+            vm.tab != app.calstats.Tab.HOME -> vm.returnHomeFromBack()
             System.currentTimeMillis() - lastBack < 2000 -> activity?.finish()
             else -> {
                 lastBack = System.currentTimeMillis()
